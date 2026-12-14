@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>华荣仓储 · 运营后台原型</title>
+<style>
+  :root{
+    --bg:#f4f6f9;
+    --panel:#ffffff;
+    --line:#e4e8ef;
+    --line-soft:#eef1f6;
+    --ink:#151a21;
+    --ink-2:#5b6572;
+    --ink-3:#8b95a3;
+    --brand:#0f6b4f;
+    --brand-soft:#e6f4ee;
+    --accent:#1f5fd0;
+    --accent-soft:#eaf0fc;
+    --warn:#b26a00;
+    --warn-soft:#fdf4e3;
+    --danger:#c0392b;
+    --danger-soft:#fdecea;
+    --nav:#0f1720;
+    --nav-2:#18222e;
+    --mono:"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+    font-size:13.5px;line-height:1.6;-webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;}
+  .app{display:flex;height:100vh;overflow:hidden;}
+
+  /* ================= 侧栏 ================= */
+  .side{
+    flex:0 0 216px;background:var(--nav);color:#aeb9c7;display:flex;flex-direction:column;
+    padding:20px 12px 14px;
+  }
+  .logo{padding:0 10px 20px;border-bottom:1px solid #22303d;margin-bottom:14px;}
+  .logo b{display:block;color:#fff;font-size:16px;letter-spacing:.03em;}
+  .logo small{display:block;font-size:10px;letter-spacing:.18em;color:#66778a;margin-top:3px;}
+  .nav{display:flex;flex-direction:column;gap:2px;}
+  .nav button{
+    display:flex;align-items:center;gap:9px;width:100%;text-align:left;cursor:pointer;
+    background:none;border:none;color:#a9b6c6;font-size:13px;padding:9px 12px;border-radius:7px;
+    transition:.14s;
+  }
+  .nav button .ico{width:16px;text-align:center;font-size:13px;opacity:.85;}
+  .nav button:hover{background:var(--nav-2);color:#e6edf5;}
+  .nav button.on{background:var(--brand);color:#fff;font-weight:600;}
+  .side-foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid #22303d;}
+  .who{display:flex;align-items:center;gap:9px;}
+  .avatar{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;}
+  .who b{display:block;color:#e8eef5;font-size:12.5px;font-weight:600;}
+  .who span{display:block;font-size:10.5px;color:#66778a;}
+  .side-links{display:flex;gap:6px;margin-top:10px;}
+  .side-links a,.side-links button{
+    flex:1 1 0;text-align:center;font-size:11px;color:#7c8b9d;text-decoration:none;background:none;
+    border:1px solid #22303d;border-radius:6px;padding:4px 0;cursor:pointer;transition:.14s;
+  }
+  .side-links a:hover,.side-links button:hover{color:#e6edf5;border-color:#354657;}
+
+  /* ================= 主区 ================= */
+  .main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);}
+  .topbar{
+    flex:0 0 auto;height:56px;background:var(--panel);border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:14px;padding:0 24px;
+  }
+  .topbar h1{font-size:15.5px;margin:0;font-weight:700;letter-spacing:.01em;}
+  .topbar .crumb{font-size:12px;color:var(--ink-3);}
+  .topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+  .wh-tabs{display:flex;background:#f1f4f8;border-radius:7px;padding:3px;gap:2px;}
+  .wh-tabs button{
+    border:none;background:none;cursor:pointer;font-size:12px;color:var(--ink-2);
+    padding:4px 11px;border-radius:5px;transition:.14s;
+  }
+  .wh-tabs button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.12);}
+  .bell{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer;position:relative;color:var(--ink-2);font-size:13px;}
+  .bell i{position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--danger);}
+  .role-pill{
+    font-size:11.5px;font-weight:600;color:var(--brand);background:var(--brand-soft);
+    border:1px solid #cfe9dd;border-radius:20px;padding:3px 10px;cursor:pointer;white-space:nowrap;
+  }
+  .role-pill:hover{filter:brightness(.98);}
+  .role-pill.clerk{color:var(--accent);background:var(--accent-soft);border-color:#d5e2f8;}
+
+  .content{flex:1 1 auto;overflow-y:auto;padding:20px 24px 40px;}
+  .content > *{max-width:1240px;}
+
+  /* ================= 通用组件 ================= */
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:15px 16px;}
+  .kpi .lb{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:6px;}
+  .kpi .val{font-size:25px;font-weight:750;letter-spacing:-.4px;margin-top:6px;font-variant-numeric:tabular-nums;}
+  .kpi .val small{font-size:12px;font-weight:500;color:var(--ink-3);margin-left:3px;}
+  .kpi .sub{font-size:11.5px;color:var(--ink-3);margin-top:3px;}
+  .kpi .sub b{color:var(--brand);font-weight:600;}
+  .kpi .sub b.down{color:var(--danger);}
+
+  .grid2{display:grid;grid-template-columns:1.55fr 1fr;gap:12px;margin-top:12px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;}
+  .card-h{
+    display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line-soft);
+  }
+  .card-h h2{font-size:13.5px;margin:0;font-weight:650;}
+  .card-h .hint{font-size:11.5px;color:var(--ink-3);}
+  .card-h .more{margin-left:auto;font-size:12px;color:var(--accent);cursor:pointer;background:none;border:none;padding:0;}
+  .card-b{padding:14px 16px;}
+  .card-b.flush{padding:0;}
+
+  /* 柱状图 */
+  .chart{display:flex;align-items:flex-end;gap:14px;height:168px;padding:6px 4px 0;}
+  .bar-g{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end;}
+  .bars{display:flex;align-items:flex-end;gap:3px;height:100%;width:100%;justify-content:center;}
+  .bar{width:13px;border-radius:3px 3px 0 0;background:var(--brand);transition:.2s;}
+  .bar.out{background:#9cb9ae;}
+  .bar-g .d{font-size:10.5px;color:var(--ink-3);white-space:nowrap;}
+  .legend{display:flex;gap:14px;font-size:11.5px;color:var(--ink-2);margin-left:auto;}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--brand);margin-right:5px;}
+  .legend i.o{background:#9cb9ae;}
+
+  /* 异常列表 */
+  .issue{display:flex;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line);}
+  .issue:last-child{border-bottom:none;}
+  .issue .dot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;margin-top:7px;background:var(--warn);}
+  .issue .dot.red{background:var(--danger);}
+  .issue .dot.blue{background:var(--accent);}
+  .issue b{font-size:12.5px;font-weight:600;display:block;}
+  .issue span{font-size:11.5px;color:var(--ink-3);}
+  .issue .go{margin-left:auto;align-self:center;font-size:11.5px;color:var(--accent);cursor:pointer;background:none;border:none;white-space:nowrap;}
+
+  /* 工具栏 */
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+  .seg{display:flex;background:#e9edf3;border-radius:7px;padding:3px;gap:2px;}
+  .seg button{border:none;background:none;cursor:pointer;font-size:12px;color:var(--ink-2);padding:4px 12px;border-radius:5px;}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.1);}
+  select,input[type=text],input[type=date],input[type=number]{
+    font-family:inherit;font-size:12.5px;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:7px;padding:6px 10px;outline:none;
+  }
+  select:focus,input:focus{border-color:#9db8e8;box-shadow:0 0 0 3px rgba(31,95,208,.08);}
+  .btn{
+    font-size:12.5px;border:1px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:7px;padding:6px 12px;cursor:pointer;transition:.14s;white-space:nowrap;
+  }
+  .btn:hover{border-color:#c4cedb;}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;}
+  .btn.primary:hover{filter:brightness(1.06);}
+  .btn.ghost{background:none;border-color:transparent;color:var(--accent);padding:6px 6px;}
+  .btn.danger{color:var(--danger);border-color:#eccfca;}
+  .btn.sm{padding:3px 9px;font-size:11.5px;border-radius:6px;}
+  .grow{flex:1 1 auto;}
+  .search{position:relative;}
+  .search input{padding-left:28px;width:190px;}
+  .search::before{content:"⌕";position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--ink-3);font-size:14px;}
+
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;background:var(--panel);font-size:12.5px;}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap;}
+  th{background:#f8fafc;color:var(--ink-3);font-weight:600;font-size:11.5px;letter-spacing:.02em;border-bottom:1px solid var(--line);}
+  tbody tr:hover{background:#fbfcfe;}
+  tbody tr:last-child td{border-bottom:none;}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
+  td.mono{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);}
+  tr.total td{background:#f8fafc;font-weight:650;border-top:1px solid var(--line);}
+  .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:20px;font-weight:600;line-height:1.65;}
+  .pill.ok{background:var(--brand-soft);color:var(--brand);}
+  .pill.wait{background:var(--warn-soft);color:var(--warn);}
+  .pill.bad{background:var(--danger-soft);color:var(--danger);}
+  .pill.info{background:var(--accent-soft);color:var(--accent);}
+  .pill.mute{background:#f0f2f5;color:var(--ink-3);}
+  .wh-tag{display:inline-block;font-size:11px;font-weight:700;padding:0 5px;border-radius:4px;background:#eef2f7;color:#41505f;font-family:var(--mono);}
+  .bar-cell{display:flex;align-items:center;gap:8px;}
+  .bar-track{flex:1 1 auto;height:6px;background:#eef1f6;border-radius:3px;overflow:hidden;min-width:50px;}
+  .bar-fill{height:100%;background:var(--brand);border-radius:3px;}
+
+  /* 空态 */
+  .empty{padding:44px 0;text-align:center;color:var(--ink-3);font-size:12.5px;}
+  .empty b{display:block;font-size:14px;color:var(--ink-2);margin-bottom:4px;font-weight:600;}
+
+  /* Toast */
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);background:#0f1720;color:#fff;
+    font-size:12.5px;padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:50;
+    box-shadow:0 8px 24px rgba(15,23,32,.28);
+  }
+  #toast.on{opacity:1;transform:translate(-50%,0);}
+
+  /* 弹层 */
+  .mask{position:fixed;inset:0;background:rgba(15,23,32,.42);display:none;align-items:center;justify-content:center;z-index:40;}
+  .mask.on{display:flex;}
+  .modal{background:#fff;border-radius:12px;width:420px;max-width:92vw;box-shadow:0 24px 60px rgba(15,23,32,.28);overflow:hidden;}
+  .modal h3{margin:0;padding:16px 20px;font-size:14.5px;border-bottom:1px solid var(--line-soft);}
+  .modal .m-b{padding:18px 20px;font-size:13px;color:var(--ink-2);}
+  .modal .m-b p{margin:0 0 10px;}
+  .modal .m-f{padding:12px 20px 16px;display:flex;justify-content:flex-end;gap:8px;}
+  .code{
+    font-family:var(--mono);font-size:26px;letter-spacing:.18em;font-weight:700;color:var(--ink);
+    text-align:center;background:#f5f8fb;border:1px dashed #cfd9e4;border-radius:9px;padding:12px;margin:6px 0 10px;
+  }
+  .kv2{display:grid;grid-template-columns:88px 1fr;gap:6px 12px;font-size:12.5px;}
+  .kv2 dt{color:var(--ink-3);}
+  .kv2 dd{margin:0;}
+
+  /* 客户费率编辑 */
+  .inline-in{width:78px;padding:4px 7px;font-size:12px;}
+  .switch{
+    width:34px;height:19px;border-radius:20px;background:#d6dde6;position:relative;border:none;cursor:pointer;
+    transition:.18s;vertical-align:middle;
+  }
+  .switch::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.18s;box-shadow:0 1px 2px rgba(0,0,0,.2);}
+  .switch.on{background:var(--brand);}
+  .switch.on::after{left:17px;}
+
+  /* 设备/仓库卡 */
+  .wh-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px;}
+  .wh-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;position:relative;}
+  .wh-card.off{background:#fafbfc;}
+  .wh-card .code{text-align:left;font-size:15px;background:none;border:none;padding:0;margin:0;letter-spacing:0;font-family:inherit;}
+  .wh-card .addr{font-size:11.5px;color:var(--ink-3);margin-top:2px;}
+  .wh-card .stat{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:12px;font-size:11.5px;color:var(--ink-2);}
+  .wh-card .stat b{display:block;font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;}
+  .wh-card .act{position:static;margin-top:10px;display:flex;gap:6px;}
+
+  /* 明细报表 */
+  .rpt-scroll{overflow-x:auto;}
+  .rpt-table{min-width:1240px;font-size:12px;}
+  .rpt-table th,.rpt-table td{padding:7px 10px;}
+  .rpt-table th.grp{padding:5px 10px;font-size:11px;font-weight:700;letter-spacing:.04em;}
+  .rpt-table th.g-in{background:#e9f6ef;color:#137a4b;}
+  .rpt-table th.g-out{background:#eaf1fc;color:#1d5fbf;}
+  .rpt-table th.g-st{background:#fdf4e2;color:#a56800;}
+  .rpt-table tbody tr.is-live td:first-child{box-shadow:inset 3px 0 0 #137a4b;}
+  .rpt-table td.alias{color:#98a2b1;font-size:11.3px;letter-spacing:.02em;}
+  .rpt-table td.mute{color:#bcc5d1;}
+  .rpt-table tbody tr:last-child td{border-bottom:none;}
+  .rpt-sum{min-width:0;}
+  .rpt-sum th,.rpt-sum td{padding:7px 12px;}
+  .rpt-bar{height:5px;background:#eef1f5;border-radius:3px;overflow:hidden;min-width:56px;}
+  .rpt-bar i{display:block;height:100%;background:#1d5fbf;border-radius:3px;}
+  .rpt-bar i.g{background:#137a4b;}
+  .rpt-note{font-size:11.5px;color:#8b95a3;margin-top:10px;line-height:1.8;}
+
+  @media (max-width:1100px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .grid2{grid-template-columns:1fr;}
+    .wh-cards{grid-template-columns:1fr;}
+  }
+  @media (max-width:860px){
+    .side{flex:0 0 62px;padding:16px 8px;}
+    .logo b,.logo small,.nav button span:not(.ico),.side-foot .who div{display:none;}
+    .nav button{justify-content:center;padding:10px 0;}
+    .side-links{display:none;}
+    .role-pill{display:none;}
+    .content{padding:14px;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><b>华荣仓储</b><small>WAREHOUSE CONSOLE</small></div>
+    <nav class="nav" id="nav">
+      <button class="on" data-v="dash"><span class="ico">▦</span><span>实时看板</span></button>
+      <button data-v="stock"><span class="ico">▤</span><span>在库明细</span></button>
+      <button data-v="slot"><span class="ico">▩</span><span>库位管理</span></button>
+      <button data-v="mark"><span class="ico">◈</span><span>唛头管理</span></button>
+      <button data-v="rec"><span class="ico">⇄</span><span>出入库记录</span></button>
+      <button data-v="mov"><span class="ico">⇋</span><span>转仓单</span></button>
+      <button data-v="recon"><span class="ico">¥</span><span>仓租对账</span></button>
+      <button data-v="fee"><span class="ico">⊕</span><span>杂费台账</span></button>
+      <button data-v="report"><span class="ico">≡</span><span>明细报表</span></button>
+      <button data-v="cust"><span class="ico">☺</span><span>客户与费率</span></button>
+      <button data-v="prod"><span class="ico">◫</span><span>品名管理</span></button>
+      <button data-v="whs"><span class="ico">▥</span><span>仓库管理</span></button>
+      <button data-v="dev"><span class="ico">⌨</span><span>设备绑定</span></button>
+    </nav>
+    <div class="side-foot">
+      <div class="who">
+        <div class="avatar" id="whoAvatar">张</div>
+        <div><b id="whoName">张敏</b><span id="whoRole">管理员 · 全仓权限</span></div>
+      </div>
+      <div class="side-links">
+        <button type="button" id="switchRole">切换角色</button>
+        <a href="后台登录.html?logout=1">退出登录</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1 id="pageTitle">实时看板</h1>
+      <span class="crumb" id="pageCrumb">全仓 / 今日</span>
+      <div class="right">
+        <button class="role-pill" id="rolePill" type="button" title="点击切换管理员 / 文员视图">管理员视图</button>
+        <div class="wh-tabs" id="whTabs">
+          <button class="on" data-w="ALL">全部仓</button>
+          <button data-w="D2">D2</button>
+          <button data-w="D3">D3</button>
+          <button data-w="D4">D4</button>
+        </div>
+        <button class="bell" id="bell">🔔<i></i></button>
+      </div>
+    </header>
+    <div class="content" id="view"></div>
+  </div>
+</div>
+<div id="toast"></div>
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<script>
+(function(){
+  "use strict";
+  var TODAY = "2026-11-09";
+
+  var CUSTOMERS = [
+    {id:1,name:"阿里美",alias:"AL GHEED",price:3.5,free:7,contact:"Mahmoud",phone:"138 0011 2233"},
+    {id:2,name:"华兴",alias:"HUA XING",price:2.8,free:5,contact:"陈志强",phone:"139 2200 8811"},
+    {id:3,name:"金隆",alias:"JIN LONG",price:3.0,free:7,contact:"林启明",phone:"136 8899 2210"},
+    {id:4,name:"顺利达",alias:"SHUN LI DA",price:3.2,free:3,contact:"黄伟",phone:"137 5566 7788"}
+  ];
+  var PRODUCTS = [
+    {name:"家具",hot:true},{name:"五金",hot:true},{name:"塑料粒",hot:false},
+    {name:"纸箱",hot:true},{name:"瓷砖",hot:false},{name:"电器",hot:false}
+  ];
+  var WH = [
+    {code:"D2",name:"D2 仓",addr:"一号库区 · 东门",on:true,cap:800},
+    {code:"D3",name:"D3 仓",addr:"一号库区 · 西门",on:true,cap:600},
+    {code:"D4",name:"D4 仓",addr:"二号库区",on:true,cap:500}
+  ];
+  var seedInv = [
+    {id:"IN-0902",custId:2,product:"五金",inDate:"2026-09-02",ctns:60,cbm:15.2,wh:"D2",status:"out"},
+    {id:"IN-0905",custId:4,product:"家具",inDate:"2026-09-05",ctns:40,cbm:11.6,wh:"D4",status:"out"},
+    {id:"IN-0910",custId:3,product:"塑料粒",inDate:"2026-09-10",ctns:45,cbm:11.4,wh:"D3",status:"out"},
+    {id:"IN-0912",custId:1,product:"家具",inDate:"2026-09-12",ctns:120,cbm:38.5,wh:"D2",status:"in"},
+    {id:"IN-0920",custId:4,product:"瓷砖",inDate:"2026-09-20",ctns:30,cbm:9.6,wh:"D4",status:"out"},
+    {id:"IN-0928",custId:2,product:"五金",inDate:"2026-09-28",ctns:80,cbm:22.0,wh:"D2",status:"in"},
+    {id:"IN-0930",custId:3,product:"家具",inDate:"2026-09-30",ctns:35,cbm:10.2,wh:"D4",status:"out"},
+    {id:"IN-1002",custId:1,product:"纸箱",inDate:"2026-10-02",ctns:200,cbm:41.2,wh:"D2",status:"in"},
+    {id:"IN-1005",custId:2,product:"电器",inDate:"2026-10-05",ctns:25,cbm:7.2,wh:"D2",status:"out"},
+    {id:"IN-1015",custId:2,product:"电器",inDate:"2026-10-15",ctns:30,cbm:16.8,wh:"D3",status:"out"},
+    {id:"IN-1021",custId:3,product:"塑料粒",inDate:"2026-10-21",ctns:60,cbm:18.6,wh:"D3",status:"in"},
+    {id:"IN-1026",custId:4,product:"瓷砖",inDate:"2026-10-26",ctns:40,cbm:12.8,wh:"D4",status:"in"},
+    {id:"IN-1103",custId:1,product:"家具",inDate:"2026-11-03",ctns:25,cbm:8.4,wh:"D2",status:"in"},
+    {id:"IN-1106",custId:2,product:"电器",inDate:"2026-11-06",ctns:30,cbm:9.8,wh:"D4",status:"in"}
+  ];
+  var seedOut = [
+    {id:"OUT-1008",invId:"IN-0902",wh:"D2",date:"2026-10-08",time:"10:12",cbm:15.2,rent:1321.76,voided:false,by:"DEV-0031"},
+    {id:"OUT-1012",invId:"IN-0905",wh:"D4",date:"2026-10-12",time:"16:40",cbm:11.6,rent:1262.08,voided:false,by:"DEV-0033"},
+    {id:"OUT-1016",invId:"IN-1015",wh:"D3",date:"2026-10-16",time:"15:22",cbm:16.8,rent:0,voided:false,by:"DEV-0032"},
+    {id:"OUT-1025",invId:"IN-0920",wh:"D4",date:"2026-10-25",time:"09:05",cbm:9.6,rent:983.04,voided:false,by:"DEV-0033"},
+    {id:"OUT-1031",invId:"IN-0910",wh:"D3",date:"2026-10-31",time:"17:31",cbm:11.4,rent:1504.80,voided:false,by:"DEV-0032"},
+    {id:"OUT-1105",invId:"IN-1005",wh:"D2",date:"2026-11-05",time:"11:26",cbm:7.2,rent:524.16,voided:false,by:"DEV-0031"},
+    {id:"OUT-1108",invId:"IN-0930",wh:"D4",date:"2026-11-08",time:"14:03",cbm:10.2,rent:979.20,voided:false,by:"DEV-0033"}
+  ];
+  var seedDevices = [
+    {no:"DEV-0031",name:"D2 仓东门一体机",wh:"D2",online:"2026-11-09 08:41",sync:"2026-11-09 08:41",state:"bound"},
+    {no:"DEV-0032",name:"D3 仓西门一体机",wh:"D3",online:"2026-11-09 08:20",sync:"2026-11-09 08:19",state:"bound"},
+    {no:"DEV-0033",name:"D4 仓一体机",wh:"D4",online:"2026-11-09 07:58",sync:"2026-11-09 07:57",state:"bound"},
+    {no:"DEV-0040",name:"备用机（仓管室）",wh:null,online:"2026-11-02 17:02",sync:"2026-11-02 17:02",state:"unbound"},
+    {no:"DEV-0028",name:"D2 仓旧机（已换）",wh:null,online:"2026-09-30 18:00",sync:"2026-09-30 18:00",state:"dead"}
+  ];
+
+  var inv, outs, devices, boundCode;
+  function resetData(){
+    inv = seedInv.map(function(x){ var o={}; for(var k in x) o[k]=x[k]; return o; });
+    outs = seedOut.map(function(x){ var o={}; for(var k in x) o[k]=x[k]; return o; });
+    devices = seedDevices.map(function(x){ var o={}; for(var k in x) o[k]=x[k]; return o; });
+  }
+  resetData();
+  boundCode = {code:"482913",no:"DEV-0031",exp:"2026-11-10 09:00"};
+
+  var ST = {view:"dash", wh:"ALL", recType:"all", recWh:"ALL", reconMonth:"2026-11",
+            q:"", stockCust:"ALL", prodQ:"", editCust:null, newCust:false,
+            repCust:"ALL", repSt:"all"};
+
+  /* ---------- 角色（由登录页 ?role= 带入，默认管理员） ---------- */
+  var ROLE_DEF = {
+    admin:{name:"张敏", avatar:"张", label:"管理员 · 全仓权限", pill:"管理员视图", deny:[]},
+    clerk:{name:"李倩", avatar:"李", label:"办公室文员 · 业务权限", pill:"文员视图", deny:["whs","dev"]}
+  };
+  var ROLE = (function(){
+    try{ return new URLSearchParams(location.search).get("role") === "clerk" ? "clerk" : "admin"; }
+    catch(e){ return "admin"; }
+  })();
+  function isClerk(){ return ROLE === "clerk"; }
+  function canView(v){ return !isClerk() || ROLE_DEF.clerk.deny.indexOf(v) === -1; }
+
+  /* ---------- 工具 ---------- */
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function cust(id){ return CUSTOMERS.filter(function(c){ return c.id === id; })[0] || {name:"—",price:0,free:0}; }
+  function whOf(code){ return WH.filter(function(w){ return w.code === code; })[0]; }
+  function days(a,b){ return Math.round((new Date(b) - new Date(a)) / 86400000); }
+  function money(n){ return "¥" + n.toLocaleString("zh-CN", {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function num(n){ return n.toLocaleString("zh-CN"); }
+  function inStock(item){ return item.status === "in"; }
+  function calc(item){
+    var c = cust(item.custId), d = Math.max(0, days(item.inDate, TODAY));
+    var b = Math.max(0, d - c.free);
+    return {c:c, d:d, b:b, rent:Math.round(b * item.cbm * c.price * 100) / 100};
+  }
+  function outOf(invId){ return outs.filter(function(o){ return o.invId === invId && !o.voided; })[0]; }
+  function stockRows(filterWh, filterCust, q){
+    return inv.filter(function(i){
+      if(!inStock(i)) return false;
+      if(filterWh && filterWh !== "ALL" && i.wh !== filterWh) return false;
+      if(filterCust && filterCust !== "ALL" && String(i.custId) !== String(filterCust)) return false;
+      if(q){
+        var s = (i.id + cust(i.custId).name + i.product).toLowerCase();
+        if(s.indexOf(q.toLowerCase()) === -1) return false;
+      }
+      return true;
+    });
+  }
+  function toast(msg){
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("on"); }, 1900);
+  }
+  function setTitle(t, crumb){
+    document.getElementById("pageTitle").textContent = t;
+    document.getElementById("pageCrumb").textContent = crumb || "";
+  }
+  function openModal(html){
+    document.getElementById("modal").innerHTML = html;
+    document.getElementById("mask").classList.add("on");
+  }
+  function closeModal(){ document.getElementById("mask").classList.remove("on"); }
+
+  /* ---------- 看板 ---------- */
+  var V = {};
+  V.dash = function(){
+    setTitle("实时看板", "全仓 / " + TODAY);
+    var rows = stockRows(ST.wh);
+    var cbm = rows.reduce(function(s,i){ return s + i.cbm; }, 0);
+    var rent = rows.reduce(function(s,i){ return s + calc(i).rent; }, 0);
+    var late = rows.filter(function(i){ return calc(i).d > 30; }).length;
+    var mRent = outs.filter(function(o){ return !o.voided && o.date.slice(0,7) === "2026-11"; })
+                   .reduce(function(s,o){ return s + o.rent; }, 0);
+    var byWh = WH.map(function(w){
+      return {code:w.code, name:w.name, cbm:rows.filter(function(i){ return i.wh === w.code; }).reduce(function(s,i){ return s + i.cbm; }, 0)};
+    });
+    var maxWh = Math.max.apply(null, byWh.map(function(x){ return x.cbm; }).concat([1]));
+
+    var h = '';
+    h += '<div class="kpis">' +
+      kpi("在库笔数", num(rows.length) + '<small>笔</small>', "较上周 <b>+2 笔</b>") +
+      kpi("在库总体积", cbm.toFixed(1) + '<small>方</small>', "总容量 1,900 方 · 占用 " + Math.round(cbm / 1900 * 100) + "%") +
+      kpi("本月出库仓租", money(mRent), "已出库 " + outs.filter(function(o){return !o.voided && o.date.slice(0,7)==="2026-11";}).length + " 笔 · 金额出库时锁定") +
+      kpi("超期（>30 天）", num(late) + '<small>笔</small>', late ? "建议本周内联系客户处理" : "暂无超期", late ? "down" : "") +
+    '</div>';
+
+    h += '<div class="grid2">';
+    h += '<div class="card"><div class="card-h"><h2>各仓在库体积</h2><span class="hint">单位：方</span>' +
+         '<div class="legend"><i></i>在库</div></div><div class="card-b">';
+    byWh.forEach(function(x){
+      h += '<div style="margin-bottom:14px">' +
+        '<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px">' +
+          '<span><b>' + x.code + '</b> · ' + esc(x.name) + '</span>' +
+          '<span style="font-variant-numeric:tabular-nums;color:#5b6572">' + x.cbm.toFixed(1) + ' 方</span>' +
+        '</div>' +
+        '<div class="bar-track" style="height:9px"><div class="bar-fill" style="width:' + Math.max(3, Math.round(x.cbm / maxWh * 100)) + '%"></div></div>' +
+      '</div>';
+    });
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin:4px 0 0">体积来自客户申报，实际以装卸现场复核为准。</p>';
+    h += '</div></div>';
+
+    var issues = [];
+    rows.filter(function(i){ return calc(i).d > 30; }).sort(function(a,b){ return calc(b).d - calc(a).d; }).forEach(function(i){
+      issues.push({t: cust(i.custId).name + " · " + i.product + " 已 " + calc(i).d + " 天", s: i.wh + " 仓 · " + i.id + " · 预估仓租 " + money(calc(i).rent), d:"red"});
+    });
+    devices.filter(function(d){ return d.state === "unbound"; }).forEach(function(d){
+      issues.push({t: d.name + " 未绑定仓库", s: d.no + " · 最近在线 " + d.online, d:"blue"});
+    });
+    h += '<div class="card"><div class="card-h"><h2>待处理</h2><span class="hint">' + issues.length + ' 项</span></div><div class="card-b" style="padding-top:4px;padding-bottom:6px">';
+    if(!issues.length){ h += '<div class="empty">暂无待处理事项</div>'; }
+    issues.forEach(function(x){
+      h += '<div class="issue"><span class="dot ' + x.d + '"></span><div><b>' + esc(x.t) + '</b><span>' + esc(x.s) + '</span></div>' +
+           '<button class="go" data-act="go" data-v="stock">查看 ›</button></div>';
+    });
+    h += '</div></div></div>';
+
+    var recent = outs.filter(function(o){ return !o.voided; }).slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; }).slice(0,5);
+    h += '<div class="card" style="margin-top:12px"><div class="card-h"><h2>最近出库</h2>' +
+         '<button class="more" data-act="go" data-v="rec">全部记录 ›</button></div><div class="card-b flush">';
+    h += '<table><thead><tr><th>出库单</th><th>仓库</th><th>客户</th><th>品名</th><th>出库日期</th><th class="num">体积</th><th class="num">仓租</th><th>设备</th></tr></thead><tbody>';
+    recent.forEach(function(o){
+      var i = inv.filter(function(x){ return x.id === o.invId; })[0];
+      h += '<tr><td class="mono">' + o.id + '</td><td><span class="wh-tag">' + o.wh + '</span></td>' +
+           '<td>' + (i ? esc(cust(i.custId).name) : "—") + '</td><td>' + (i ? esc(i.product) : "—") + '</td>' +
+           '<td class="mono">' + o.date + '</td><td class="num">' + o.cbm.toFixed(1) + '</td>' +
+           '<td class="num">' + money(o.rent) + '</td><td class="mono">' + o.by + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    return h;
+  };
+  function kpi(lb, val, sub, dir){
+    return '<div class="kpi"><div class="lb">' + lb + '</div><div class="val">' + val + '</div>' +
+      '<div class="sub">' + (sub || "").replace("<b>", '<b class="' + (dir || "") + '">') + '</div></div>';
+  }
+  /* ---------- 在库明细 ---------- */
+  V.stock = function(){
+    setTitle("在库明细", "全仓 / 当前在库");
+    var rows = stockRows(ST.wh, ST.stockCust, ST.q);
+    var totalCbm = rows.reduce(function(s,i){ return s + i.cbm; }, 0);
+    var totalRent = rows.reduce(function(s,i){ return s + calc(i).rent; }, 0);
+
+    var h = '<div class="toolbar">';
+    h += '<select data-act="stockCust"><option value="ALL">全部客户</option>' +
+      CUSTOMERS.map(function(c){ return '<option value="' + c.id + '"' + (String(ST.stockCust) === String(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>'; }).join("") +
+      '</select>';
+    h += '<div class="search"><input type="text" placeholder="搜单号 / 客户 / 品名" data-act="stockQ" value="' + esc(ST.q) + '"></div>';
+    h += '<span class="grow"></span>';
+    h += '<span style="font-size:12px;color:#8b95a3">共 ' + rows.length + ' 笔 · ' + totalCbm.toFixed(1) + ' 方</span>';
+    h += '<button class="btn" data-act="exportStock">导出 CSV</button>';
+    h += '</div>';
+
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr>' +
+      '<th>入库单</th><th>仓库</th><th>客户</th><th>品名</th><th>进仓日期</th>' +
+      '<th class="num">在库天数</th><th class="num">计费天数</th><th class="num">箱数</th><th class="num">体积</th>' +
+      '<th class="num">预估仓租</th><th>状态</th></tr></thead><tbody>';
+    if(!rows.length){
+      h += '<tr><td colspan="11"><div class="empty"><b>没有匹配的在库单</b>换个筛选条件试试</div></td></tr>';
+    }
+    rows.forEach(function(i){
+      var k = calc(i);
+      var st = k.d > 30 ? '<span class="pill bad">超期</span>' :
+               (k.d <= k.c.free ? '<span class="pill ok">免租期内</span>' : '<span class="pill info">计费中</span>');
+      h += '<tr><td class="mono">' + i.id + '</td><td><span class="wh-tag">' + i.wh + '</span></td>' +
+        '<td>' + esc(k.c.name) + '</td><td>' + esc(i.product) + '</td>' +
+        '<td class="mono">' + i.inDate + '</td><td class="num">' + k.d + '</td><td class="num">' + k.b + '</td>' +
+        '<td class="num">' + num(i.ctns) + '</td><td class="num">' + i.cbm.toFixed(1) + '</td>' +
+        '<td class="num">' + (k.rent ? money(k.rent) : "—") + '</td><td>' + st + '</td></tr>';
+    });
+    if(rows.length){
+      h += '<tr class="total"><td colspan="7">合计 ' + rows.length + ' 笔</td>' +
+        '<td class="num">' + num(rows.reduce(function(s,i){ return s + i.ctns; }, 0)) + '</td>' +
+        '<td class="num">' + totalCbm.toFixed(1) + '</td>' +
+        '<td class="num">' + money(totalRent) + '</td><td></td></tr>';
+    }
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">仓租 = 计费天数 × 体积 × 客户单价；免租期内的单不产生费用，金额随在库天数每日递增。</p>';
+    return h;
+  };
+
+  /* ---------- 明细报表 ---------- */
+  function reportRows(){
+    return inv.filter(function(i){
+      if(ST.wh !== "ALL" && i.wh !== ST.wh) return false;
+      if(ST.repCust !== "ALL" && String(i.custId) !== String(ST.repCust)) return false;
+      return true;
+    }).map(function(i){
+      var o = outOf(i.id), c = cust(i.custId);
+      var end = o ? o.date : TODAY;
+      var stay = Math.max(0, days(i.inDate, end));
+      var bill = Math.max(0, stay - c.free);
+      return {i:i, o:o, c:c, live:!o, end:end, stay:stay, bill:bill,
+              rent: o ? o.rent : Math.round(bill * i.cbm * c.price * 100) / 100};
+    }).filter(function(r){
+      if(ST.repSt === "in" && !r.live) return false;
+      if(ST.repSt === "out" && r.live) return false;
+      if(ST.repSt === "late" && !(r.live && r.bill > 30)) return false;
+      return true;
+    }).sort(function(a,b){ return a.i.inDate < b.i.inDate ? 1 : (a.i.inDate > b.i.inDate ? -1 : 0); });
+  }
+  function repBtn(k, label){
+    return '<button class="' + (ST.repSt === k ? "on" : "") + '" data-act="repSt" data-k="' + k + '">' + label + '</button>';
+  }
+  V.report = function(){
+    setTitle("出入库明细报表", "全仓 / 截至 " + TODAY);
+    var rows = reportRows();
+    var live = rows.filter(function(r){ return r.live; });
+    var liveCtns = live.reduce(function(s,r){ return s + r.i.ctns; }, 0);
+    var liveCbm = live.reduce(function(s,r){ return s + r.i.cbm; }, 0);
+    var liveRent = live.reduce(function(s,r){ return s + r.rent; }, 0);
+    var allRent = rows.reduce(function(s,r){ return s + r.rent; }, 0);
+    var late = live.filter(function(r){ return r.bill > 30; }).length;
+
+    var h = '<div class="kpis">' +
+      kpi("明细笔数", num(rows.length) + '<small>笔</small>', "在库 " + live.length + " · 已出仓 " + (rows.length - live.length)) +
+      kpi("在库箱数", num(liveCtns) + '<small>箱</small>', "在库体积 " + liveCbm.toFixed(1) + " 方") +
+      kpi("在库应收仓租", money(liveRent), "含已出仓累计 " + money(allRent)) +
+      kpi("超时（>30 天）", num(late) + '<small>笔</small>', live.length ? "占在库 " + Math.round(late / live.length * 100) + "%" : "暂无在库", late ? "down" : "") +
+    '</div>';
+
+    h += '<div class="toolbar">';
+    h += '<select data-act="repCust"><option value="ALL">全部客户</option>' +
+      CUSTOMERS.map(function(c){ return '<option value="' + c.id + '"' + (String(ST.repCust) === String(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>'; }).join("") +
+      '</select>';
+    h += '<div class="seg">' + repBtn("all", "全部") + repBtn("in", "仅在库") + repBtn("out", "已出仓") + repBtn("late", "超时 > 30 天") + '</div>';
+    h += '<span class="grow"></span>';
+    h += '<span style="font-size:12px;color:#8b95a3">共 ' + rows.length + ' 笔</span>';
+    h += '<button class="btn" data-act="exportReport">导出 CSV</button></div>';
+
+    h += '<div class="card"><div class="rpt-scroll"><table class="rpt-table"><thead>' +
+      '<tr><th class="grp" rowspan="2">仓库</th><th rowspan="2">客户</th><th rowspan="2">客户别名</th>' +
+      '<th class="grp g-in" colspan="4">进 仓</th><th class="grp g-out" colspan="3">出 仓</th><th class="grp g-st" colspan="4">实 时 库 存</th></tr>' +
+      '<tr><th>进仓日期</th><th>品名</th><th class="num">箱数</th><th class="num">体积</th>' +
+      '<th>出仓日期</th><th class="num">箱数</th><th class="num">体积</th>' +
+      '<th class="num">箱数</th><th class="num">体积</th><th class="num">超时天</th><th class="num">仓租</th></tr>' +
+      '</thead><tbody>';
+
+    if(!rows.length){
+      h += '<tr><td colspan="14"><div class="empty"><b>没有匹配的记录</b>调整仓库、客户或状态后再看</div></td></tr>';
+    }
+    rows.forEach(function(r){
+      var i = r.i, o = r.o;
+      h += '<tr' + (r.live ? ' class="is-live"' : '') + '>' +
+        '<td><span class="wh-tag">' + i.wh + '</span></td>' +
+        '<td>' + esc(r.c.name) + '</td>' +
+        '<td class="alias">' + esc(r.c.alias || "—") + '</td>' +
+        '<td class="mono">' + i.inDate + '</td>' +
+        '<td>' + esc(i.product) + '</td>' +
+        '<td class="num">' + num(i.ctns) + '</td>' +
+        '<td class="num">' + i.cbm.toFixed(1) + '</td>' +
+        '<td' + (o ? ' class="mono"' : ' class="mute"') + '>' + (o ? o.date : "—") + '</td>' +
+        '<td class="num' + (o ? '' : ' mute') + '">' + (o ? num(i.ctns) : 0) + '</td>' +
+        '<td class="num' + (o ? '' : ' mute') + '">' + (o ? i.cbm.toFixed(1) : "0.0") + '</td>' +
+        '<td class="num' + (r.live ? '' : ' mute') + '">' + (r.live ? num(i.ctns) : 0) + '</td>' +
+        '<td class="num' + (r.live ? '' : ' mute') + '">' + (r.live ? i.cbm.toFixed(1) : "0.0") + '</td>' +
+        '<td class="num">' + (r.live && r.bill > 30 ? '<span class="pill bad">' + r.bill + '</span>' : r.bill) + '</td>' +
+        '<td class="num"><b>' + money(r.rent) + '</b></td></tr>';
+    });
+
+    if(rows.length){
+      var t = rows.reduce(function(a,r){
+        a.inC += r.i.ctns; a.inV += r.i.cbm;
+        if(r.o){ a.outC += r.i.ctns; a.outV += r.i.cbm; }
+        if(r.live){ a.stC += r.i.ctns; a.stV += r.i.cbm; }
+        a.rent += r.rent; return a;
+      }, {inC:0, inV:0, outC:0, outV:0, stC:0, stV:0, rent:0});
+      h += '<tr class="total"><td colspan="3">合计 ' + rows.length + ' 笔</td><td></td><td></td>' +
+        '<td class="num">' + num(t.inC) + '</td><td class="num">' + t.inV.toFixed(1) + '</td>' +
+        '<td></td><td class="num">' + num(t.outC) + '</td><td class="num">' + t.outV.toFixed(1) + '</td>' +
+        '<td class="num">' + num(t.stC) + '</td><td class="num">' + t.stV.toFixed(1) + '</td>' +
+        '<td></td><td class="num">' + money(t.rent) + '</td></tr>';
+    }
+    h += '</tbody></table></div></div>';
+
+    /* 汇总 */
+    var whs = WH.map(function(w){
+      var rs = live.filter(function(r){ return r.i.wh === w.code; });
+      return {w:w, n:rs.length,
+        ctns:rs.reduce(function(s,r){ return s + r.i.ctns; }, 0),
+        cbm:rs.reduce(function(s,r){ return s + r.i.cbm; }, 0),
+        rent:rs.reduce(function(s,r){ return s + r.rent; }, 0)};
+    });
+    var maxWh = Math.max.apply(null, whs.map(function(x){ return x.cbm; }).concat([1]));
+    var byC = {};
+    live.forEach(function(r){
+      var k = r.c.id;
+      if(!byC[k]) byC[k] = {c:r.c, n:0, cbm:0, rent:0};
+      byC[k].n++; byC[k].cbm += r.i.cbm; byC[k].rent += r.rent;
+    });
+    var cs = Object.keys(byC).map(function(k){ return byC[k]; }).sort(function(a,b){ return b.rent - a.rent; });
+    var totalCbm = cs.reduce(function(s,x){ return s + x.cbm; }, 0) || 1;
+    var maxCs = Math.max.apply(null, cs.map(function(x){ return x.cbm; }).concat([1]));
+
+    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">';
+    h += '<div class="card"><div class="card-h"><h2>按仓库汇总</h2><span class="hint">当前筛选 · 在库</span></div><div class="card-b flush"><table class="rpt-sum"><thead><tr>' +
+      '<th>仓库</th><th class="num">在库笔数</th><th class="num">在库箱数</th><th class="num">在库体积</th><th>库容占用</th><th class="num">在库仓租</th>' +
+      '</tr></thead><tbody>';
+    if(!live.length){
+      h += '<tr><td colspan="6"><div class="empty">当前筛选下无在库记录</div></td></tr>';
+    }
+    whs.forEach(function(x){
+      h += '<tr><td><span class="wh-tag">' + x.w.code + '</span></td>' +
+        '<td class="num">' + x.n + '</td>' +
+        '<td class="num">' + num(x.ctns) + '</td>' +
+        '<td class="num">' + x.cbm.toFixed(1) + ' 方</td>' +
+        '<td><div class="rpt-bar"><i class="g" style="width:' + Math.min(100, Math.round(x.cbm / maxWh * 100)) + '%"></i></div>' +
+          '<span style="font-size:10.5px;color:#8b95a3">' + Math.round(x.cbm / x.w.cap * 100) + '% / ' + num(x.w.cap) + '</span></td>' +
+        '<td class="num"><b>' + money(x.rent) + '</b></td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+
+    h += '<div class="card"><div class="card-h"><h2>按客户汇总</h2><span class="hint">当前筛选 · 在库</span></div><div class="card-b flush"><table class="rpt-sum"><thead><tr>' +
+      '<th>客户</th><th class="num">在库笔数</th><th class="num">在库体积</th><th>体积占比</th><th class="num">在库仓租</th>' +
+      '</tr></thead><tbody>';
+    if(!cs.length){
+      h += '<tr><td colspan="5"><div class="empty">当前筛选下无在库记录</div></td></tr>';
+    }
+    cs.forEach(function(x){
+      h += '<tr><td>' + esc(x.c.name) + '</td>' +
+        '<td class="num">' + x.n + '</td>' +
+        '<td class="num">' + x.cbm.toFixed(1) + ' 方</td>' +
+        '<td><div class="rpt-bar"><i style="width:' + Math.round(x.cbm / maxCs * 100) + '%"></i></div>' +
+          '<span style="font-size:10.5px;color:#8b95a3">' + Math.round(x.cbm / totalCbm * 100) + '%</span></td>' +
+        '<td class="num"><b>' + money(x.rent) + '</b></td></tr>';
+    });
+    h += '</tbody></table></div></div></div>';
+
+    h += '<p class="rpt-note">超时天 = 计费截止日 − 进仓日期 − 客户免费天数；在库行截止到 ' + TODAY +
+      '，已出仓行截止到出仓日期且仓租按出库时锁定的金额。仓租 = 超时天 × 体积 × 客户单价，出库后不再变动。</p>';
+    return h;
+  };
+
+  /* ---------- 出入库记录 ---------- */
+  function recRows(){
+    var list = [];
+    inv.forEach(function(i){
+      if(ST.recType === "out") return;
+      list.push({type:"in", id:i.id, invId:i.id, wh:i.wh, custId:i.custId, product:i.product,
+                 date:i.inDate, time:"—", ctns:i.ctns, cbm:i.cbm, rent:null, by:"DEV-0031", voided:false});
+    });
+    outs.forEach(function(o){
+      if(ST.recType === "in") return;
+      if(ST.recType === "void" && !o.voided) return;
+      var i = inv.filter(function(x){ return x.id === o.invId; })[0] || {};
+      list.push({type:"out", id:o.id, invId:o.invId, wh:o.wh, custId:i.custId, product:i.product,
+                 date:o.date, time:o.time, ctns:i.ctns, cbm:o.cbm, rent:o.rent, by:o.by, voided:o.voided});
+    });
+    if(ST.recWh !== "ALL") list = list.filter(function(r){ return r.wh === ST.recWh; });
+    return list.sort(function(a,b){ return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
+  }
+  V.rec = function(){
+    setTitle("出入库记录", "全仓 / 全部时间");
+    var rows = recRows();
+    var h = '<div class="toolbar">';
+    h += '<div class="seg">' +
+      segBtn("all", "全部") + segBtn("in", "入库") + segBtn("out", "出库") + segBtn("void", "已作废") +
+      '</div>';
+    h += '<select data-act="recWh"><option value="ALL">全部仓库</option>' +
+      WH.map(function(w){ return '<option value="' + w.code + '"' + (ST.recWh === w.code ? " selected" : "") + '>' + w.name + '</option>'; }).join("") +
+      '</select>';
+    h += '<span class="grow"></span><span style="font-size:12px;color:#8b95a3">共 ' + rows.length + ' 条</span>';
+    h += '<button class="btn" data-act="exportRec">导出 CSV</button></div>';
+
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr>' +
+      '<th>单号</th><th>类型</th><th>仓库</th><th>客户</th><th>品名</th><th>日期</th>' +
+      '<th class="num">箱数</th><th class="num">体积</th><th class="num">仓租</th><th>设备</th><th>状态</th></tr></thead><tbody>';
+    if(!rows.length) h += '<tr><td colspan="11"><div class="empty"><b>没有记录</b>切换筛选条件查看</div></td></tr>';
+    rows.forEach(function(r){
+      h += '<tr' + (r.voided ? ' style="opacity:.55"' : '') + '><td class="mono">' + r.id + ' / ' + r.invId + '</td>' +
+        '<td>' + (r.type === "in" ? '<span class="pill info">入库</span>' : '<span class="pill ok">出库</span>') + '</td>' +
+        '<td><span class="wh-tag">' + r.wh + '</span></td>' +
+        '<td>' + esc(cust(r.custId).name) + '</td><td>' + esc(r.product || "—") + '</td>' +
+        '<td class="mono">' + r.date + '</td><td class="num">' + (r.ctns ? num(r.ctns) : "—") + '</td>' +
+        '<td class="num">' + (r.cbm != null ? r.cbm.toFixed(1) : "—") + '</td>' +
+        '<td class="num">' + (r.rent == null ? "—" : money(r.rent)) + '</td>' +
+        '<td class="mono">' + r.by + '</td>' +
+        '<td>' + (r.voided ? '<span class="pill mute">已作废</span>' : (r.type === "in" ? '<span class="pill mute">在库</span>' : '<span class="pill ok">已完成</span>')) + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    return h;
+  };
+  function segBtn(k, label){
+    return '<button class="' + (ST.recType === k ? "on" : "") + '" data-act="recType" data-k="' + k + '">' + label + '</button>';
+  }
+
+  /* ---------- 仓租对账 ---------- */
+  V.recon = function(){
+    setTitle("仓租对账", "全仓 / 按月汇总");
+    var m = ST.reconMonth;
+    var list = outs.filter(function(o){ return !o.voided && o.date.slice(0,7) === m; });
+    var totalRent = list.reduce(function(s,o){ return s + o.rent; }, 0);
+    var totalCbm = list.reduce(function(s,o){ return s + o.cbm; }, 0);
+    var byCust = {};
+    list.forEach(function(o){
+      var i = inv.filter(function(x){ return x.id === o.invId; })[0] || {};
+      var id = i.custId || 0;
+      if(!byCust[id]) byCust[id] = {c:cust(id), n:0, cbm:0, rent:0};
+      byCust[id].n++; byCust[id].cbm += o.cbm; byCust[id].rent += o.rent;
+    });
+    var groups = Object.keys(byCust).map(function(k){ return byCust[k]; }).sort(function(a,b){ return b.rent - a.rent; });
+    var maxRent = Math.max.apply(null, groups.map(function(g){ return g.rent; }).concat([1]));
+
+    var h = '<div class="toolbar"><div class="seg">' +
+      ["2026-11", "2026-10", "2026-09"].map(function(x){
+        return '<button class="' + (m === x ? "on" : "") + '" data-act="reconMonth" data-k="' + x + '">' + x.slice(0,4) + " 年 " + parseInt(x.slice(5), 10) + ' 月</button>';
+      }).join("") + '</div>';
+    h += '<span class="grow"></span><button class="btn" data-act="exportRecon">导出对账单</button></div>';
+
+    h += '<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+      kpi("出库笔数", num(list.length) + '<small>笔</small>', "不含已作废单据") +
+      kpi("出库体积", totalCbm.toFixed(1) + '<small>方</small>', "按出库单锁定体积") +
+      kpi("仓租合计", money(totalRent), "金额在出库时锁定，不随天数变化") +
+    '</div>';
+
+    h += '<div class="card" style="margin-top:12px"><div class="card-h"><h2>按客户汇总</h2><span class="hint">' + m + '</span></div><div class="card-b flush">';
+    h += '<table><thead><tr><th>客户</th><th class="num">出库笔数</th><th class="num">出库体积</th><th class="num">仓租合计</th><th style="width:26%">占比</th></tr></thead><tbody>';
+    if(!groups.length) h += '<tr><td colspan="5"><div class="empty"><b>该月没有出库单</b>换个月份看看</div></td></tr>';
+    groups.forEach(function(g){
+      h += '<tr><td><b>' + esc(g.c.name) + '</b> <span style="color:#8b95a3;font-size:11px">' + esc(g.c.alias) + '</span></td>' +
+        '<td class="num">' + g.n + '</td><td class="num">' + g.cbm.toFixed(1) + '</td>' +
+        '<td class="num">' + money(g.rent) + '</td>' +
+        '<td><div class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:' + Math.round(g.rent / maxRent * 100) + '%"></div></div>' +
+        '<span style="font-size:11px;color:#5b6572;width:38px;text-align:right">' + (totalRent ? Math.round(g.rent / totalRent * 100) : 0) + '%</span></div></td></tr>';
+    });
+    if(groups.length){
+      h += '<tr class="total"><td>合计</td><td class="num">' + list.length + '</td><td class="num">' + totalCbm.toFixed(1) + '</td>' +
+        '<td class="num">' + money(totalRent) + '</td><td></td></tr>';
+    }
+    h += '</tbody></table></div></div>';
+
+    h += '<div class="card" style="margin-top:12px"><div class="card-h"><h2>出库明细</h2></div><div class="card-b flush">';
+    h += '<table><thead><tr><th>出库单</th><th>入库单</th><th>仓库</th><th>客户</th><th>出库日期</th><th class="num">在库天数</th><th class="num">计费天数</th><th class="num">体积</th><th class="num">仓租</th><th>设备</th></tr></thead><tbody>';
+    if(!list.length) h += '<tr><td colspan="10"><div class="empty">无明细</div></td></tr>';
+    list.sort(function(a,b){ return a.date < b.date ? -1 : 1; }).forEach(function(o){
+      var i = inv.filter(function(x){ return x.id === o.invId; })[0] || {};
+      var c = cust(i.custId), d = days(i.inDate, o.date), b = Math.max(0, d - c.free);
+      h += '<tr><td class="mono">' + o.id + '</td><td class="mono">' + o.invId + '</td>' +
+        '<td><span class="wh-tag">' + o.wh + '</span></td><td>' + esc(c.name) + '</td>' +
+        '<td class="mono">' + o.date + '</td><td class="num">' + d + '</td><td class="num">' + b + '</td>' +
+        '<td class="num">' + o.cbm.toFixed(1) + '</td><td class="num">' + money(o.rent) + '</td>' +
+        '<td class="mono">' + o.by + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    return h;
+  };
+  /* ---------- 客户与费率 ---------- */
+  V.cust = function(){
+    setTitle("客户与费率", "全仓 / 计费规则");
+    var ro = isClerk();
+    var h = '<div class="toolbar">' +
+      '<p style="margin:0;font-size:12.5px;color:#5b6572">' +
+        (ro ? "文员只读：单价与免租天数由管理员维护，调整请联系管理员。"
+            : "单价影响仓租计算，修改后对新出库单生效，已出库单据金额不变。") + '</p>' +
+      '<span class="grow"></span>' +
+      (ro ? '<span class="pill mute">只读视图</span>' : '<button class="btn primary" data-act="newCust">＋ 新增客户</button>') + '</div>';
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr>' +
+      '<th>客户</th><th>别名</th><th>联系人</th><th>电话</th><th class="num">单价（元/方/天）</th>' +
+      '<th class="num">免费天数</th><th class="num">在库笔数</th><th style="width:120px">操作</th></tr></thead><tbody>';
+    CUSTOMERS.forEach(function(c){
+      var n = inv.filter(function(i){ return i.custId === c.id && inStock(i); }).length;
+      if(ST.editCust === c.id){
+        h += '<tr><td><b>' + esc(c.name) + '</b></td><td style="color:#8b95a3">' + esc(c.alias) + '</td>' +
+          '<td><input class="inline-in" style="width:92px" id="eContact" value="' + esc(c.contact || "") + '"></td>' +
+          '<td><input class="inline-in" style="width:120px" id="ePhone" value="' + esc(c.phone || "") + '"></td>' +
+          '<td class="num"><input class="inline-in" type="number" step="0.1" id="ePrice" value="' + c.price + '"></td>' +
+          '<td class="num"><input class="inline-in" type="number" id="eFree" value="' + c.free + '"></td>' +
+          '<td class="num">' + n + '</td>' +
+          '<td><button class="btn sm primary" data-act="saveCust" data-id="' + c.id + '">保存</button> ' +
+          '<button class="btn sm" data-act="cancelCust">取消</button></td></tr>';
+      } else {
+        h += '<tr><td><b>' + esc(c.name) + '</b></td><td style="color:#8b95a3">' + esc(c.alias) + '</td>' +
+          '<td>' + esc(c.contact || "—") + '</td><td class="mono">' + esc(c.phone || "—") + '</td>' +
+          '<td class="num">' + c.price.toFixed(1) + '</td><td class="num">' + c.free + ' 天</td>' +
+          '<td class="num">' + n + '</td>' +
+          '<td>' + (ro ? '<span style="color:#8b95a3">只读</span>'
+            : '<button class="btn sm" data-act="editCust" data-id="' + c.id + '">编辑费率</button>') + '</td></tr>';
+      }
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">仓租公式：max(0, 出库日期 − 进仓日期 − 免费天数) × 体积 × 单价，结果保留两位小数。</p>';
+    return h;
+  };
+
+  /* ---------- 品名管理 ---------- */
+  V.prod = function(){
+    setTitle("品名管理", "全仓 / 常用品");
+    var ro = isClerk();
+    var list = PRODUCTS.filter(function(p){ return !ST.prodQ || p.name.indexOf(ST.prodQ) > -1; });
+    var h = '<div class="toolbar">' +
+      '<div class="search"><input type="text" placeholder="搜品名" data-act="prodQ" value="' + esc(ST.prodQ) + '"></div>' +
+      '<span class="grow"></span>' +
+      (ro ? '<span class="pill mute">只读 · 常用品由管理员维护</span>'
+          : '<input type="text" id="newProd" placeholder="新增品名" style="width:140px">' +
+            '<button class="btn" data-act="addProd">添加</button>') + '</div>';
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr>' +
+      '<th>品名</th><th class="num">累计入库单</th><th class="num">在库单</th><th style="width:140px">仓管端常用</th></tr></thead><tbody>';
+    if(!list.length) h += '<tr><td colspan="4"><div class="empty"><b>没有匹配的品名</b></div></td></tr>';
+    list.forEach(function(p){
+      var all = inv.filter(function(i){ return i.product === p.name; }).length;
+      var now = inv.filter(function(i){ return i.product === p.name && inStock(i); }).length;
+      h += '<tr><td><b>' + esc(p.name) + '</b></td><td class="num">' + all + '</td><td class="num">' + now + '</td>' +
+        '<td>' + (ro
+          ? '<span class="pill ' + (p.hot ? "ok" : "mute") + '">' + (p.hot ? "首屏显示" : "收在更多") + '</span>'
+          : '<button class="switch ' + (p.hot ? "on" : "") + '" data-act="toggleHot" data-k="' + esc(p.name) + '"></button>' +
+            '<span style="font-size:11.5px;color:#8b95a3;margin-left:8px">' + (p.hot ? "显示在首屏" : "收在更多里") + '</span>') +
+        '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">常用的品名会直接显示在仓管一体机首屏，减少滚动查找。</p>';
+    return h;
+  };
+
+  /* ---------- 仓库管理 ---------- */
+  V.whs = function(){
+    setTitle("仓库管理", "编码可自定义 · 容量 / 库位 / 设备归属");
+    var h = '<div class="toolbar"><span style="font-size:12px;color:#8b95a3">仓库编码由办公室自定义（不限 D2 / D3 / D4，可按实际库区命名）；改名只影响显示，历史单据与箱贴上保留当时的编码快照。</span><span class="grow"></span><button class="btn primary" data-act="newWh">新建仓库</button></div>';
+    h += '<div class="wh-cards">';
+    WH.forEach(function(w){
+      var rows = inv.filter(function(i){ return i.wh === w.code && inStock(i); });
+      var cbm = rows.reduce(function(s,i){ return s + i.cbm; }, 0);
+      var devs = devices.filter(function(d){ return d.wh === w.code && d.state === "bound"; }).length;
+      var slots = typeof SLOTS !== "undefined" ? SLOTS.filter(function(s){ return s.wh === w.code; }).length : 0;
+      var pct = w.cap ? Math.min(100, Math.round(cbm / w.cap * 100)) : 0;
+      h += '<div class="wh-card ' + (w.on ? "" : "off") + '">' +
+        '<div class="code">' + esc(w.name) + ' <span style="font-size:11px;color:#8b95a3;font-weight:500">' + esc(w.code) + '</span> ' +
+          (w.on ? '<span class="pill ok" style="font-size:10px">启用</span>' : '<span class="pill mute" style="font-size:10px">已停用</span>') + '</div>' +
+        '<div class="addr">' + esc(w.addr || "—") + '</div>' +
+        '<div class="stat"><div><b>' + rows.length + '</b>在库笔数</div><div><b>' + cbm.toFixed(1) + '</b>在库体积</div>' +
+          '<div><b>' + devs + '</b>绑定设备</div><div><b>' + slots + '</b>库位</div></div>' +
+        '<div style="font-size:11px;color:#8b95a3;margin-top:4px">容量 ' + w.cap + ' 方 · 已用 ' + pct + '%</div>' +
+        '<div class="act"><button class="btn sm" data-act="whEdit" data-k="' + w.code + '">编辑</button> ' +
+          '<button class="btn sm" data-act="whToggle" data-k="' + w.code + '">' + (w.on ? "停用" : "启用") + '</button></div>' +
+        '</div>';
+    });
+    h += '</div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">停用前需先解绑该仓库下的设备；停用不影响已存在的在库单、历史单据与对账。仓管端状态栏显示的是仓库名称，不是编码。</p>';
+    return h;
+  };
+
+  /* ---------- 设备绑定 ---------- */
+  V.dev = function(){
+    setTitle("设备绑定", "一台设备固定一个仓库");
+    var h = '<div class="toolbar"><span style="font-size:12px;color:#8b95a3">设备绑定哪个仓，就只能录哪个仓的单；不允许按班次切换仓库，换仓必须解绑后重绑。</span></div>';
+    h += '<div class="card"><div class="card-h"><h2>一体机设备</h2><span class="hint">解绑后设备上的历史单据仍保留在原仓库</span></div><div class="card-b flush">';
+    h += '<table><thead><tr><th>设备编号</th><th>名称</th><th>绑定仓库</th><th>最近在线</th><th>最近同步</th><th>状态</th><th style="width:200px">操作</th></tr></thead><tbody>';
+    devices.forEach(function(d){
+      var st = d.state === "bound" ? '<span class="pill ok">已绑定</span>' :
+               (d.state === "unbound" ? '<span class="pill wait">未绑定</span>' : '<span class="pill mute">已停用</span>');
+      h += '<tr><td class="mono">' + d.no + '</td><td>' + esc(d.name) + '</td>' +
+        '<td>' + (d.wh ? '<span class="wh-tag">' + d.wh + '</span> ' + whOf(d.wh).name : '<span style="color:#8b95a3">—</span>') + '</td>' +
+        '<td class="mono" style="font-size:11px">' + d.online + '</td><td class="mono" style="font-size:11px">' + d.sync + '</td>' +
+        '<td>' + st + '</td><td>' +
+        (d.state === "dead"
+          ? '<button class="btn sm" data-act="reviveDev" data-k="' + d.no + '">重新启用</button>'
+          : '<button class="btn sm" data-act="genCode" data-k="' + d.no + '">生成绑定码</button> ' +
+            (d.state === "bound" ? '<button class="btn sm" data-act="rebind" data-k="' + d.no + '">改绑</button> ' +
+              '<button class="btn sm danger" data-act="unbind" data-k="' + d.no + '">解绑</button>' : '')) +
+        '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">绑定码 24 小时内有效、仅可使用一次；解绑后设备上的历史单据仍保留在原仓库，不会丢失。</p>';
+    return h;
+  };
+
+  /* ---------- 库位 / 唛头 / 杂费 / 转仓 ---------- */
+  var SLOTS = [
+    {code:"A-03",wh:"D2",cap:12,used:8.4,wcap:4000,wused:1500,rack:"R1",level:2,cust:1,mark:"AG-01"},
+    {code:"A-05",wh:"D2",cap:12,used:0,wcap:4000,wused:0,rack:"R1",level:2,cust:0,mark:""},
+    {code:"B-01",wh:"D2",cap:12,used:9.9,wcap:8000,wused:5450,rack:"R1",level:3,cust:3,mark:"JL-03"},
+    {code:"B-04",wh:"D2",cap:10,used:3.2,wcap:9000,wused:3040,rack:"",level:0,cust:4,mark:"SLD-02"},
+    {code:"C-01",wh:"D3",cap:15,used:6.0,wcap:8000,wused:3300,rack:"R3",level:1,cust:3,mark:"JL-01"},
+    {code:"C-02",wh:"D3",cap:15,used:14.2,wcap:8000,wused:7810,rack:"R3",level:1,cust:3,mark:"JL-02"},
+    {code:"E-01",wh:"D4",cap:20,used:11.6,wcap:18000,wused:11020,rack:"R4",level:1,cust:4,mark:"SLD-01"}
+  ];
+  /* no = 仓库内部短码（索引与现场点选）；text = 客户提供的唛头原文，照录不改写 */
+  var MARKS = [
+    {no:"AG-01",cust:1,use:"迪拜单 · 整柜",inv:"IN-1103",ctns:9,cbm:1.35,
+     text:"ALI MEI TRADING LLC\nDUBAI / U.A.E.\nP/O NO. 2410-01\nC/NO. 1-25"},
+    {no:"AG-02",cust:1,use:"阿布扎比单",inv:"IN-1002",ctns:18,cbm:2.7,
+     text:"ALI MEI TRADING LLC\nABU DHABI / U.A.E.\nP/O NO. 2410-07\nC/NO. 1-18"},
+    {no:"AG-03",cust:1,use:"沙迦单",inv:"IN-1015",ctns:14,cbm:2.1,
+     text:"ALI MEI TRADING LLC\nSHARJAH / U.A.E.\nP/O NO. 2411-03\nC/NO. 1-14"},
+    {no:"HX-01",cust:2,use:"五金 · 常规",inv:"IN-0928",ctns:80,cbm:22.0,
+     text:"HUA XIN HARDWARE\nORDER HX-0928\nC/NO. 1-80"},
+    {no:"JL-01",cust:3,use:"塑料粒 · 月度",inv:"IN-1021",ctns:60,cbm:18.6,
+     text:"JIN LONG PLASTIC\nPP RESIN · MONTHLY\nC/NO. 1-60"}
+  ];
+  var FEES = [
+    {no:"FEE-1109-01",date:"2026-11-09",cust:1,inv:"IN-1103",item:"卸货人工",note:"散货拆柜",dir:"应收",amt:180,paid:false,src:"入库",by:"DEV-0031"},
+    {no:"FEE-1108-02",date:"2026-11-08",cust:1,inv:"IN-1103",item:"快递费",note:"寄样到付",dir:"应收",amt:45,paid:true,src:"入库",by:"DEV-0031",settleRef:"现场现收"},
+    {no:"FEE-1107-03",date:"2026-11-07",cust:2,inv:"—",item:"装车人工",note:"外协作业",dir:"应付",amt:60,paid:false,src:"后台代开",by:"后台"},
+    {no:"FEE-1105-04",date:"2026-11-05",cust:4,inv:"OUT-1105",item:"贴标",note:"补唛头 40 箱",dir:"应收",amt:120,paid:true,src:"入库",by:"DEV-0028",settleRef:"OUT-1105"}
+  ];
+  var FEE_CATS = {
+    "入库":[["卸货人工",60],["拆柜掏箱",150],["贴标",80],["加固打包",45],["叉车上架",40]],
+    "出库":[["装车人工",60],["出库加固",45],["拼柜",120],["代垫拖车",300],["快递发货",35]]
+  };
+  var MOVES = [
+    {no:"MOV-1109-02",date:"2026-11-09",cust:2,inv:"IN-0928",from:"D2",to:"D3",ctns:80,cbm:22.0,state:"待确认"},
+    {no:"MOV-0920-01",date:"2026-09-20",cust:3,inv:"IN-0910",from:"D2",to:"D3",ctns:45,cbm:11.4,state:"已完成"}
+  ];
+  function slotRate(s){
+    var a = s.cap ? s.used / s.cap : 0, b = s.wcap ? s.wused / s.wcap : 0;
+    return Math.max(a, b);
+  }
+  function shelfOf(s){ return s.rack ? s.rack + " · " + s.level + " 层" : "地堆"; }
+  function slotState(s){
+    if(s.off) return {t:"停用", c:"mute"};
+    if(!s.used && !s.wused) return {t:"空闲", c:"mute"};
+    if(s.used >= s.cap || s.wused >= s.wcap) return {t:"已满", c:"bad"};
+    if(slotRate(s) >= 0.85) return {t:"紧张", c:"wait"};
+    return {t:"可用", c:"ok"};
+  }
+  function markRent(m){
+    var row = inv.filter(function(x){ return x.id === m.inv; })[0];
+    if(!row || row.status !== "in") return -1;
+    var c = cust(m.cust), d = Math.max(0, days(row.inDate, TODAY));
+    return Math.round(Math.max(0, d - c.free) * m.cbm * c.price * 100) / 100;
+  }
+  V.slot = function(){
+    setTitle("库位管理", "按仓 / 区 / 位 维护体积、承重上限与占用");
+    var list = SLOTS.filter(function(s){ return ST.wh === "ALL" || s.wh === ST.wh; });
+    var tot = list.reduce(function(a,s){ return a + s.cap; }, 0);
+    var use = list.reduce(function(a,s){ return a + s.used; }, 0);
+    var wtot = list.reduce(function(a,s){ return a + s.wcap; }, 0);
+    var wuse = list.reduce(function(a,s){ return a + s.wused; }, 0);
+    var h = '<div class="toolbar"><span style="font-size:12px;color:#8b95a3">库位按仓 / 区 / 位维护，体积上限按方数、承重上限按 kg 填；货架位超出承重即停收。</span><span class="grow"></span><button class="btn" data-act="slotRule">上限维护规则</button><button class="btn primary" data-act="newSlot">新增库位</button></div>';
+    h += '<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px">' +
+      kpi("库位总数", list.length + " 个", "货架位 " + list.filter(function(s){ return s.rack; }).length + " · 地堆 " + list.filter(function(s){ return !s.rack; }).length) +
+      kpi("体积已占 / 上限", use.toFixed(1) + " / " + tot.toFixed(1) + " 方", "整体 <b>" + (tot ? Math.round(use / tot * 100) : 0) + "%</b>") +
+      kpi("承重已占 / 上限", (wuse / 1000).toFixed(1) + " / " + (wtot / 1000).toFixed(1) + " 吨", "整体 <b>" + (wtot ? Math.round(wuse / wtot * 100) : 0) + "%</b>") + '</div>';
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr><th style="width:110px">库位 / 货架</th><th style="width:64px">仓库</th><th>当前客户 / 唛头</th><th class="num" style="width:104px">已占</th><th class="num" style="width:104px">上限</th><th style="width:186px">占用率</th><th style="width:76px">状态</th><th style="width:130px">操作</th></tr></thead><tbody>';
+    list.forEach(function(s){
+      var st = slotState(s), r = slotRate(s);
+      var pct = Math.round(r * 100);
+      var vr = Math.round(s.used / s.cap * 100), wr = Math.round(s.wused / s.wcap * 100);
+      var bar = st.c === "bad" ? ';background:#c0392b' : (st.c === "wait" ? ';background:#b26a00' : '');
+      h += '<tr><td><b>' + s.code + '</b><span style="display:block;font-size:11px;color:#8b95a3;margin-top:1px">' + shelfOf(s) + '</span></td>' +
+        '<td><span class="wh-tag">' + s.wh + '</span></td><td>' +
+        (s.cust ? cust(s.cust).name + ' · ' + s.mark : '<span style="color:#8b95a3">空位 · 可整批入</span>') + '</td>' +
+        '<td class="num">' + s.used.toFixed(1) + ' 方<span style="display:block;font-size:11px;color:#8b95a3">' + (s.wused / 1000).toFixed(2) + ' 吨</span></td>' +
+        '<td class="num">' + s.cap.toFixed(1) + ' 方<span style="display:block;font-size:11px;color:#8b95a3">' + (s.wcap / 1000).toFixed(1) + ' 吨</span></td>' +
+        '<td><div class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%' + bar + '"></div></div>' +
+        '<span style="font-size:11px;color:#8b95a3">' + pct + '%</span></div>' +
+        '<span style="display:block;font-size:10.5px;color:' + (wr > vr ? '#a56800' : '#8b95a3') + ';margin-top:2px">方 ' + vr + '% · 重 ' + wr + '%</span></td>' +
+        '<td><span class="pill ' + st.c + '">' + st.t + '</span></td>' +
+        '<td><button class="btn" style="padding:3px 9px;font-size:12px" data-act="editSlot" data-k="' + s.code + '">编辑</button> ' +
+        '<button class="btn" style="padding:3px 9px;font-size:12px" data-act="toggleSlot" data-k="' + s.code + '">' + (s.off ? '启用' : '停用') + '</button></td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">推荐按「同唛头 → 空位 → 放得下」筛选，体积与承重任一不足即视为放不下；货架位填货架号 + 层，地堆位留空。停用库位不参与推荐。</p>';
+    return h;
+  };
+  V.mark = function(){
+    setTitle("唛头管理", "客户唛头原文 / 内部短码");
+    var h = '<div class="toolbar"><span style="font-size:12px;color:#8b95a3">唛头原文由客户提供（外箱 shipping mark），系统照录不改写；短码只是仓库内部索引，用于现场点选与检索。</span><span class="grow"></span><button class="btn primary" data-act="newMark">新建唛头</button></div>';
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr><th style="width:88px">内部短码</th><th style="width:96px">客户</th><th>客户唛头原文</th><th style="width:130px">用途 / 订单</th><th style="width:96px">关联批次</th><th class="num" style="width:76px">在库箱数</th><th class="num" style="width:80px">在库方数</th><th class="num" style="width:90px">预估仓租</th><th style="width:70px">状态</th><th style="width:88px">操作</th></tr></thead><tbody>';
+    MARKS.forEach(function(m){
+      var row = inv.filter(function(x){ return x.id === m.inv; })[0];
+      var live = row && row.status === "in";
+      var r = markRent(m);
+      h += '<tr><td><b>' + m.no + '</b></td><td>' + cust(m.cust).name + '</td>' +
+        '<td><div style="font-family:var(--mono);font-size:11px;line-height:1.55;white-space:pre-line;color:#3c4553">' + (m.text || "—") + '</div></td>' +
+        '<td>' + m.use + '</td>' +
+        '<td class="mono">' + m.inv + '</td><td class="num">' + m.ctns + '</td><td class="num">' + m.cbm.toFixed(2) + ' 方</td>' +
+        '<td class="num">' + (live ? (r > 0 ? money(r) : "免租中") : "—") + '</td>' +
+        '<td>' + (live ? '<span class="pill ok">在库</span>' : '<span class="pill mute">已出库</span>') + '</td>' +
+        '<td><button class="btn sm" data-act="go" data-v="stock">看在库</button></td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">唛头原文按客户印刷件照录（支持多行、可上传唛头照片）；入库时选定，批次贴印客户原文、内部短码仅作辅助索引。后续部分出库、转仓沿用同一唛头，互不混算。</p>';
+    return h;
+  };
+  V.fee = function(){
+    setTitle("杂费台账", "一体机开单 · 后台核销 · 未付随仓租结算");
+    var recv = FEES.filter(function(f){ return f.dir === "应收" && !f.paid; }).reduce(function(a,f){ return a + f.amt; }, 0);
+    var pay = FEES.filter(function(f){ return f.dir === "应付" && !f.paid; }).reduce(function(a,f){ return a + f.amt; }, 0);
+    var done = FEES.filter(function(f){ return f.paid; }).reduce(function(a,f){ return a + f.amt; }, 0);
+    var h = '<div class="toolbar"><span style="font-size:12px;color:#8b95a3">入库、出库确认页由仓管现场点选费用项，金额可改、已付 / 未付当场标记；未付默认挂客户，出库结算仓租时并入应收合计一并收清。</span><span class="grow"></span><button class="btn primary" data-act="newFee">后台代开杂费</button></div>';
+    h += '<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px">' +
+      kpi("应收未收（待结算）", money(recv), "随客户下次出库结算仓租" ) +
+      kpi("应付未付", money(pay), "待付给外协 / 司机") +
+      kpi("已结清", money(done), "含现场现收与随仓租结清") + '</div>';
+    h += '<div class="card" style="padding:12px 16px"><div style="font-size:12.5px;color:#3c4553;font-weight:600;margin-bottom:6px">费用项配置 <span style="font-weight:400;color:#8b95a3">· 默认单价，仓管在一体机上可改金额</span></div>';
+    ["入库","出库"].forEach(function(sc){
+      h += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0"><span style="font-size:11.5px;color:#8b95a3;width:52px">' + sc + '常用</span>';
+      FEE_CATS[sc].forEach(function(c){
+        h += '<span style="font-size:11.5px;border:1px solid #dde3ea;background:#f8fafc;border-radius:20px;padding:2px 9px">' + c[0] + ' <b style="color:#1d5fbf">¥' + c[1] + '</b></span>';
+      });
+      h += '</div>';
+    });
+    h += '</div>';
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr><th>单号</th><th>日期</th><th>客户</th><th>来源</th><th>关联单据</th><th>费用项</th><th>方向</th><th class="num">金额</th><th>状态</th><th>操作</th></tr></thead><tbody>';
+    FEES.forEach(function(f){
+      var isDone = f.paid;
+      var stTxt = f.dir === "应收" ? (isDone ? "已结清" : "未收") : (isDone ? "已付" : "未付");
+      var srcPill = f.src === "后台代开" ? '<span class="pill mute">后台代开</span>'
+        : '<span class="pill info">' + f.src + '</span><span style="color:#8b95a3;font-size:11px"> · ' + (f.by || "—") + '</span>';
+      h += '<tr><td class="mono">' + f.no + '</td><td class="mono">' + f.date + '</td><td>' + cust(f.cust).name + '</td>' +
+        '<td>' + srcPill + '</td>' +
+        '<td class="mono">' + f.inv + '</td><td>' + f.item + '<span style="color:#8b95a3;font-size:11.5px"> · ' + f.note + '</span></td>' +
+        '<td>' + (f.dir === "应收" ? '<span class="pill info">应收</span>' : '<span class="pill mute">应付</span>') + '</td>' +
+        '<td class="num">' + money(f.amt) + '</td>' +
+        '<td><span class="pill ' + (isDone ? "ok" : "wait") + '">' + stTxt + '</span>' +
+          (isDone && f.settleRef ? '<span style="display:block;font-size:11px;color:#8b95a3;margin-top:2px">' + f.settleRef + '</span>' : '') + '</td>' +
+        '<td><button class="btn sm" data-act="feePaid" data-k="' + f.no + '">' + (isDone ? "改回未结" : (f.dir === "应收" ? "标记已收" : "标记已付")) + '</button></td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">现场开单在一体机端完成（入库 / 出库确认页，「现场杂费 · 可不填」），后台只做费用项配置、台账核对与代开。未付应收不单独催收，挂客户账上，出库结算仓租时并入「应收合计」一并收取；应付项由后台标记已付，用于外协人工与代垫费用核对。</p>';
+    return h;
+  };
+  V.mov = function(){
+    setTitle("转仓单", "批次在仓间转移，数据同步迁移");
+    var cbm = MOVES.reduce(function(a,m){ return a + m.cbm; }, 0);
+    var todo = MOVES.filter(function(m){ return m.state !== "已完成"; }).length;
+    var h = '<div class="toolbar"><span style="font-size:12px;color:#8b95a3">转仓不拆批：批次号、体积与免租期跟随批次延续，两仓按各自费率结算。</span><span class="grow"></span><button class="btn primary" data-act="newMove">新建转仓单</button></div>';
+    h += '<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px">' +
+      kpi("转仓单数", MOVES.length + " 单", "含历史已完成") +
+      kpi("累计转出体积", cbm.toFixed(1) + " 方", "按批次整批转移") +
+      kpi("待确认", todo + " 单", "确认后生成出入库流水") + '</div>';
+    h += '<div class="card"><div class="card-b flush"><table><thead><tr><th>转仓单号</th><th>日期</th><th>客户</th><th>批次</th><th>转出 → 转入</th><th class="num">箱数</th><th class="num">体积</th><th>状态</th><th>操作</th></tr></thead><tbody>';
+    MOVES.forEach(function(m){
+      h += '<tr><td class="mono">' + m.no + '</td><td class="mono">' + m.date + '</td><td>' + cust(m.cust).name + '</td>' +
+        '<td class="mono">' + m.inv + '</td><td><span class="wh-tag">' + m.from + '</span> → <span class="wh-tag">' + m.to + '</span></td>' +
+        '<td class="num">' + m.ctns + '</td><td class="num">' + m.cbm.toFixed(1) + ' 方</td>' +
+        '<td><span class="pill ' + (m.state === "已完成" ? "ok" : "wait") + '">' + m.state + '</span></td>' +
+        '<td>' + (m.state === "已完成"
+          ? '<button class="btn sm" data-act="go" data-v="rec">看流水</button>'
+          : '<button class="btn sm primary" data-act="moveDone" data-k="' + m.no + '">确认转仓</button>') + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">确认后自动生成转出仓出库与转入仓入库两条流水，在库页、客户扫码页与仓租计提同步切换，免租期不重新起算。</p>';
+    return h;
+  };
+
+  /* ---------- 渲染与事件 ---------- */
+  var view = document.getElementById("view");
+  function applyRole(){
+    var r = ROLE_DEF[ROLE];
+    document.getElementById("whoAvatar").textContent = r.avatar;
+    document.getElementById("whoName").textContent = r.name;
+    document.getElementById("whoRole").textContent = r.label;
+    var pill = document.getElementById("rolePill");
+    pill.textContent = r.pill;
+    pill.classList.toggle("clerk", isClerk());
+    document.querySelectorAll("#nav button").forEach(function(b){
+      b.style.display = canView(b.dataset.v) ? "" : "none";
+    });
+    if(!canView(ST.view)) ST.view = "dash";
+  }
+  function render(focusSel){
+    if(!canView(ST.view)) ST.view = "dash";
+    view.innerHTML = V[ST.view]();
+    document.querySelectorAll("#nav button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.v === ST.view);
+    });
+    document.querySelectorAll("#whTabs button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.w === ST.wh);
+    });
+    if(focusSel){
+      var el = view.querySelector(focusSel);
+      if(el){ el.focus(); if(el.setSelectionRange && el.value){ var n = el.value.length; el.setSelectionRange(n, n); } }
+    }
+  }
+  function download(name, rows){
+    var csv = rows.map(function(r){
+      return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(",");
+    }).join("\r\n");
+    var blob = new Blob(["\ufeff" + csv], {type:"text/csv;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1200);
+  }
+
+  document.getElementById("nav").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-v]");
+    if(!b) return;
+    if(!canView(b.dataset.v)){ toast("当前角色无权访问该页，请联系管理员"); return; }
+    ST.view = b.dataset.v; ST.editCust = null; render();
+    view.scrollTop = 0;
+  });
+
+  document.getElementById("switchRole").addEventListener("click", function(){
+    ROLE = isClerk() ? "admin" : "clerk";
+    try{ history.replaceState(null, "", "?role=" + ROLE); }catch(err){}
+    ST.editCust = null;
+    applyRole(); render(); view.scrollTop = 0;
+    toast("已切换到" + ROLE_DEF[ROLE].pill + "（原型演示）");
+  });
+
+  document.getElementById("rolePill").addEventListener("click", function(){
+    ROLE = isClerk() ? "admin" : "clerk";
+    try{ history.replaceState(null, "", "?role=" + ROLE); }catch(err){}
+    ST.editCust = null;
+    applyRole(); render(); view.scrollTop = 0;
+    toast("已切换到" + ROLE_DEF[ROLE].pill + "（原型演示）");
+  });
+
+  document.getElementById("whTabs").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-w]");
+    if(!b) return;
+    ST.wh = b.dataset.w;
+    if(ST.recWh !== "ALL") ST.recWh = ST.wh;
+    render();
+  });
+
+  document.getElementById("bell").addEventListener("click", function(){
+    var late = inv.filter(function(i){ return inStock(i) && calc(i).d > 30; }).length;
+    var unbound = devices.filter(function(d){ return d.state === "unbound"; }).length;
+    toast(late + " 笔超期、1 台设备离线、1 台未绑定");
+  });
+
+  view.addEventListener("click", function(e){
+    var t = e.target.closest("[data-act]");
+    if(!t) return;
+    var a = t.dataset.act, k = t.dataset.k, id = t.dataset.id;
+    if(a === "go"){ ST.view = t.dataset.v; ST.editCust = null; render(); view.scrollTop = 0; return; }
+    if(a === "recType"){ ST.recType = k; render(); return; }
+    if(a === "feePaid"){
+      var f = FEES.filter(function(x){ return x.no === k; })[0];
+      if(f){ f.paid = !f.paid; render(); toast(f.no + (f.paid ? " 已标记结清" : " 已改回未结")); }
+      return;
+    }
+    if(a === "moveDone"){
+      var mv = MOVES.filter(function(x){ return x.no === k; })[0];
+      if(mv){
+        var row = inv.filter(function(x){ return x.id === mv.inv; })[0];
+        if(row) row.wh = mv.to;
+        mv.state = "已完成"; render(); toast(mv.inv + " 已转入 " + mv.to + "，免租期延续");
+      }
+      return;
+    }
+    if(a === "slotRule"){
+      openModal('<h3>库位上限维护规则</h3><div class="m-b">' +
+        '<p>· 库位按「仓库 / 区 / 位」编号，分货架位与地堆位：货架位填货架号 + 层，地堆位留空。</p>' +
+        '<p>· 每个库位维护两个上限：体积上限（方）与承重上限（kg）。货架位承重按层核定，地堆按地坪承重核定。</p>' +
+        '<p>· 改上限时不能低于当前已占（体积与承重任一维度都不能低）。</p>' +
+        '<p>· 入库推荐按「同唛头 → 空位 → 放得下」筛选，体积或承重任一不足即视为放不下，推荐下一个位。</p>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:0">现场确认后可临时超出上限，库位标红作管理提示，不拦截提交；停用库位立即退出推荐，历史批次与单据不受影响。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">关闭</button></div>');
+      return;
+    }
+    if(a === "newSlot" || a === "editSlot"){
+      var es = a === "editSlot" ? SLOTS.filter(function(x){ return x.code === k; })[0] : null;
+      ST.editSlot = es ? es.code : null;
+      var defWh = es ? es.wh : (ST.wh === "ALL" ? "D2" : ST.wh);
+      var whOpt = WH.map(function(w){
+        return '<option value="' + w.code + '"' + (w.code === defWh ? ' selected' : '') + '>' + w.code + ' · ' + w.name + '</option>';
+      }).join("");
+      var lvOpt = [1,2,3,4,5].map(function(n){
+        return '<option value="' + n + '"' + (es && es.level === n ? ' selected' : '') + '>' + n + ' 层</option>';
+      }).join("");
+      openModal('<h3>' + (es ? "编辑库位 " + es.code : "新增库位") + '</h3><div class="m-b">' +
+        '<p><span style="font-size:12px;color:#8b95a3">所属仓库</span><br><select id="sWh" style="width:100%">' + whOpt + '</select></p>' +
+        '<p><span style="font-size:12px;color:#8b95a3">库位号（区-位）</span><br>' +
+          '<input id="sCode" value="' + (es ? es.code : "") + '" placeholder="如 A-06" style="width:100%"' + (es ? ' disabled' : '') + '></p>' +
+        '<p style="display:flex;gap:10px"><span style="flex:1"><span style="font-size:12px;color:#8b95a3">货架号（地堆留空）</span><br>' +
+          '<input id="sRack" value="' + (es ? es.rack : "") + '" placeholder="如 R1" style="width:100%"></span>' +
+          '<span style="flex:1"><span style="font-size:12px;color:#8b95a3">所在层</span><br>' +
+          '<select id="sLevel" style="width:100%"><option value="0"' + (es && !es.level ? ' selected' : '') + '>地堆 / 不分层</option>' + lvOpt + '</select></span></p>' +
+        '<p style="display:flex;gap:10px"><span style="flex:1"><span style="font-size:12px;color:#8b95a3">体积上限（方）</span><br>' +
+          '<input type="number" id="sCap" value="' + (es ? es.cap : "") + '" placeholder="如 12" style="width:100%"></span>' +
+          '<span style="flex:1"><span style="font-size:12px;color:#8b95a3">承重上限（kg）</span><br>' +
+          '<input type="number" id="sWcap" value="' + (es ? es.wcap : "") + '" placeholder="如 4000" style="width:100%"></span></p>' +
+        (es ? '<p style="font-size:12px;color:#8b95a3;margin:0">当前已占 <b style="color:#12161c">' + es.used.toFixed(1) + ' 方 / ' + (es.wused / 1000).toFixed(2) + ' 吨</b>，两个上限都不能低于已占。库位号如需变更，请先将在库货物转仓。</p>'
+            : '<p style="font-size:11.5px;color:#8b95a3;margin:0">新增后即可在入库时参与推荐；空库位会优先被推荐。</p>') +
+        '</div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button><button class="btn primary" data-mact="saveSlot">保存</button></div>');
+      return;
+    }
+    if(a === "toggleSlot"){
+      var ts = SLOTS.filter(function(x){ return x.code === k; })[0];
+      if(!ts){ return; }
+      ts.off = !ts.off;
+      render(); toast(ts.code + (ts.off ? " 已停用，不再参与入库推荐" : " 已启用"));
+      return;
+    }
+    if(a === "newMark"){
+      var mkOpts = CUSTOMERS.map(function(c){ return '<option value="' + c.id + '">' + c.name + '</option>'; }).join("");
+      openModal('<h3>新建唛头</h3><div class="m-b">' +
+        '<p style="display:flex;gap:8px"><select id="mkCust" style="flex:1.4">' + mkOpts + '</select>' +
+        '<input type="text" id="mkNo" placeholder="内部短码，如 AG-04" style="flex:1"></p>' +
+        '<p><textarea id="mkText" rows="5" placeholder="客户唛头原文（照抄外箱印刷件，可多行）&#10;ALI MEI TRADING LLC&#10;DUBAI / U.A.E.&#10;P/O NO. 2410-01&#10;C/NO. 1-25" style="width:100%;font-family:var(--mono);font-size:12px;line-height:1.6;resize:vertical;border:1px solid #d5dbe4;border-radius:7px;padding:8px 10px"></textarea></p>' +
+        '<p><input type="text" id="mkUse" placeholder="用途 / 订单（选填，如 迪拜单 · 整柜）" style="width:100%"></p>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:0">原文由客户提供，保存后不改写；短码在客户内唯一，用于一体机点选。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button><button class="btn primary" data-mact="saveMark">保存</button></div>');
+      return;
+    }
+    if(a === "newFee"){
+      openModal('<h3>后台代开杂费</h3><div class="m-b">' +
+        '<p><select id="fCust" style="width:100%">' + CUSTOMERS.map(function(c){ return '<option value="' + c.id + '">' + c.name + '</option>'; }).join("") + '</select></p>' +
+        '<p style="display:flex;gap:8px"><input id="fItem" placeholder="费用项，如特殊人工" style="flex:1">' +
+        '<select id="fDir"><option>应收</option><option>应付</option></select></p>' +
+        '<p style="display:flex;gap:8px"><input type="number" id="fAmt" placeholder="金额（元）" style="flex:1">' +
+        '<input id="fNote" placeholder="备注（选填）" style="flex:1"></p>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:0">保存后按「未收 / 未付」挂账。应收项随该客户下次出库结算仓租时并入应收合计；应付项后台标记已付即可。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button><button class="btn primary" data-mact="saveFee">保存</button></div>');
+      return;
+    }
+    if(a === "newMove"){
+      var opts = inv.filter(function(x){ return x.status === "in"; }).map(function(x){
+        return '<option value="' + x.id + '">' + x.id + ' · ' + cust(x.custId).name + ' · ' + x.wh + '</option>';
+      }).join("");
+      openModal('<h3>新建转仓单</h3><div class="m-b">' +
+        '<p><select id="mInv" style="width:100%">' + opts + '</select></p>' +
+        '<p style="display:flex;align-items:center;gap:8px"><select id="mFrom"><option>D2</option><option>D3</option><option>D4</option></select>' +
+        '<span>→</span><select id="mTo"><option>D3</option><option>D2</option><option>D4</option></select></p>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:0">批次号与体积不变，免租期跟随批次延续；确认后生成两仓出入库流水。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button><button class="btn primary" data-mact="saveMove">确认转仓</button></div>');
+      return;
+    }
+    if(a === "reconMonth"){ ST.reconMonth = k; render(); return; }
+    if(a === "toggleHot"){
+      var p = PRODUCTS.filter(function(x){ return x.name === k; })[0];
+      if(p){ p.hot = !p.hot; render(); toast(p.name + (p.hot ? " 已设为常用" : " 已取消常用")); }
+      return;
+    }
+    if(a === "editCust"){ ST.editCust = parseInt(id, 10); render(); return; }
+    if(a === "cancelCust"){ ST.editCust = null; render(); return; }
+    if(a === "saveCust"){
+      var c = CUSTOMERS.filter(function(x){ return x.id === parseInt(id, 10); })[0];
+      if(c){
+        var pr = parseFloat(document.getElementById("ePrice").value);
+        var fr = parseInt(document.getElementById("eFree").value, 10);
+        if(!(pr > 0)){ toast("单价需大于 0"); return; }
+        if(isNaN(fr) || fr < 0){ toast("免费天数需填写，且不能为负"); return; }
+        c.price = pr; c.free = fr;
+        c.contact = document.getElementById("eContact").value.trim();
+        c.phone = document.getElementById("ePhone").value.trim();
+        ST.editCust = null; render(); toast(c.name + " 的费率已更新");
+      }
+      return;
+    }
+    if(a === "newCust"){
+      openModal('<h3>新增客户</h3><div class="m-b">' +
+        '<p><input type="text" id="nName" placeholder="客户名称（必填）" style="width:100%"></p>' +
+        '<p><input type="text" id="nAlias" placeholder="英文别名（选填）" style="width:100%"></p>' +
+        '<p style="display:flex;gap:8px"><input type="number" step="0.1" id="nPrice" placeholder="单价 元/方/天" style="flex:1">' +
+        '<input type="number" id="nFree" placeholder="免费天数" style="flex:1"></p>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:0">新增后仓管一体机即可选择该客户。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button><button class="btn primary" data-mact="saveCust">保存</button></div>');
+      return;
+    }
+    if(a === "addProd"){
+      var el = document.getElementById("newProd");
+      var v = (el.value || "").trim();
+      if(!v){ toast("请输入品名"); return; }
+      if(PRODUCTS.some(function(p){ return p.name === v; })){ toast("该品名已存在"); return; }
+      PRODUCTS.push({name:v, hot:false}); ST.prodQ = ""; render(); toast("已添加品名：" + v);
+      return;
+    }
+    if(a === "newWh" || a === "whEdit"){
+      var ew = a === "whEdit" ? whOf(k) : null;
+      openModal('<h3>' + (ew ? "编辑仓库" : "新建仓库") + '</h3><div class="m-b">' +
+        '<p><label style="font-size:11.5px;color:#8b95a3">仓库编码（自定义，2–8 位）</label>' +
+        '<input id="wCode" value="' + (ew ? esc(ew.code) : "") + '" placeholder="如 SHA-D2 / NORTH-A" style="width:100%"></p>' +
+        '<p><label style="font-size:11.5px;color:#8b95a3">仓库名称</label>' +
+        '<input id="wName" value="' + (ew ? esc(ew.name) : "") + '" placeholder="如 北仓 A" style="width:100%"></p>' +
+        '<p style="display:flex;gap:8px"><span style="flex:1"><label style="font-size:11.5px;color:#8b95a3">地址（选填）</label>' +
+        '<input id="wAddr" value="' + (ew ? esc(ew.addr || "") : "") + '" style="width:100%"></span>' +
+        '<span style="width:110px"><label style="font-size:11.5px;color:#8b95a3">容量（方）</label>' +
+        '<input type="number" id="wCap" value="' + (ew ? ew.cap : 500) + '" style="width:100%"></span></p>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:0">编码可随时改，改后新单据用新编码；历史单据与箱贴保留当时的编码快照，不回写。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button>' +
+        '<button class="btn primary" data-mact="saveWh" data-k="' + (ew ? ew.code : "") + '">保存</button></div>');
+      return;
+    }
+    if(a === "whToggle"){
+      var w = whOf(k);
+      w.on = !w.on;
+      if(!w.on){
+        devices.forEach(function(d){ if(d.wh === k){ d.wh = null; d.state = "unbound"; } });
+      }
+      render(); toast(w.name + (w.on ? " 已启用" : " 已停用，该仓设备自动解绑"));
+      return;
+    }
+    if(a === "genCode"){
+      var d = devices.filter(function(x){ return x.no === k; })[0];
+      var code = String(Math.floor(100000 + Math.random() * 900000));
+      boundCode = {code:code, no:d.no, exp:"2026-11-10 09:00"};
+      openModal('<h3>绑定码已生成</h3><div class="m-b">' +
+        '<div class="code">' + code + '</div>' +
+        '<dl class="kv2"><dt>目标设备</dt><dd>' + d.no + ' · ' + esc(d.name) + '</dd>' +
+        '<dt>绑定仓库</dt><dd>' + (d.wh ? whOf(d.wh).name : '<span style="color:#b26a00">设备尚未指定仓库，绑定后需再改绑</span>') + '</dd>' +
+        '<dt>有效期</dt><dd>24 小时（至 ' + boundCode.exp + '）</dd></dl>' +
+        '<p style="font-size:11.5px;color:#8b95a3;margin:12px 0 0">在对应一体机的“未绑定”页输入这 6 位数字即可入网，一码一用。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">关闭</button></div>');
+      render(); return;
+    }
+    if(a === "unbind"){
+      var du = devices.filter(function(x){ return x.no === k; })[0];
+      openModal('<h3>解绑设备</h3><div class="m-b"><p>确定解绑 <b>' + du.no + '</b>（' + esc(du.name) + '）吗？</p>' +
+        '<p style="font-size:12px;color:#8b95a3;margin:0">解绑后该设备立即回到未绑定页，不能继续录单；已上传的单据不受影响。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button>' +
+        '<button class="btn danger" data-mact="doUnbind" data-k="' + du.no + '">确认解绑</button></div>');
+      return;
+    }
+    if(a === "rebind"){
+      var dr = devices.filter(function(x){ return x.no === k; })[0];
+      openModal('<h3>改绑仓库</h3><div class="m-b"><p>把 <b>' + dr.no + '</b> 从 ' + (dr.wh ? whOf(dr.wh).name : "未绑定") + ' 改到：</p>' +
+        '<p><select id="rbWh" style="width:100%">' + WH.filter(function(w){ return w.on; }).map(function(w){
+          return '<option value="' + w.code + '"' + (dr.wh === w.code ? " selected" : "") + '>' + w.name + ' · ' + esc(w.addr) + '</option>';
+        }).join("") + '</select></p>' +
+        '<p style="font-size:12px;color:#8b95a3;margin:0">改绑后设备只能录新仓库的单，历史单据仍归属原仓库。</p></div>' +
+        '<div class="m-f"><button class="btn" data-mact="close">取消</button>' +
+        '<button class="btn primary" data-mact="doRebind" data-k="' + dr.no + '">确认改绑</button></div>');
+      return;
+    }
+    if(a === "reviveDev"){
+      var dv = devices.filter(function(x){ return x.no === k; })[0];
+      dv.state = "unbound"; dv.wh = null; render(); toast(dv.no + " 已重新启用，等待绑定");
+      return;
+    }
+    if(a === "repSt"){
+      ST.repSt = k; render(); return;
+    }
+    if(a === "exportStock"){
+      var rows = stockRows(ST.wh, ST.stockCust, ST.q);
+      download("在库明细_" + TODAY + ".csv", [["入库单","仓库","客户","品名","进仓日期","在库天数","计费天数","箱数","体积","预估仓租"]].concat(
+        rows.map(function(i){ var k = calc(i); return [i.id, i.wh, k.c.name, i.product, i.inDate, k.d, k.b, i.ctns, i.cbm.toFixed(1), k.rent.toFixed(2)]; })
+      ));
+      toast("已导出 " + rows.length + " 条在库记录");
+      return;
+    }
+    if(a === "exportRec"){
+      var rr = recRows();
+      download("出入库记录_" + TODAY + ".csv", [["单号","类型","仓库","客户","品名","日期","箱数","体积","仓租","设备","状态"]].concat(
+        rr.map(function(r){ return [r.id, r.type === "in" ? "入库" : "出库", r.wh, cust(r.custId).name, r.product, r.date,
+          r.ctns || "", r.cbm != null ? r.cbm.toFixed(1) : "", r.rent == null ? "" : r.rent.toFixed(2), r.by, r.voided ? "已作废" : "有效"]; })
+      ));
+      toast("已导出 " + rr.length + " 条记录");
+      return;
+    }
+    if(a === "exportReport"){
+      var rp = reportRows();
+      download("出入库明细报表_" + TODAY + ".csv", [["仓库","客户","客户别名","进仓日期","品名","进仓箱数","进仓体积","出仓日期","出仓箱数","出仓体积","库存箱数","库存体积","超时天","仓租"]].concat(
+        rp.map(function(r){
+          return [r.i.wh, r.c.name, r.c.alias || "", r.i.inDate, r.i.product,
+            r.i.ctns, r.i.cbm.toFixed(1),
+            r.o ? r.o.date : "", r.o ? r.i.ctns : 0, r.o ? r.i.cbm.toFixed(1) : "0.0",
+            r.live ? r.i.ctns : 0, r.live ? r.i.cbm.toFixed(1) : "0.0",
+            r.bill, r.rent.toFixed(2)];
+        })
+      ));
+      toast("已导出 " + rp.length + " 条明细");
+      return;
+    }
+    if(a === "exportRecon"){
+      var m = ST.reconMonth;
+      var list = outs.filter(function(o){ return !o.voided && o.date.slice(0,7) === m; });
+      download("仓租对账_" + m + ".csv", [["出库单","入库单","仓库","客户","出库日期","在库天数","计费天数","体积","仓租"]].concat(
+        list.map(function(o){
+          var i = inv.filter(function(x){ return x.id === o.invId; })[0] || {};
+          var c = cust(i.custId), d = days(i.inDate, o.date);
+          return [o.id, o.invId, o.wh, c.name, o.date, d, Math.max(0, d - c.free), o.cbm.toFixed(1), o.rent.toFixed(2)];
+        })
+      ));
+      toast("已导出 " + m + " 对账单");
+      return;
+    }
+  });
+
+  view.addEventListener("change", function(e){
+    var t = e.target.closest("[data-act]");
+    if(!t) return;
+    if(t.dataset.act === "recWh"){ ST.recWh = t.value; render(); }
+    if(t.dataset.act === "stockCust"){ ST.stockCust = t.value; render(); }
+    if(t.dataset.act === "repCust"){ ST.repCust = t.value; render(); }
+  });
+
+  view.addEventListener("input", function(e){
+    var t = e.target.closest("[data-act]");
+    if(!t) return;
+    if(t.dataset.act === "stockQ"){ ST.q = t.value; render('[data-act="stockQ"]'); }
+    if(t.dataset.act === "prodQ"){ ST.prodQ = t.value; render('[data-act="prodQ"]'); }
+  });
+
+  document.getElementById("mask").addEventListener("click", function(e){
+    var m = e.target.closest("[data-mact]");
+    if(e.target === this || (m && m.dataset.mact === "close")){ closeModal(); return; }
+    if(!m) return;
+    if(m.dataset.mact === "saveCust"){
+      var name = (document.getElementById("nName").value || "").trim();
+      var price = parseFloat(document.getElementById("nPrice").value);
+      var free = parseInt(document.getElementById("nFree").value, 10);
+      if(!name){ toast("请填写客户名称"); return; }
+      if(!(price > 0)){ toast("单价需大于 0"); return; }
+      if(isNaN(free) || free < 0){ toast("免费天数需填写，且不能为负"); return; }
+      CUSTOMERS.push({id: Math.max.apply(null, CUSTOMERS.map(function(c){ return c.id; })) + 1, name:name,
+        alias:(document.getElementById("nAlias").value || "").trim(), price:price, free:free, contact:"", phone:""});
+      closeModal(); render(); toast("已新增客户：" + name);
+    }
+    if(m.dataset.mact === "doUnbind"){
+      var d = devices.filter(function(x){ return x.no === m.dataset.k; })[0];
+      d.state = "unbound"; d.wh = null;
+      closeModal(); render(); toast(d.no + " 已解绑");
+    }
+    if(m.dataset.mact === "doRebind"){
+      var dv = devices.filter(function(x){ return x.no === m.dataset.k; })[0];
+      dv.wh = document.getElementById("rbWh").value; dv.state = "bound";
+      closeModal(); render(); toast(dv.no + " 已改绑到 " + whOf(dv.wh).name);
+    }
+    if(m.dataset.mact === "saveSlot"){
+      var sCode = (document.getElementById("sCode").value || "").trim().toUpperCase();
+      var sCap = parseFloat(document.getElementById("sCap").value);
+      var sWcap = parseFloat(document.getElementById("sWcap").value);
+      var sRack = (document.getElementById("sRack").value || "").trim().toUpperCase();
+      var sLevel = parseInt(document.getElementById("sLevel").value, 10) || 0;
+      var sWh = document.getElementById("sWh").value;
+      var sEdit = ST.editSlot;
+      if(!/^[A-Z]-\d{2}$/.test(sCode)){ toast("库位号按「区-位」填写，如 A-06"); return; }
+      if(!(sCap > 0)){ toast("体积上限需大于 0 方"); return; }
+      if(!(sWcap > 0)){ toast("承重上限需大于 0 kg"); return; }
+      if(!sRack){ sLevel = 0; }
+      if(sEdit){
+        var os = SLOTS.filter(function(x){ return x.code === sEdit; })[0];
+        if(!os){ toast("库位不存在"); return; }
+        if(sCap < os.used){ toast("体积上限不能小于已占 " + os.used.toFixed(1) + " 方"); return; }
+        if(sWcap < os.wused){ toast("承重上限不能小于已占 " + (os.wused / 1000).toFixed(2) + " 吨"); return; }
+        os.wh = sWh; os.cap = sCap; os.wcap = sWcap;
+        os.rack = sRack; os.level = sLevel;
+      } else {
+        if(SLOTS.some(function(x){ return x.code === sCode; })){ toast("库位 " + sCode + " 已存在"); return; }
+        SLOTS.push({code:sCode, wh:sWh, cap:sCap, used:0, wcap:sWcap, wused:0,
+                    rack:sRack, level:sLevel, cust:0, mark:""});
+      }
+      ST.editSlot = null;
+      closeModal(); render();
+      toast(sEdit ? "库位 " + sEdit + " 已更新" : "库位 " + sCode + " 已新增，空位可参与入库推荐");
+      return;
+    }
+    if(m.dataset.mact === "saveMark"){
+      var mkCust = parseInt(document.getElementById("mkCust").value, 10);
+      var mkNo = (document.getElementById("mkNo").value || "").trim().toUpperCase();
+      var mkText = (document.getElementById("mkText").value || "").trim();
+      var mkUse = (document.getElementById("mkUse").value || "").trim();
+      if(!/^[A-Z]{2,4}-\d{2}$/.test(mkNo)){ toast("短码按「客户缩写-序号」填写，如 AG-04"); return; }
+      if(MARKS.some(function(x){ return x.no === mkNo; })){ toast("短码 " + mkNo + " 已存在"); return; }
+      if(!mkText){ toast("请照录客户唛头原文"); return; }
+      MARKS.push({no:mkNo, cust:mkCust, use:mkUse || "未标注", inv:"", ctns:0, cbm:0, text:mkText});
+      closeModal(); render(); toast("唛头 " + mkNo + " 已新增");
+      return;
+    }
+    if(m.dataset.mact === "saveWh"){
+      var wCode = (document.getElementById("wCode").value || "").trim().toUpperCase();
+      var wName = (document.getElementById("wName").value || "").trim();
+      var wAddr = (document.getElementById("wAddr").value || "").trim();
+      var wCap = parseFloat(document.getElementById("wCap").value) || 0;
+      if(wCode.length < 2 || wCode.length > 8){ toast("仓库编码需 2–8 位"); return; }
+      if(!wName){ toast("请填写仓库名称"); return; }
+      var wOld = m.dataset.k;
+      if(WH.filter(function(x){ return x.code === wCode && x.code !== wOld; }).length){ toast("编码 " + wCode + " 已存在"); return; }
+      if(wOld){
+        var tw = whOf(wOld);
+        if(!tw){ toast("仓库不存在"); return; }
+        if(wOld !== wCode){
+          inv.forEach(function(i){ if(i.wh === wOld){ i.wh = wCode; } });
+          devices.forEach(function(d){ if(d.wh === wOld){ d.wh = wCode; } });
+          if(typeof SLOTS !== "undefined"){ SLOTS.forEach(function(s){ if(s.wh === wOld){ s.wh = wCode; } }); }
+          if(typeof MOVES !== "undefined"){ MOVES.forEach(function(mv){ if(mv.from === wOld){ mv.from = wCode; } if(mv.to === wOld){ mv.to = wCode; } }); }
+        }
+        tw.code = wCode; tw.name = wName; tw.addr = wAddr; if(wCap > 0){ tw.cap = wCap; }
+      } else {
+        WH.push({code:wCode, name:wName, addr:wAddr, on:true, cap:wCap > 0 ? wCap : 500});
+      }
+      closeModal(); render(); toast("仓库已保存：" + wName + "（" + wCode + "）");
+      return;
+    }
+    if(m.dataset.mact === "saveFee"){
+      var fItem = document.getElementById("fItem").value.trim();
+      var fAmt = parseFloat(document.getElementById("fAmt").value);
+      if(!fItem){ toast("请填写费用项"); return; }
+      if(!(fAmt > 0)){ toast("金额需大于 0"); return; }
+      var fNo = "FEE-" + TODAY.slice(5, 7) + TODAY.slice(8, 10) + "-" + (FEES.length + 1);
+      FEES.unshift({no:fNo, date:TODAY, cust:parseInt(document.getElementById("fCust").value, 10),
+        inv:"—", item:fItem, note:(document.getElementById("fNote").value || "").trim() || "后台代开",
+        dir:document.getElementById("fDir").value, amt:fAmt, paid:false, src:"后台代开", by:"后台"});
+      closeModal(); render(); toast("杂费已挂账：" + fItem + " " + money(fAmt) + "（未结，随出库结算）");
+      return;
+    }
+    if(m.dataset.mact === "saveMove"){
+      var mId = document.getElementById("mInv").value;
+      var mFrom = document.getElementById("mFrom").value, mTo = document.getElementById("mTo").value;
+      if(mFrom === mTo){ toast("转出与转入仓库不能相同"); return; }
+      var mRow = inv.filter(function(x){ return x.id === mId; })[0];
+      if(!mRow){ toast("请选择在库批次"); return; }
+      if(mRow.wh !== mFrom){ toast(mId + " 当前在 " + mRow.wh + "，请核对转出仓"); return; }
+      mRow.wh = mTo;
+      MOVES.unshift({no:"MOV-" + TODAY.slice(5, 7) + TODAY.slice(8, 10) + "-" + (MOVES.length + 1),
+        date:TODAY, cust:mRow.custId, inv:mRow.id, from:mFrom, to:mTo,
+        ctns:mRow.ctns, cbm:mRow.cbm, state:"已完成"});
+      closeModal(); render(); toast(mId + " 已从 " + mFrom + " 转入 " + mTo + "，免租期延续");
+    }
+  });
+
+  applyRole();
+  render();
+})();
+</script>
+</body>
+</html>

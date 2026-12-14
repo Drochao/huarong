@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>仓库出入库管理系统 · 产品需求文档 v1.0</title>
+<style>
+  :root{
+    --ink:#12161c;
+    --ink-2:#3c4553;
+    --ink-3:#6b7684;
+    --line:#e2e6ec;
+    --line-soft:#eef1f5;
+    --bg:#f6f7f9;
+    --paper:#ffffff;
+    --green:#137a4b;
+    --green-soft:#e8f5ee;
+    --blue:#1d5fbf;
+    --blue-soft:#e9f0fc;
+    --red:#c0392b;
+    --red-soft:#fdecea;
+    --amber:#a56800;
+    --amber-soft:#fdf3e0;
+    --radius:10px;
+    --mono:"SF Mono",Menlo,Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-size:15px;
+    line-height:1.78;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--blue);text-decoration:none;}
+  /* ---------- 布局 ---------- */
+  .shell{display:flex;align-items:flex-start;max-width:1560px;margin:0 auto;}
+  nav.toc{
+    position:sticky;top:0;flex:0 0 268px;height:100vh;overflow-y:auto;
+    padding:30px 20px 40px 28px;border-right:1px solid var(--line);
+    background:#fbfcfd;
+  }
+  nav.toc .brand{font-size:12px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;margin-bottom:6px;}
+  nav.toc .doc-name{font-size:16px;font-weight:700;line-height:1.4;margin-bottom:22px;}
+  nav.toc a{
+    display:block;color:var(--ink-2);font-size:13.5px;padding:6px 10px;border-radius:6px;
+    border-left:2px solid transparent;margin-bottom:1px;
+  }
+  nav.toc a.sub{padding-left:24px;font-size:13px;color:var(--ink-3);}
+  nav.toc a:hover{background:#eef2f7;color:var(--ink);}
+  nav.toc a.active{background:var(--blue-soft);color:var(--blue);border-left-color:var(--blue);font-weight:600;}
+  main{flex:1 1 auto;min-width:0;padding:0 56px 120px;max-width:1180px;}
+  /* ---------- 文档头 ---------- */
+  header.doc-head{padding:64px 0 34px;border-bottom:2px solid var(--ink);}
+  header.doc-head .kicker{font-size:12.5px;letter-spacing:.18em;color:var(--ink-3);text-transform:uppercase;}
+  header.doc-head h1{font-size:38px;line-height:1.24;margin:14px 0 10px;letter-spacing:-.5px;}
+  header.doc-head .lede{font-size:16.5px;color:var(--ink-2);max-width:760px;margin:0;}
+  .meta-grid{
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);
+    border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-top:28px;
+  }
+  .meta-grid div{background:var(--paper);padding:12px 16px;}
+  .meta-grid dt{font-size:11.5px;color:var(--ink-3);letter-spacing:.06em;margin:0 0 3px;}
+  .meta-grid dd{margin:0;font-size:14px;font-weight:600;}
+  /* ---------- 章节 ---------- */
+  section{padding-top:52px;}
+  section > h2{
+    font-size:25px;margin:0 0 6px;letter-spacing:-.3px;padding-bottom:12px;border-bottom:1px solid var(--line);
+  }
+  section > h2 .num{color:var(--ink-3);font-weight:600;margin-right:12px;font-variant-numeric:tabular-nums;}
+  section > .intro{color:var(--ink-2);margin:16px 0 0;max-width:820px;}
+  h3{font-size:18.5px;margin:38px 0 8px;letter-spacing:-.2px;}
+  h4{font-size:15px;margin:22px 0 6px;color:var(--ink-2);}
+  p{margin:10px 0;}
+  ul,ol{margin:10px 0;padding-left:22px;}
+  li{margin:5px 0;}
+  strong{font-weight:650;}
+  code{
+    font-family:var(--mono);font-size:12.8px;background:#eef1f5;padding:1.5px 5px;border-radius:4px;
+    color:#1c3f6e;
+  }
+  /* ---------- 组件 ---------- */
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px 24px;margin:18px 0;}
+  .callout{
+    border-left:3px solid var(--blue);background:var(--blue-soft);padding:14px 18px;border-radius:0 var(--radius) var(--radius) 0;
+    margin:18px 0;font-size:14.5px;
+  }
+  .callout.risk{border-left-color:var(--red);background:var(--red-soft);}
+  .callout.note{border-left-color:var(--amber);background:var(--amber-soft);}
+  .callout.ok{border-left-color:var(--green);background:var(--green-soft);}
+  .callout b{display:block;font-size:13px;letter-spacing:.04em;margin-bottom:2px;}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.8px;background:var(--paper);}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top;}
+  thead th{background:#f3f5f8;font-weight:600;font-size:12.8px;color:var(--ink-2);border-bottom:1px solid var(--line);white-space:nowrap;}
+  tbody tr:last-child td{border-bottom:1px solid var(--line);}
+  td code{white-space:nowrap;}
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);}
+  .tbl-wrap table{margin:0;}
+  .tag{
+    display:inline-block;font-size:11.5px;line-height:1.6;padding:1px 7px;border-radius:20px;
+    font-weight:600;letter-spacing:.02em;white-space:nowrap;
+  }
+  .tag.p0{background:var(--green-soft);color:var(--green);}
+  .tag.out{background:#f0f1f3;color:var(--ink-3);}
+  .tag.tbd{background:var(--amber-soft);color:var(--amber);}
+  .tag.ass{background:#f3eefc;color:#6b46c1;}
+  .fid{
+    font-family:var(--mono);font-size:11.5px;color:var(--ink-3);background:#f2f4f7;
+    border:1px solid var(--line);padding:1px 6px;border-radius:5px;letter-spacing:.02em;
+  }
+  .req-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:34px 0 4px;}
+  .req-head h3{margin:0;}
+  .label-figure{margin:18px 0 24px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;}
+  .label-figure img{display:block;width:min(100%,820px);height:auto;margin:0 auto;border-radius:6px;}
+  .label-figure figcaption{margin-top:10px;color:var(--ink-3);font-size:12.5px;text-align:center;}
+  .kv{display:grid;grid-template-columns:104px 1fr;gap:6px 16px;margin:12px 0;font-size:14px;}
+  .kv dt{color:var(--ink-3);font-size:13px;}
+  .kv dd{margin:0;}
+  .steps{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;}
+  .step{
+    flex:1 1 160px;min-width:150px;background:var(--paper);border:1px solid var(--line);
+    border-radius:var(--radius);padding:12px 14px;position:relative;
+  }
+  .step .n{
+    font-family:var(--mono);font-size:11px;color:#fff;background:var(--ink);border-radius:4px;
+    padding:1px 6px;display:inline-block;margin-bottom:6px;
+  }
+  .step b{display:block;font-size:14px;margin-bottom:2px;}
+  .step span{font-size:12.8px;color:var(--ink-3);line-height:1.6;display:block;}
+  .step::after{
+    content:"→";position:absolute;right:-13px;top:50%;transform:translateY(-50%);color:var(--ink-3);font-size:13px;
+  }
+  .step:last-child::after{content:"";}
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0;font-size:13.5px;}
+  .node{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:7px 12px;font-weight:600;}
+  .node.g{border-color:#bfe3d0;background:var(--green-soft);color:var(--green);}
+  .node.b{border-color:#c6d8f5;background:var(--blue-soft);color:var(--blue);}
+  .node.r{border-color:#f3c7c1;background:var(--red-soft);color:var(--red);}
+  .arrow{color:var(--ink-3);}
+  /* ---------- 原型区 ---------- */
+  .proto{
+    position:relative;background:#141a22;border-radius:14px;padding:22px;margin:22px 0;
+    color:#cdd6e2;
+  }
+  .proto .proto-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;}
+  .proto .proto-bar .title{font-size:13px;letter-spacing:.06em;color:#8b97a8;font-weight:600;}
+  .proto .tabs{display:flex;gap:6px;margin-left:auto;}
+  .proto .tabs button{
+    font-family:inherit;font-size:12.5px;padding:5px 12px;border-radius:6px;cursor:pointer;
+    border:1px solid #38424f;background:#1d252f;color:#a9b5c4;transition:.15s;
+  }
+  .proto .tabs button.on{background:#2f6fe4;border-color:#2f6fe4;color:#fff;}
+  .proto-stage{display:none;justify-content:center;gap:26px;align-items:flex-start;flex-wrap:wrap;}
+  .proto-stage.on{display:flex;}
+  .proto-doc{
+    flex:1 1 300px;min-width:260px;font-size:13px;line-height:1.75;color:#b7c2d0;
+    border-left:1px solid #2a333e;padding-left:22px;
+  }
+  .proto-doc h5{margin:0 0 6px;font-size:12.5px;letter-spacing:.08em;color:#7f8c9c;font-weight:600;}
+  .proto-doc ul{padding-left:16px;margin:6px 0 14px;}
+  .proto-doc li{margin:3px 0;}
+  /* 设备外壳 */
+  .kiosk{
+    flex:0 0 380px;width:380px;height:700px;background:#0b0f14;border-radius:26px;padding:12px;
+    box-shadow:0 18px 44px rgba(0,0,0,.45), inset 0 0 0 1px #2b3541;
+  }
+  .kiosk-screen{
+    position:relative;width:100%;height:100%;background:#f7f9fb;border-radius:16px;overflow:hidden;
+    display:flex;flex-direction:column;color:#12161c;
+  }
+  .k-status{
+    flex:0 0 auto;background:#10202f;color:#dbe7f5;font-size:11.5px;padding:7px 14px;
+    display:flex;justify-content:space-between;align-items:center;letter-spacing:.02em;
+  }
+  .k-status .who{color:#7fd6a8;font-weight:700;}
+  .k-status .wh{color:#ffd479;font-weight:800;font-size:12.5px;}
+  .k-body{flex:1 1 auto;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}
+  .k-title{font-size:22px;font-weight:800;line-height:1.25;margin:0;}
+  .k-sub{font-size:12.5px;color:#6b7684;margin:0;}
+  .k-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .k-big{
+    border:none;border-radius:12px;font-family:inherit;cursor:pointer;color:#fff;font-weight:800;
+    font-size:22px;padding:22px 10px;line-height:1.2;transition:transform .08s,filter .15s;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:104px;
+  }
+  .k-big:active{transform:scale(.98);}
+  .k-big.green{background:#137a4b;}
+  .k-big.blue{background:#1d5fbf;}
+  .k-big small{font-size:12px;font-weight:500;opacity:.85;}
+  .k-card{
+    width:100%;text-align:left;font-family:inherit;cursor:pointer;background:#fff;border:2px solid #dde3ea;
+    border-radius:12px;padding:14px;font-size:20px;font-weight:700;color:#12161c;transition:.12s;
+  }
+  .k-card:hover{border-color:#1d5fbf;}
+  .k-card:active{transform:scale(.99);}
+  .k-card .al{display:block;font-size:12.5px;color:#6b7684;font-weight:500;margin-top:2px;letter-spacing:.03em;}
+  .k-card.prod{font-size:17px;text-align:center;padding:16px 8px;min-height:66px;display:flex;align-items:center;justify-content:center;}
+  .k-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;}
+  .k-btn{
+    font-family:inherit;border:none;border-radius:10px;cursor:pointer;font-weight:700;font-size:16px;
+    padding:14px;background:#e7ecf2;color:#2b3644;
+  }
+  .k-btn.primary{background:#137a4b;color:#fff;font-size:19px;padding:18px;width:100%;}
+  .k-btn.primary.blue{background:#1d5fbf;}
+  .k-btn.ghost{background:transparent;color:#6b7684;font-size:13px;padding:8px;font-weight:500;}
+  .k-back{
+    align-self:flex-start;background:#e7ecf2;border:none;border-radius:8px;font-family:inherit;
+    font-size:13.5px;font-weight:600;color:#3c4553;padding:8px 14px;cursor:pointer;
+  }
+  .k-input{
+    background:#fff;border:2px solid #dde3ea;border-radius:10px;padding:10px 14px;font-size:26px;
+    font-weight:800;font-variant-numeric:tabular-nums;text-align:right;min-height:52px;
+    display:flex;align-items:center;justify-content:flex-end;color:#12161c;
+  }
+  .k-input.active{border-color:#1d5fbf;background:#f4f8ff;}
+  .k-label{font-size:13px;color:#6b7684;font-weight:600;margin-bottom:4px;display:block;}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;}
+  .keypad button{
+    font-family:var(--mono);font-size:21px;font-weight:700;padding:10px 0;border-radius:9px;cursor:pointer;
+    border:1px solid #dde3ea;background:#fff;color:#12161c;
+  }
+  .keypad button:active{background:#e7ecf2;}
+  .keypad button.wide{grid-column:span 3;background:#12161c;color:#fff;font-family:inherit;font-size:15px;}
+  .k-summary{background:#fff;border:1px solid #dde3ea;border-radius:12px;padding:4px 14px;}
+  .k-summary div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed #e6ebf1;font-size:14.5px;}
+  .k-summary div:last-child{border-bottom:none;}
+  .k-summary b{font-size:15px;}
+  .k-hint{font-size:12.5px;color:#8a94a2;line-height:1.6;}
+  .k-ok{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:#137a4b;color:#fff;border-radius:16px;padding:24px;text-align:center;
+  }
+  .k-ok .mark{font-size:74px;line-height:1;}
+  .k-ok .t{font-size:21px;font-weight:800;}
+  .k-ok .s{font-size:14.5px;opacity:.9;}
+  .k-void-link{
+    margin-top:auto;align-self:flex-end;background:none;border:1px dashed #c3ccd8;color:#8a94a2;
+    font-size:11.5px;padding:6px 10px;border-radius:8px;cursor:pointer;font-family:inherit;
+  }
+  .k-item{
+    background:#fff;border:2px solid #dde3ea;border-radius:12px;padding:12px 14px;cursor:pointer;
+    font-family:inherit;text-align:left;width:100%;transition:.12s;
+  }
+  .k-item:hover{border-color:#1d5fbf;}
+  .k-item .l1{display:flex;justify-content:space-between;font-size:15.5px;font-weight:700;}
+  .k-item .l2{display:flex;justify-content:space-between;font-size:12.5px;color:#6b7684;margin-top:3px;}
+  .k-item .days{color:#c0392b;font-weight:800;}
+  .k-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;background:#eef1f5;color:#6b7684;}
+  .k-offline{background:#fdf3e0;color:#8a5b00;font-size:11.5px;padding:6px 10px;border-radius:8px;}
+  .k-toast{
+    position:absolute;left:16px;right:16px;bottom:16px;background:#12161c;color:#fff;font-size:13px;
+    padding:11px 14px;border-radius:10px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none;
+  }
+  .k-toast.on{opacity:1;transform:none;}
+  /* Web 原型 */
+  .webmock{
+    flex:1 1 560px;min-width:0;background:#fff;border-radius:10px;overflow:hidden;color:#12161c;
+    border:1px solid #2a333e;display:flex;flex-direction:column;height:660px;
+  }
+  .web-top{background:#10202f;color:#dbe7f5;font-size:12px;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;}
+  .web-main{flex:1;display:flex;min-height:0;}
+  .web-side{width:132px;background:#f3f5f8;border-right:1px solid #e2e6ec;padding:12px 8px;font-size:12.5px;}
+  .web-side div{padding:7px 10px;border-radius:6px;color:#3c4553;margin-bottom:2px;}
+  .web-side div.on{background:#e9f0fc;color:#1d5fbf;font-weight:700;}
+  .web-content{flex:1;padding:16px;overflow:auto;min-width:0;}
+  .web-h{font-size:17px;font-weight:800;margin:0 0 4px;}
+  .web-sub{font-size:11.5px;color:#6b7684;margin:0 0 12px;}
+  .web-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+  .chip{font-size:11.5px;border:1px solid #dde3ea;border-radius:20px;padding:3px 10px;color:#3c4553;background:#fff;}
+  .chip.on{background:#1d5fbf;border-color:#1d5fbf;color:#fff;}
+  .web-tbl{width:100%;border-collapse:collapse;font-size:11.8px;}
+  .web-tbl th{background:#f3f5f8;color:#3c4553;font-weight:700;padding:6px 7px;border-bottom:1px solid #e2e6ec;text-align:left;white-space:nowrap;}
+  .web-tbl td{padding:6px 7px;border-bottom:1px solid #eef1f5;white-space:nowrap;}
+  .web-tbl tr.hot td{background:#fdecea;}
+  .web-tbl .over{color:#c0392b;font-weight:800;}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;}
+  .kpi div{background:#f7f9fb;border:1px solid #eef1f5;border-radius:8px;padding:9px 11px;}
+  .kpi b{display:block;font-size:17px;font-variant-numeric:tabular-nums;}
+  .kpi span{font-size:11px;color:#6b7684;}
+  /* 打印 */
+  @media print{
+    nav.toc,.proto-tabs{display:none!important;}
+    body{background:#fff;font-size:11.5pt;}
+    .shell{display:block;}
+    main{padding:0;max-width:none;}
+    .proto,.kiosk,.webmock{background:#fff;color:#000;box-shadow:none;}
+    section{page-break-inside:auto;}
+    h2,h3{page-break-after:avoid;}
+  }
+  @media (max-width:1080px){
+    nav.toc{display:none;}
+    main{padding:0 22px 80px;}
+    header.doc-head h1{font-size:29px;}
+    .meta-grid{grid-template-columns:repeat(2,1fr);}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="toc" id="toc">
+    <div class="brand">Product Requirement</div>
+    <div class="doc-name">仓库出入库管理系统<br>PRD v1.0</div>
+    <a href="#s1">1 · 背景与目标</a>
+    <a href="#s2">2 · 范围与优先级</a>
+    <a href="#s3">3 · 角色与业务模型</a>
+    <a href="#s4">4 · 功能需求：仓库一体机</a>
+    <a href="#s4-2" class="sub">4.2 设备绑定与首页</a>
+    <a href="#s4-3" class="sub">4.3 入库</a>
+    <a href="#s4-4" class="sub">4.4 出库</a>
+    <a href="#s4-5" class="sub">4.5 作废</a>
+    <a href="#s4-6" class="sub">4.6 最近录入与更正</a>
+    <a href="#s4-7" class="sub">4.7 离线与同步</a>
+    <a href="#s4-8" class="sub">4.8 标签打印机</a>
+    <a href="#s5">5 · 功能需求：办公室端</a>
+      <a href="#s5-1" class="sub">5.1 实时库存看板</a>
+    <a href="#s5-2" class="sub">5.2 客户管理</a>
+    <a href="#s5-3" class="sub">5.3 品名管理</a>
+      <a href="#s5-4" class="sub">5.4 库位管理</a>
+    <a href="#s5-5" class="sub">5.5 唛头管理</a>
+    <a href="#s5-6" class="sub">5.6 转仓单</a>
+    <a href="#s5-7" class="sub">5.7 仓租对账</a>
+    <a href="#s5-8" class="sub">5.8 杂费台账</a>
+    <a href="#s5-9" class="sub">5.9 明细报表</a>
+    <a href="#s5-10" class="sub">5.10 出入库记录</a>
+    <a href="#s5-11" class="sub">5.11 仓库与设备</a>
+    <a href="#s6">6 · 共享规则</a>
+    <a href="#s6-1" class="sub">6.1 仓租计算</a>
+    <a href="#s6-2" class="sub">6.2 状态与可逆操作</a>
+    <a href="#s6-3" class="sub">6.3 权限矩阵</a>
+    <a href="#s6-4" class="sub">6.4 校验与异常</a>
+  </nav>
+  <main>
+    <header class="doc-head">
+      <div class="kicker">Product Requirement Document</div>
+      <h1>仓库出入库管理系统</h1>
+      <p class="lede">让仓库仓管在一块防尘触控屏上三步完成入库、两步完成出库，让办公室在浏览器里看到实时库存与仓租，出库那一刻仓租自动算清。</p>
+      <dl class="meta-grid">
+        <div><dt>版本</dt><dd>v1.0（开发启动）</dd></div>
+        <div><dt>日期</dt><dd>2026-11-07</dd></div>
+        <div><dt>产品范围</dt><dd>仓库一体机 APP + 办公室 Web</dd></div>
+        <div><dt>来源</dt><dd>《仓库出入库管理系统需求文档》v1.0</dd></div>
+      </dl>
+    </header>
+
+    <section id="s1">
+      <h2><span class="num">1</span>背景与目标</h2>
+      <p class="intro">问题不在"没有系统"，而在两件事同时失效：现场录入的门槛太高，办公室的数据太晚。</p>
+
+      <h3>1.1 现状与问题链</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:22%">观察到的现象</th><th style="width:26%">受影响的角色与时刻</th><th>造成的后果</th></tr></thead>
+          <tbody>
+            <tr><td>入库、出库记在纸质本子上，月底再誊进 Excel</td><td>仓管：货物落地那一刻；文员：月底对账那一刻</td><td>录入延迟，办公室当天看不到库存；誊抄过程本身会产生新错误</td></tr>
+            <tr><td>手写单字迹难辨、字段顺序不统一</td><td>文员：核对客户、品名、方数</td><td>客户与品名对不上，需电话回问仓库，一单要来回几次</td></tr>
+            <tr><td>仓租靠人工按"天数 × 方数 × 单价"手算</td><td>老板/文员：出库结算时</td><td>算错、漏算、口算争议；客户质疑时缺少可追溯凭据</td></tr>
+            <tr><td>客户在纸质本上写简称，不同人写法不同（如 AL GHEED 写成"阿里美"）</td><td>仓管：识别货物归属时</td><td>同一客户被记成两个名字，对账时需要人工合并</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>1.2 产品决策</h3>
+      <p>把"录入"从纸面搬到货物旁边的触控屏上，让仓管在<b>不用打字</b>的前提下完成一笔单据；这笔单据当场进入云端，成为办公室看到的唯一数据源；仓租在出库确认的一瞬间由系统按客户费率算出并锁定。</p>
+
+      <h3>1.3 目标（可观察的结果）</h3>
+      <ul>
+        <li>仓管完成入库、出库操作时使用触屏卡片、数字键盘与候选项，不需要输入文字。</li>
+        <li>一笔入库/出库提交后，办公室看板刷新即可看到这笔记录，无需等人誊抄。</li>
+        <li>出库确认页展示本次仓租与杂费，确认后锁定对应金额；事后调整客户费率不影响已完成单据。</li>
+        <li>断网时仓管仍能继续录单，网络恢复后这些单据自动补齐，不丢单、不重复。</li>
+      </ul>
+
+      <div class="callout risk">
+        <b>最高优先级约束</b>
+        一线操作者是年纪较大、文化水平较低的仓管。任何需要阅读长文本、区分相近选项、输入汉字或用小按钮的设计都视为不通过。界面判据：按钮直径 ≥ 80px、字号 ≥ 24sp、主操作红/绿大色块、一屏只做一件事。
+      </div>
+    </section>
+
+    <section id="s2">
+      <h2><span class="num">2</span>范围与优先级</h2>
+      <p class="intro">本项目首发覆盖仓库现场录单、查货、出库、纠错，以及与现场流程联动的批次贴、库位、唛头和杂费能力，并包含必要的办公室资料维护与核验功能。</p>
+
+      <h3>2.1 仓库现场优先闭环</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:16%">环节</th><th style="width:24%">谁在做什么</th><th>完成证据</th></tr></thead>
+          <tbody>
+            <tr><td>进入</td><td>设备启动后直接进入首页</td><td>无需点选姓名；顶部显示设备绑定仓库与时间</td></tr>
+            <tr><td>录单</td><td>仓管点客户 → 点品名 → 输箱数与体积 → 第 1 页核对唛头与杂费 → 第 2 页确认库位 → 提交</td><td>成功页仅显示"入库成功"或"出库成功"</td></tr>
+            <tr><td>可见</td><td>办公室在看板上查看该记录</td><td>看板出现新行，显示批次剩余量与状态</td></tr>
+            <tr><td>出库</td><td>仓管点客户 → 点在库批次 → 填本次箱数/方数、费用 → 确认</td><td>确认页显示本次仓租、未付杂费与应收合计；部分出库保留剩余量</td></tr>
+            <tr><td>可见与核验</td><td>办公室查看现场库存与单据</td><td>看板与记录查询可核对批次剩余量、状态与单据</td></tr>
+            <tr><td>纠错</td><td>仓管发现录错，用管理员密码作废当天单据</td><td>被作废单据退出有效业务视图；出库作废后按回补数量与其他有效出库流水重算批次状态，操作留痕</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>2.2 首发范围清单</h3>
+      <p>以下列出首发必须交付的能力。办公室端除现场必要的资料维护与结果核验外，也包含当前后台原型已有的转仓、对账、杂费台账及明细报表。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:34%">能力</th><th style="width:10%">级别</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>入库登记</td><td><span class="tag p0">P0-现场</span></td><td>客户、品名、箱数/体积、唛头/库位、重量估算、杂费、确认与简短成功反馈</td></tr>
+            <tr><td>出库登记</td><td><span class="tag p0">P0-现场</span></td><td>按客户列出本仓所有剩余批次（含部分出库），可录本次数量与现场杂费，显示本次仓租、杂费及应收合计</td></tr>
+            <tr><td>仓租自动计算并锁定</td><td><span class="tag p0">P0-现场</span></td><td>出库时按客户费率一次性算出并写入单据</td></tr>
+            <tr><td>实时库存看板（现场结果核验）</td><td><span class="tag p0">P0-联动</span></td><td>查询现场在库量、剩余量、仓库与状态</td></tr>
+            <tr><td>客户 / 品名基础资料</td><td><span class="tag p0">P0-联动</span></td><td>支持初始化、启停用与维护仓管端列表及品名密度所需字段</td></tr>
+            <tr><td>当天单据作废</td><td><span class="tag p0">P0-现场</span></td><td>误操作恢复路径，需管理员凭据并留痕</td></tr>
+            <tr><td>离线缓存与自动补传</td><td><span class="tag p0">P0-现场</span></td><td>现场断网可继续录单；离线出库冲突处理按 4.7 规则执行</td></tr>
+            <tr><td>历史记录查询</td><td><span class="tag p0">P0-联动</span></td><td>可按仓库/日期查单并核对现场录单</td></tr>
+            <tr><td>补录历史日期入库</td><td><span class="tag p0">P0-现场</span></td><td>作为现场漏录修正能力；范围限最近 30 天并保留录入时间</td></tr>
+            <tr><td>仓库 / 设备身份</td><td><span class="tag p0">P0-联动</span></td><td>支持首发仓库、设备绑定、解绑与换绑</td></tr>
+            <tr><td>部分出库 · 拆单计租</td><td><span class="tag p0">P0-现场</span></td><td>一笔入库可多次出，按本次出库量结算并回写剩余量；仓管需能继续选择剩余批次（见 D1）</td></tr>
+            <tr><td>最近录入与当场更正</td><td><span class="tag p0">P0-现场</span></td><td>仓管可查看本仓最近 6 条入库单；当天、在库且无有效出库记录的单可修改箱数/方数或作废（见 4.6）</td></tr>
+            <tr><td>入库唛头与库位</td><td><span class="tag p0">P0-现场</span></td><td>入库时选择客户唛头并推荐库位；按库位容量与承重提示落位情况，超限可确认提交并标红</td></tr>
+            <tr><td>入库批次贴打印</td><td><span class="tag p0">P0-现场</span></td><td>入库确认后打印批次贴，包含唛头原文与库位</td></tr>
+            <tr><td>现场杂费登记</td><td><span class="tag p0">P0-现场</span></td><td>入库、出库时可登记费用项与金额，并记录已付/未付状态</td></tr>
+            <tr><td>转仓、仓租对账与明细报表</td><td><span class="tag p0">P0-联动</span></td><td>办公室整批转仓，按月核对锁定仓租，查询并导出批次库存及出入库汇总</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>2.3 产品判断说明</h3>
+      <p>以下三条是首发范围必须遵循的业务规则。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:8%">编号</th><th style="width:30%">判断</th><th>理由与代价</th></tr></thead>
+          <tbody>
+            <tr><td><b>D1</b></td><td>支持部分出库，剩余量继续计租</td><td>现场存在分批提货：客户先提一部分，剩下的仍在库、仍要计租。仓管每次录本次出库箱数或方数之一，系统按单箱均值换算另一项；剩余箱数/方数保留在原批次，<b>批次号、进仓日期、免租天数全部不变</b>，不重新起算免租。每次租金按本次数量和该次出库日计算并锁定，末次出库取尽剩余量。入库批次记录剩余量与已出库流水，库存/看板展示部分出库状态。</td></tr>
+            <tr><td><b>D2</b></td><td>正常业务日期取服务器时间，补录进仓日期按仓管选择值</td><td>服务器时间用于正常入库日期、出库日期与实际录入时间；补录时仓管可选最近 30 天进仓日，系统另存服务器录入时间与补录标记，补传不改写两者。</td></tr>
+            <tr><td><b>D3</b></td><td>设备就是仓库身份，单据强制带仓库</td><td>一体机安装时绑定到具体仓库，此后该设备产生的每一笔入库/出库都记这个仓库。仓管不选仓库——若让仓管在每单前选一次仓库，容易串仓且增加操作步骤。设备换仓需办公室重新绑定，不能现场改。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="s3">
+      <h2><span class="num">3</span>角色与业务模型</h2>
+      <p class="intro">系统以入库批次为库存主记录，保留每次出库流水；批次从"在库"进入"部分出库"或"已出"，剩余量持续参与库存与计租。</p>
+
+      <h3>3.1 角色</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:14%">角色</th><th style="width:20%">使用终端</th><th style="width:22%">核心任务</th><th>能力边界</th></tr></thead>
+          <tbody>
+            <tr><td><b>仓管</b></td><td>壁挂式工业触控一体机（Kiosk，已绑定到某个仓库）</td><td>货到录入库，货走录出库</td><td>设备启动后直接进入首页；只能新增<b>本设备所绑定仓库</b>的当天入库/出库单、作废当天单据（作废需管理员密码）；看不到历史单据与费率、不能切换仓库或维护基础资料</td></tr>
+            <tr><td><b>办公室文员 / 老板</b></td><td>普通电脑 Chrome 浏览器</td><td>盯库存、维护客户/品名/库位/唛头/费用资料、维护仓库与设备、查询单据及核销杂费</td><td>全部数据的查看与维护权限（含所有仓库）；不直接录入现场出入库单</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3.2 核心对象</h3>
+      <div class="flow">
+        <span class="node">客户</span><span class="arrow">1 ─ n</span>
+        <span class="node g">入库批次（在库）</span><span class="arrow">1 ─ n</span>
+        <span class="node b">出库单（仓租 + 杂费）</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:16%">对象</th><th style="width:40%">业务含义</th><th>关键属性</th></tr></thead>
+          <tbody>
+            <tr><td><b>仓库</b></td><td>物理库区（如 D2、D3、D4）。单据必须归属且只归属一个仓库</td><td>编码、名称、状态</td></tr>
+            <tr><td><b>设备</b></td><td>仓库现场的一体机，一台设备绑定一个仓库，是单据仓库字段的唯一来源</td><td>设备编号、绑定仓库、绑定状态、最后在线时间、最后同步时间、APP 版本</td></tr>
+            <tr><td><b>标签打印机</b></td><td>仓库现场通过 Wi-Fi 接入的一体机外设，用于打印入库批次贴</td><td>打印机编号、备注名、绑定设备、网络地址/发现信息、在线状态、最后连接时间</td></tr>
+            <tr><td><b>客户</b></td><td>货物归属方，仓管靠"名称 + 别名"识别</td><td>名称、别名、费率（元/方/天）、免仓租天数、状态</td></tr>
+            <tr><td><b>品名</b></td><td>货物的品类，仓管靠图标化大按钮识别</td><td>名称、是否常用品、密度（吨/方）、状态</td></tr>
+            <tr><td><b>入库单/批次</b></td><td>一批货进仓的事实，是库存主记录；部分出库后保留原批次并维护当前剩余量；转仓后批次号与进仓日期延续，当前仓库更新</td><td><b>当前仓库</b>、设备编号、客户、品名、唛头短码及原文快照、库位、进仓日期、原始与剩余箱数/体积/估算重量、批次状态</td></tr>
+            <tr><td><b>出库单</b></td><td>一次提货或转出仓的事实，同时是计费凭据；一笔入库可对应多张出库单</td><td><b>仓库</b>、设备编号、关联入库批次、出库日期、本次出库箱数/体积/估算重量、费率/免租快照、计费天数、锁定仓租及关联费用</td></tr>
+            <tr><td><b>转仓单</b></td><td>办公室发起的整批跨仓转移记录，不拆分原批次；确认后生成转出与转入流水</td><td>转仓单号、日期、客户、批次、转出仓/转入仓、箱数、体积、状态</td></tr>
+            <tr><td><b>杂费记录</b></td><td>入库或出库现场登记、办公室代开的费用记录</td><td>费用单号、费用项、备注、金额、应收/应付方向、收付状态、发生日期、客户、仓库、来源、关联单据、设备编号、结算引用</td></tr>
+            <tr><td><b>库位档案</b></td><td>仓库内存放货物的位置及可用容量</td><td>所属仓库、库位编码、体积容量与占用、承重容量与占用、货架号、层级、状态</td></tr>
+            <tr><td><b>唛头档案</b></td><td>客户提供的外箱标识及内部检索短码</td><td>客户、内部短码、唛头原文、用途、关联批次、状态</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3.3 单据状态</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:14%">单据</th><th style="width:16%">状态</th><th style="width:32%">含义</th><th>可执行动作</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="4">入库单/批次</td><td><span class="tag p0">在库</span></td><td>当前剩余量等于原入库量，进入库存看板与仓管端出库列表</td><td>可被出库、可被作废（仅当天）</td></tr>
+            <tr><td><span class="tag p0">部分出库</span></td><td>已出过一部分，剩余量大于 0 且小于原入库量；剩余量仍在库并继续计租；批次号、进仓日期、免租期不变</td><td>可继续出库；仓库端出库列表与办公室库存看板均展示剩余量；作废任一出库单后按有效出库记录和回补量重新计算状态</td></tr>
+            <tr><td><span class="tag out">已出</span></td><td>剩余量为零，退出在库列表</td><td>不可再出库；作废关联出库单后按回补量与其他有效出库流水重算为在库、部分出库或已出</td></tr>
+            <tr><td><span class="tag out">已作废</span></td><td>被误操作撤回，全系统不可见</td><td>终态，不可恢复；需要重新录入</td></tr>
+            <tr><td rowspan="2">出库单</td><td><span class="tag p0">有效</span></td><td>仓租已锁定，参与对账；部分出库时只锁定本次出库量，关联费用是否结清由费用记录的结算状态决定</td><td>可被作废（仅当天）</td></tr>
+            <tr><td><span class="tag out">已作废</span></td><td>仓租作废，本次出库量回到对应入库单，库位占用按有效库存重算</td><td>终态，不可恢复</td></tr>
+            <tr><td>转仓单</td><td><span class="tag out">已完成</span></td><td>整批转移完成，原批次号与进仓日期延续</td><td>查看关联的转出/转入流水</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>状态流转</h4>
+      <div class="flow">
+        <span class="node g">在库</span><span class="arrow">─ 部分出库 →</span>
+        <span class="node b">部分出库</span><span class="arrow">─ 出清 →</span>
+        <span class="node b">已出</span><span class="arrow">─ 作废并重算 →</span>
+        <span class="node g">在库 / 部分出库</span>
+      </div>
+      <div class="flow">
+        <span class="node g">在库</span><span class="arrow">─ 作废入库单（当天，需密码） →</span>
+        <span class="node r">已作废</span>
+      </div>
+      <p class="k-hint">"已出"是入库单的终态之一，但它可以通过作废对应出库单被逆转；"已作废"没有任何逆转路径，唯一恢复方式是重新录一笔。</p>
+
+      <h3>3.4 设备与仓库的识别</h3>
+      <p>仓库归属由设备绑定关系确定，单据记录设备编号与仓库。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:16%">信息</th><th style="width:22%">由什么确定</th><th style="width:20%">何时产生</th><th>仓管能否更改</th></tr></thead>
+          <tbody>
+            <tr><td>设备 / 仓库</td><td>一体机上绑定的设备凭证，对应唯一仓库</td><td>安装当天由办公室在后台建仓建设备，生成 6 位绑定码，安装人员在设备上输入一次</td><td>不能。仓管端任何页面都不出现仓库选择</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>绑定与换绑</h4>
+      <ul>
+        <li><b>绑定前：</b>设备首次开机显示"设备未绑定"，只有一个输入绑定码的页面，不出现入库/出库按钮。绑定码由办公室生成，24 小时内有效，用一次即失效。</li>
+        <li><b>绑定后：</b>每笔单据提交时携带设备凭证，<b>仓库字段由服务端根据凭证写入</b>，客户端上报的仓库值一律忽略——这样即使有人改设备也伪造不出别仓的单据。</li>
+        <li><b>换绑：</b>设备移到别的库区时，由办公室在后台解绑再绑新仓库；解绑即刻生效，设备下一次请求就被拒绝并回到"设备未绑定"页。历史单据的仓库不受影响。</li>
+        <li><b>一仓多机：</b>一个仓库可以绑多台设备（如 D2 有入库口与出库口两块屏），互不影响；一台设备同一时刻只能绑一个仓库。</li>
+        <li><b>跨仓不互通：</b>入库写入本仓；出库只列本仓的在库货，出库单继承原入库单的仓库。仓管无法在 A 仓把 B 仓的货出掉。</li>
+      </ul>
+      <div class="callout note">
+        <b>为什么状态栏必须常显仓库名</b>
+        设备挂在墙上，仓管站在哪块屏前就会用哪块。若界面不显示仓库，一旦两台设备装反了，货会成批记错仓，且月底才发现。仓库名是仓管现场核对设备归属的依据。
+      </div>
+
+      <h3>3.5 日期与天数的统一口径</h3>
+      <p>仓租争议几乎全部来自"到底算几天"。全系统只保留一种算法，写在第 6.1 节，任何页面显示的"在库天数""已放天数""计费天数"都必须来自同一套计算，不允许各处各算。</p>
+    </section>
+
+    <section id="s4">
+      <h2><span class="num">4</span>功能需求：仓库一体机</h2>
+      <p class="intro">这一端的成败标准不是"功能齐不齐"，而是"一个不识字的仓管第一次站在屏幕前，能不能自己把一单录完"。</p>
+
+      <h3>4.1 端形态与交互总则</h3>
+      <dl class="kv">
+        <dt>设备</dt><dd>10.1 寸或 15 寸工业防尘电容屏一体机，壁挂于工作台墙面，正面 IP65</dd>
+        <dt>仓库身份</dt><dd>每台设备在安装时绑定一个仓库（如 D2），此后该设备所有入库/出库单自动记这个仓库；状态栏常显仓库名</dd>
+        <dt>运行方式</dt><dd>开机自启 APP，Kiosk 锁死：无状态栏、无导航栏、无桌面、无通知弹窗，断电重启后直接回到首页</dd>
+        <dt>屏幕</dt><dd>常亮，永不熄屏、永不锁屏；亮度按现场照明固定</dd>
+        <dt>输入</dt><dd>客户、品名等使用触屏点选；数量与金额使用屏幕数字键盘，不唤起系统输入法；日期使用受控日期选择器</dd>
+      </dl>
+      <h4>全局交互规则</h4>
+      <ul>
+        <li><b>一屏只做一件事。</b>每一步只出现一个决策问题，标题用 24sp 以上的大白话（如"这批货是谁的？"）。</li>
+        <li><b>按钮尺寸。</b>主操作按钮高度 ≥ 80px，字号 ≥ 24sp；客户与品名卡片最小点击区不小于 88×88px。</li>
+        <li><b>色彩语义固定不变。</b>入库＝绿色，出库＝蓝色，确认＝绿色实心，危险操作（作废）＝红色且需密码。</li>
+        <li><b>返回。</b>内页左上角固定一个"← 返回"大按钮（高度 ≥ 56px），首页没有返回键，避免仓管退出 APP。</li>
+        <li><b>防误触。</b>任何提交按钮被点击后立即置灰并显示"正在提交…"，直到有结果；同一笔单据不会因为连点产生两条记录。</li>
+        <li><b>超时。</b>内页停留超过 3 分钟无操作，自动回到首页，防止上一位仓管留下的半截单据被下一位误提交。<span class="tag ass">假设</span></li>
+        <li><b>仓库不可选。</b>全流程不出现"选择仓库"的控件；仓库由设备绑定决定，状态栏的仓库名是只读信息。唛头、库位及常用杂费属于入库/出库确认时的必要现场联动选项。</li>
+      </ul>
+
+      <div class="proto">
+        <div class="proto-bar"><span class="title">可点击原型 · 仓库一体机（含入库 / 出库 / 作废完整流程）</span></div>
+        <div class="proto-stage on">
+          <div class="kiosk"><div class="kiosk-screen" id="screen"></div></div>
+          <div class="proto-doc">
+            <h5>可以试这些路径</h5>
+            <ul>
+              <li>设备启动后直接进入首页，无需仓管点选姓名</li>
+              <li>看顶部状态栏：中间常显本机绑定仓库（原型为 D2 仓）</li>
+              <li>入库：客户 → 品名与数量 → 第 1 页核对唛头 → 第 2 页确认库位 → 成功页</li>
+              <li>出库：客户 → 在库明细（仅本仓，含部分出库剩余货）→ 确认（含仓库与自动算出的仓租）</li>
+              <li>作废：首页右下角小入口 → 输入密码 1234 → 选单据</li>
+              <li>断网状态：顶部会出现橙色待上传提示</li>
+            </ul>
+            <h5>原型中的示例数据</h5>
+            <ul>
+              <li>原型设备绑定 D2 仓：入库写入 D2，出库只列 D2 的在库及部分出库剩余货</li>
+              <li>阿里美：3.5 元/方/天，免仓租 7 天</li>
+              <li>华兴：2.8 元/方/天，免仓租 5 天</li>
+              <li>今天按 2026-11-07 计算天数</li>
+            </ul>
+            <h5>注意</h5>
+            <ul>
+              <li>本原型包含仓库一体机与办公室后台，可切换查看现场操作和管理功能</li>
+              <li>本次 PRD 已按当前独立原型同步功能范围；如业务规则冲突，以本 PRD 中明确的规则为准</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3 id="s4-2">4.2 设备绑定与首页</h3>
+      <div class="req-head"><span class="fid">FR-DEV-01</span><h3>设备绑定仓库（安装时一次性）</h3><span class="tag p0">P0</span></div>
+      <p><b>触发。</b>设备首次开机，或办公室在后台解绑该设备后的下一次请求。</p>
+      <dl class="kv">
+        <dt>展示内容</dt><dd>整屏只有一句话"设备未绑定"、一个 6 位数字输入区与数字键盘，不出现入库/出库按钮，不可退出。</dd>
+        <dt>绑定码</dt><dd>办公室在"仓库与设备管理"中为该设备生成，6 位数字，24 小时有效，成功使用一次即失效。</dd>
+        <dt>处理规则</dt><dd>输入正确后，设备与目标仓库建立绑定，凭证保存在设备本地；此后开机、重启、断网都不需要再次输入。仓管看不到这一步，也进不去。</dd>
+        <dt>结果</dt><dd>进入首页，状态栏显示仓库名（如"D2 仓"）；设备已绑定时，重启后直接进入首页。</dd>
+        <dt>异常</dt><dd>绑定码错误或过期提示"绑定码无效，请联系办公室"，连续 5 次失败锁定 10 分钟；已绑定设备被解绑时，正在进行的提交被拒绝并回到本页，本地未上传队列<b>保留不丢</b>。</dd>
+      </dl>
+
+      <div class="req-head"><span class="fid">FR-DEV-02</span><h3>设备启动直达首页</h3><span class="tag p0">P0</span></div>
+      <p><b>触发。</b>设备首次绑定完成、APP 启动或断电重启后。</p>
+      <p><b>处理规则。</b>设备已绑定且本地凭证有效时直接进入首页。仓库身份始终由设备绑定关系确定；所有入库、出库单据记录设备及仓库信息。</p>
+      <p><b>结果。</b>首页状态栏显示服务器时间、绑定仓库与同步状态。</p>
+      <p><b>异常。</b>设备未绑定或已解绑时进入 FR-DEV-01 绑定流程；离线时使用本地有效绑定信息进入首页并按离线规则录单。</p>
+
+      <div class="req-head"><span class="fid">FR-DEV-03</span><h3>首页</h3><span class="tag p0">P0</span></div>
+      <p><b>布局。</b>顶部状态栏固定三段：左侧服务器时间（时:分）、中间<b>仓库名</b>（如"D2 仓"，常显不隐藏）、右侧同步状态角标；主体为左右各占半屏的两个超级按钮：【📦 入库】绿色、【🚚 出库】蓝色；右下角一组弱化入口：【最近录入 N】、【补录】、【作废】。</p>
+      <p><b>规则。</b>设备启动后直接进入首页，不出现仓库切换。首页不出现其他菜单、设置、报表、历史查询入口。仓库名来自本设备的绑定关系，仓管看得到但改不了。</p>
+
+      <h3 id="s4-3">4.3 入库流程</h3>
+      <div class="steps">
+        <div class="step"><span class="n">STEP 1</span><b>选客户</b><span>卡片列表，显示名称与别名</span></div>
+        <div class="step"><span class="n">STEP 2</span><b>选品名 + 输数量</b><span>常用品大按钮，数字键盘录箱数与体积</span></div>
+        <div class="step"><span class="n">STEP 3</span><b>核对货物信息</b><span>汇总客户、唛头、品名、箱数、体积与进仓日期，录入现场杂费</span></div>
+        <div class="step"><span class="n">STEP 4</span><b>确认库位并提交</b><span>查看系统推荐，登记实际落位或标待定后提交</span></div>
+      </div>
+
+      <div class="req-head"><span class="fid">FR-IN-01</span><h3>选择客户</h3><span class="tag p0">P0</span></div>
+      <dl class="kv">
+        <dt>触发</dt><dd>首页点【入库】</dd>
+        <dt>展示内容</dt><dd>仅展示状态为"启用"的客户；每张卡片以客户名称为主字号（≥ 26sp），别名以 14sp 灰字显示在下方，供只认别名的仓管识别（如 AL GHEED → 阿里美）</dd>
+        <dt>排序</dt><dd>按最近 30 天被选次数从高到低排列，常用的客户自然浮到最前，减少滚动。<span class="tag ass">假设</span></dd>
+        <dt>结果</dt><dd>选中卡片高亮并进入 Step 2，顶部显示"客户：阿里美"</dd>
+        <dt>异常</dt><dd>无启用客户时显示"请联系办公室添加客户"，并保留返回按钮；客户超过 8 个时列表可纵向滚动，不出现分页控件</dd>
+      </dl>
+
+      <div class="req-head"><span class="fid">FR-IN-02</span><h3>选择品名</h3><span class="tag p0">P0</span></div>
+      <p>仅展示标记为"常用品"的品名，做成 2 列图标化大按钮（文字 ≥ 20sp，最多展示 12 个，超出部分按使用频率取自前 12 个）。点选后按钮变为绿色描边并显示对勾，下方出现数量输入区。若仓管需要的品名不在常用品里，属于办公室维护遗漏，本页不提供"搜索"或"更多"入口。</p>
+
+      <div class="req-head"><span class="fid">FR-IN-03</span><h3>输入箱数与体积</h3><span class="tag p0">P0</span></div>
+      <p><b>布局。</b>两个大输入框上下排列（箱数在上、体积在下），点击任一输入框即聚焦并高亮边框，屏幕下半部固定展示自定义数字键盘。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:14%">字段</th><th style="width:14%">类型</th><th style="width:22%">取值范围</th><th style="width:16%">默认值</th><th>校验与提示</th></tr></thead>
+          <tbody>
+            <tr><td>箱数</td><td>整数</td><td>1 – 9999</td><td>空</td><td>为空时"下一步"按钮不可点；输入过程中不弹错误提示，仅在点下一步时以红字提示"请填箱数"</td></tr>
+            <tr><td>体积（方）</td><td>小数，最多 2 位</td><td>0.01 – 9999.99</td><td>空</td><td>为空或为 0 时提示"请填体积"；第三位小数输入被忽略</td></tr>
+            <tr><td>进仓日期</td><td>日期</td><td>当天</td><td>当天</td><td>正常入库不可编辑；补录入库时改为可选，见 FR-IN-12</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>键盘规则。</b>数量输入只提供 0–9、"."、⌫ 与一个大号【下一步】；费用金额编辑沿用屏幕数字键盘。日期只在补录入口使用受控日期选择控件，不唤起系统输入法；按键尺寸 ≥ 64px。同一时刻只有个输入框处于激活态，输入内容直接追加到激活框。</p>
+
+      <div class="req-head"><span class="fid">FR-IN-04</span><h3>确认入库</h3><span class="tag p0">P0</span></div>
+      <p><b>展示。</b>确认分为先后两页，逐页一屏放下，不做左右分栏；两页底部主按钮均为整行大按钮。</p>
+      <ul>
+        <li><b>第 1 页 · 核对信息。</b>标题"核对一下"，副标题显示客户名称（补录时追加进仓日期与"仓租从该日起算"）；摘要按行列出唛头（短码及客户唛头原文首行）、品名、箱数、体积与估算重量，仓库由顶部状态栏常显、不在摘要重复；摘要下方为客户唛头选择和现场杂费；底部一整行绿色按钮【下一步：确认库位】。</li>
+        <li><b>第 2 页 · 确认库位。</b>标题"确认库位"，副标题汇总客户、品名、箱数/体积与唛头；上方为系统推荐库位（同唛头优先时加标识并说明推荐依据），下方为实际落位多选（超限标红提示）、当前已选库位与"暂不确定库位，稍后补录"选项；左上角【← 上一步：核对信息】返回第 1 页且保留已填内容，底部一整行绿色按钮【✅ 确认入库】。</li>
+      </ul>
+      <p><b>库位选择规则。</b>默认预选系统推荐位；至少选择一个实际库位或勾选"暂不确定库位"后才允许提交。勾选待定后库位留空并标记为待补录，标签注明"待定"，办公室补录后可补打。选择超限库位不阻断提交，系统标红并记录超限。</p>
+      <p><b>处理规则。</b>点击后按第 6.4 节的提交规则执行：按钮立即置灰，生成全局唯一单据标识，向云端提交，单据<b>必须携带仓库</b>；成功即写入该仓库的在库。</p>
+      <p><b>仓库取值。</b>取本设备绑定的仓库，页面只展示不可编辑。服务端以设备凭证解析出的仓库为准写入单据，客户端上报的仓库值一律忽略——即使被篡改也不会串仓。</p>
+      <p><b>结果。</b>提交成功后成功页只显示"入库成功"，不附加业务摘要或其他成功状态文案。入库单保存成功后创建唯一打印任务并发送到本设备绑定的 Wi-Fi 标签打印机；打印状态在入库确认页、最近录入和办公室记录中核对，不能因打印失败回滚已保存的入库单。</p>
+      <p><b>重量与库位。</b>按品名档案中的密度（吨/方）以入库体积估算重量，内部以 kg 参与库位承重校验及占用汇总，按 kg 四舍五入为整数；仓管不单独录入重量。现有原型样例采用预设品名密度；后台品名页尚未提供密度维护字段，正式上线前需将密度作为品名属性配置，不以未配置品名的固定默认值替代。</p>
+
+      <div class="req-head"><span class="fid">FR-PRINT-01</span><h3>Wi-Fi 标签打印机绑定与状态</h3><span class="tag p0">P0-现场</span></div>
+      <ul>
+        <li><b>绑定关系。</b>每台一体机可绑定一台默认标签打印机；打印机需接入与一体机可互通的 Wi-Fi 网络，打印任务只发送至该设备绑定的打印机。办公室在设备管理中维护打印机备注与绑定关系，现场可查看状态但不可修改网络或绑定配置。</li>
+        <li><b>连接信息。</b>支持通过局域网发现或配置网络地址接入；具体打印机型号、发现协议、驱动及标签纸规格由实施选型确定，并在部署验收时验证兼容性。PRD 不预设 Wi-Fi 密码等网络凭证的存储或展示方式。</li>
+        <li><b>状态显示。</b>一体机首页及入库确认页显示打印机已连接/离线/异常；办公室设备管理页显示绑定关系、在线状态、最后连接时间和待打印任务数。</li>
+        <li><b>未绑定或离线。</b>设备无可用打印机时允许继续完成入库，提示标签待打印并创建待处理任务；不得因打印机不可用阻断现场录单，成功页仍只显示"入库成功"。</li>
+      </ul>
+      <div class="req-head"><span class="fid">FR-PRINT-02</span><h3>标签打印任务、重试与补打</h3><span class="tag p0">P0-现场</span></div>
+      <figure class="label-figure">
+        <img src="images/label.png" alt="批次箱贴设计图：横向标签，含客户与品名、箱数、体积、进仓日期、二维码、仓码、批次号、唛头与库位">
+        <figcaption>图：华荣仓储批次箱贴设计图（来自《华荣仓储出入库数字化方案》PPT 第 7 页）</figcaption>
+      </figure>
+      <ul>
+        <li><b>设计图。</b>按项目 PPT 第 7 页“批次箱贴”版式实现，使用横向 60 × 40 mm 比例，每批一张贴在货堆或托盘外侧，不按每箱打印。对应设计图为 <code>images/label.png</code>；如版式说明与下列数据安全/业务规则冲突，以本 PRD 规则为准。</li>
+        <li><b>打印内容与层级。</b>左侧主信息区按图稿展示客户英文名/别名及中文名、品名、该批原始箱数、原始体积、进仓日期、批次号；底部绿色文字展示唛头短码、仓库编码及库位（如“唛头 AG-01 · D2 / A-03 位”）。右上为二维码，二维码下方显示“扫码看该客户在库”提示；二维码下方以绿色块展示仓库编码和“仓码”标识；底部右侧保留“华荣仓储 · 批次箱贴”。字段位置、字号层级与留白参照设计图，关键字段不得裁切或被二维码遮挡。</li>
+        <li><b>二维码与隐私。</b>二维码内容仅编码批次号，不写入价格或其他客户数据。扫码进入客户在库查询页：先汇总该客户在本仓的剩余箱数、总体积、最早进仓时间及最久在库天数，再列各批次剩余箱数、剩余体积、在库天数与预估仓租，并突出扫码对应批次；批次出库后不再作为在库批次展示。访问授权及扫码页范围遵循客户扫码查询页需求。</li>
+        <li><b>无唛头。</b>该批未选唛头时，唛头位置显示“无唛头”，其余版式不变。</li>
+        <li><b>任务状态。</b>按任务唯一编号记录待打印、打印中、已打印、失败及已取消状态，保存关联入库单、目标打印机、创建/完成时间、失败原因与重试次数；同一入库单的网络重试不得生成重复任务。</li>
+        <li><b>失败处理。</b>连接中断或打印失败时任务保留在本地/服务端待处理队列并自动重试；一体机提示"标签待打印"，可从最近录入查看并对单笔任务执行【重试打印】。不得把打印任务重试等同于重录入库。</li>
+        <li><b>人工补打。</b>仓管可从最近录入对当天批次发起补打；办公室可从出入库记录查看状态并发起补打。每次补打均新增打印尝试记录并标注补打，不改动库存、单据状态或费用。</li>
+        <li><b>解绑或更换。</b>旧任务不得静默转发至新打印机；办公室需确认改派后继续处理。任务保留原打印机信息和改派审计记录。</li>
+      </ul>
+
+      <h3 id="s4-4">4.4 出库流程</h3>
+      <div class="steps">
+        <div class="step"><span class="n">STEP 1</span><b>选客户 → 选在库货</b><span>列出该客户所有未出库明细</span></div>
+        <div class="step"><span class="n">STEP 2</span><b>核对并改出库量</b><span>显示在库天数与仓租，可只出一部分</span></div>
+        <div class="step"><span class="n">STEP 3</span><b>确认出库</b><span>锁定本次仓租，剩余量继续在库计租</span></div>
+      </div>
+
+      <div class="req-head"><span class="fid">FR-OUT-01</span><h3>选择客户</h3><span class="tag p0">P0</span></div>
+      <p>与 FR-IN-01 同一套卡片规则。选中后直接进入该客户的在库明细列表，不再插入中间页。</p>
+
+      <div class="req-head"><span class="fid">FR-OUT-02</span><h3>在库明细列表</h3><span class="tag p0">P0</span></div>
+      <p><b>展示内容。</b>该客户<b>在本设备所绑定仓库</b>所有剩余数量大于 0、且状态为「在库」或「部分出库」的批次，每行一张卡片；数量展示当前剩余箱数与方数，并显示唛头短码与库位：</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:22%">元素</th><th style="width:26%">内容</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>进仓日期</td><td>2026-10-02</td><td>大字，仓管据此对照实物</td></tr>
+            <tr><td>品名</td><td>家具</td><td>大字，与实物标签一致</td></tr>
+            <tr><td>数量</td><td>120 箱 / 38.5 方</td><td>中等字号</td></tr>
+            <tr><td>唛头 / 库位</td><td>AG-02 · B-02 位</td><td>用于现场核对实物与落位</td></tr>
+            <tr><td>已放天数</td><td>35 天</td><td><b>红色大字</b>，是全行视觉焦点，帮助仓管确认"是不是放久了那批"</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>排序。</b>按进仓日期从早到晚，最久的排最前，同一日期按录入时间升序。</p>
+      <p><b>仓库范围。</b>只列本仓库的货，其他仓库的同客户货物不出现——货不在这台设备所在的仓，仓管走过去也出不了库。若该客户在本仓库无货但在别的仓库有货，按空状态处理。</p>
+      <p><b>结果。</b>点选一行进入 Step 2，该行高亮。</p>
+      <p><b>异常。</b>该客户无在库或部分出库记录时显示空状态："阿里美 暂无在库货物"，配一个返回大按钮，不显示任何其他操作。列表超过一屏可滚动，行高 ≥ 92px 保证手指点得准。</p>
+
+      <div class="req-head"><span class="fid">FR-OUT-03</span><h3>确认出库</h3><span class="tag p0">P0</span></div>
+      <p><b>展示内容。</b>仓库（如"D2 仓"）、唛头、库位、进仓日期、在库箱数/体积、在库天数、免租天数、计费天数、本次出库箱数/方数、仓租、未付杂费与应收合计，最后一个整行蓝色按钮【🚚 确认出库】；主操作按钮高度至少 80px。</p>
+      <p><b>计算规则。</b>严格按第 6.1 节执行，出库日期取服务器当天。仓租在页面上以"预计"呈现，点确认后即为最终值并写入出库单，此后调整客户费率不影响该单。</p>
+      <p><b>仓库。</b>出库单的仓库继承被出库的那张入库单，不从设备当前绑定读取；页面展示入库单上的仓库，仓管只核对不选择。</p>
+      <p><b>数量。</b>本次出库<b>箱数与方数各一个输入框，都可直接填写</b>，两者以"单箱体积 = 批次体积 ÷ 批次箱数"为唯一换算基准双向联动：改箱数按单箱体积算出方数；改方数按单箱体积反算箱数（四舍五入取整，超界自动夹紧）。默认带出整批数量，保留【整批出库】按钮一键回满；箱数小于批次箱数时展示橙色提示"剩余 x 箱 / y 方退回库存，按原批次继续计租"，主按钮文案变为【确认出库（部分）】。之所以不做单一"− / +"步进，是因为现场常按"这一托 30 箱"或"这票 5.5 方"直接报数，逐个加减不便，且方数与箱数必须能互相核对。</p>
+      <p><b>结果。</b>整批或部分出库成功均只显示"出库成功"，不以"已部分出库"替代成功文案，也不在成功页附加金额或剩余量摘要。数量、应收合计及费用构成在确认页核对。</p>
+      <p><b>异常。</b>若提交时该入库单已被出库（另一台设备或离线补传导致的冲突），提示"这笔货已出库"，并把该行从列表移除，引导仓管重新选择。</p>
+
+      <div class="req-head"><span class="fid">FR-OUT-04</span><h3>部分出库与拆单计租</h3><span class="tag p0">P0</span></div>
+      <p><b>为什么。</b>客户经常先提一部分（先卖一批、先发一个柜），剩下的继续在库。若只能整笔出库，剩下那部分要么被迫提前结算，要么让办公室手工拆成两笔入库单——前者少收仓租，后者数据失真。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:20%">环节</th><th style="width:32%">处理</th><th>口径</th></tr></thead>
+          <tbody>
+            <tr><td>本次出库量</td><td>仓管<b>直接填箱数或方数</b>，另一项按单箱体积（批次体积 ÷ 批次箱数）自动折算；方数即计租基数</td><td>出库单只记本次出库量；箱数、方数与重量不得超过批次剩余量；方数保留 2 位小数</td></tr>
+            <tr><td>仓租与杂费</td><td>仓租按第 6.1 节公式计算；客户名下此前未付费用及本次新增未付费用与仓租分项合并展示应收合计</td><td>出库当天不计费；免租期仍从原进仓日期起算；已付杂费不重复计收，出库提交后本次结算覆盖的未付费用标记结清，作废出库时恢复未付并解除结算引用</td></tr>
+            <tr><td>剩余量</td><td>批次箱数、体积、估算重量与库位占用按本次出库量扣减</td><td>剩余货物保留原批次，剩余方数自次日起继续按同一费率、同一进仓日期计提</td></tr>
+            <tr><td>作废</td><td>作废当天出库单时，本次出库量<b>加回</b>批次箱数、体积与估算重量</td><td>按回补后的剩余量与其他有效出库记录重新计算状态及库位占用；本单结算的杂费恢复未付并解除结算引用；只要剩余量大于 0 就重新进入库存与出库列表</td></tr>
+            <tr><td>费用与批次记录</td><td>出库单按次记录仓租及关联杂费；批次保留累计已出与当前剩余量</td><td>杂费按已付/未付状态分别展示；部分出库回写库位占用，剩余量仍计租</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>边界。</b>箱数拆分导致方数出现小数时，按 2 位小数存储；仓管每次选择箱数或方数其中一项作为权威录入值，系统按批次单箱均值折算另一项并在确认页共同核对。最后一次出库取批次全部剩余箱数与剩余方数，不再反向折算；保存时校验扣减后两者均不小于 0，任一剩余为 0 时另一项也归零，避免留下无法出库的残量。</p>
+
+      <h3 id="s4-5">4.5 作废（误操作恢复）</h3>
+      <div class="req-head"><span class="fid">FR-VOID-01</span><h3>作废入口与鉴权</h3><span class="tag p0">P0</span></div>
+      <p><b>入口。</b>首页右下角一个虚线小按钮【作废】，视觉上明显弱于两个主按钮，不吸引日常点击。</p>
+      <p><b>鉴权。</b>点击后弹出 4 位数字密码键盘，由办公室设定统一管理密码；连续输错 3 次锁定 5 分钟并记录日志。<span class="tag ass">假设</span></p>
+      <p><b>触发条件。</b>只有鉴权通过，才展示当天可作废单据列表。</p>
+
+      <div class="req-head"><span class="fid">FR-VOID-02</span><h3>选择并作废</h3><span class="tag p0">P0</span></div>
+      <p><b>展示。</b>分两组列出当天单据：入库单（品名 + 客户 + 箱数/体积 + 时间）与出库单（品名 + 客户 + 仓租 + 时间），按时间倒序。</p>
+      <p><b>规则。</b></p>
+      <ul>
+        <li>只能作废<b>当天</b>的单据；跨天后列表为空，并提示"只能作废当天单据，历史单据请在办公室处理"。</li>
+        <li>作废入库单：该单直接变为"已作废"。若它今天已经出库，则该入库单不在列表中显示，需先作废对应的出库单。</li>
+        <li>作废出库单：出库单变为"已作废"，本次仓租作废并回补本次出库箱数、体积、估算重量；对应批次按回补后剩余量与其他有效出库记录重新计算状态和库位占用：剩余量大于 0 且小于原入库量时为"部分出库"，剩余量等于原入库量时为"在库"，剩余量为 0 时为"已出"；仅剩余量大于 0 的批次重新出现在出库列表与库存看板。该出库单结算的杂费恢复为未付、解除结算引用并保留核销与冲回审计记录，后续出库可再次结算。</li>
+        <li>作废不删除数据，只改状态，保留设备编号、操作时间与被作废单据的原始数值。</li>
+      </ul>
+      <p><b>确认。</b>选中后进入二次确认页：大字显示将被作废的单据内容 + 红色按钮【确认作废】+ 灰色按钮【取消】。默认焦点不在红色按钮上，避免连击误触。</p>
+      <p><b>结果。</b>显示"已作废"提示，2 秒后回到单据列表（不是首页），方便仓管继续处理下一笔。</p>
+
+      <div class="req-head"><span class="fid">FR-VOID-03</span><h3>作废留痕</h3><span class="tag p0">P0</span></div>
+      <p>每次作废记录：作废时间、设备编号、被作废单据编号与原始内容。办公室在"出入库记录"中可按状态筛选出已作废单据并查看这些信息，用于事后追责与纠错。</p>
+
+      <h3 id="s4-6">4.6 最近录入与当场更正</h3>
+      <p class="intro">录错在仓库现场是常态：箱数多按一位、方数抄错。让仓管自己回去看、当场改，比事后打电话给办公室、再走一遍作废重录快得多。这一节解决"我刚录的那单对不对"，作废解决"历史单据怎么撤"，两者互补。</p>
+
+      <div class="req-head"><span class="fid">FR-IN-08</span><h3>最近录入列表</h3><span class="tag p0">P0</span></div>
+      <ul>
+        <li><b>入口。</b>首页右下角【最近录入 N】，N 为今天本仓有效入库单数；与【作废】并列，主按钮仍是入库/出库。</li>
+        <li><b>范围。</b>本仓库最近 6 条入库单，按单号倒序；含今天的和历史的，历史单只读。</li>
+        <li><b>每行内容。</b>客户 · 品名 · 状态（在库 / 部分出库 / 已出库 / 已作废）、箱数 / 方数、唛头、库位、单号、进仓日期与操作设备。</li>
+        <li><b>可改条件。</b>进仓日期为今天 + 状态在库 + 没有未作废的出库记录；三者任一不满足，按钮不出现，位置显示"仅当日可改"或"已作废"。</li>
+        <li><b>可作废条件。</b>今天 + 未作废 + 无未作废出库记录；已有出库记录时提示"需先作废出库单"。</li>
+      </ul>
+
+      <div class="req-head"><span class="fid">FR-IN-09</span><h3>修改入库单</h3><span class="tag p0">P0</span></div>
+      <ul>
+        <li><b>可改字段。</b>箱数、体积与唛头。客户与品名不可改；保存前校验新数量在原库位容量与承重范围内，库位占用按新值更新。</li>
+        <li><b>单号不变。</b>原单直接更新，不产生废单、不产生新单，办公室看板与记录查询立即按新值计算。</li>
+        <li><b>校验。</b>箱数 ≥ 1、体积 &gt; 0，精度与入库一致（箱数整数、方数 2 位小数）。</li>
+        <li><b>留痕。</b>记录改前值、改后值、时间与设备号；办公室在出入库记录里可展开看到"由 30 箱 / 5.5 方 改为 36 箱 / 6.6 方"。</li>
+      </ul>
+
+      <div class="req-head"><span class="fid">FR-IN-10</span><h3>作废入库单</h3><span class="tag p0">P0</span></div>
+      <ul>
+        <li><b>鉴权。</b>沿用管理员密码；密码页明确提示"作废入库单需要密码"，返回上一页而非首页。</li>
+        <li><b>效果。</b>单据状态置"已作废"；数据不物理删除，保留原始内容备查，并释放关联库位占用。</li>
+        <li><b>限制。</b>只限当天、且没有未作废的出库记录；已有出库记录时须先作废出库单，避免出现"货已提走但入库单被删"。</li>
+        <li><b>与作废入口的关系。</b>【作废】仍保留，覆盖当天入/出库单的统一撤销；最近录入列表提供入库单的快捷作废入口。</li>
+      </ul>
+
+      <div class="callout note">
+        <b>为什么修改和作废只限当天</b>
+        跨天单据可能已进入结算核对，修改会影响既有记录。跨天纠错由办公室线下核实处理，仓管端不提供入口。<b>注意与补录的区别：</b>补录是"把漏录的单按真实进仓日补上"，属于新增；跨天改单是"改已经存在的单"。
+      </div>
+
+      <div class="req-head"><span class="fid">FR-IN-12</span><h3>补录入库（比正常入库多一个进仓日期）</h3><span class="tag p0">P0</span></div>
+      <p><b>为什么。</b>现场常有"货昨天就到了、今天才腾出手录"或"一忙漏录了一张单"。不补录，进仓日期就变成今天，客户白拿一天免租、仓租少算；让办公室后台代录，又拿不到当时的箱数、体积、唛头与库位。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:18%">环节</th><th style="width:30%">处理</th><th>口径</th></tr></thead>
+          <tbody>
+            <tr><td>入口</td><td>首页右下角【补录】按钮，与【最近录入】【作废】并排</td><td>点开后走与正常入库完全相同的流程（客户 → 品名 → 箱数体积 → 第 1 页核对唛头与杂费 → 第 2 页确认库位），不新增页面</td></tr>
+            <tr><td>多出的一步</td><td>输入箱数与体积页，<b>进仓日期由只读改为可选</b></td><td>默认当天；可选最近 30 天，不能选未来；用日历或"昨天 / 前天"快捷按钮给出，不做键盘日期输入</td></tr>
+            <tr><td>确认页标识</td><td>第 1 页标题追加"补录"，副标题显示所选进仓日期并注明"仓租从该日起算"</td><td>强调"这一单不是今天进的"，避免仓管看错</td></tr>
+            <tr><td>落库</td><td>单据标记 <code>补录=是</code>，另记实际录入时间</td><td>仓租与免租期都从所选进仓日期起算，不从录入日起算</td></tr>
+            <tr><td>限制</td><td>只能补录入库，不提供补录出库</td><td>出库影响结算与客户对账，跨天一律走办公室人工修正；同一天同客户同品名重复补录时提示"疑似重复"但不阻断</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="s4-7">4.7 离线与自动补传</h3>
+      <div class="req-head"><span class="fid">FR-OFF-01</span><h3>断网时的可用范围</h3><span class="tag p0">P0</span></div>
+      <p><b>原则。</b>断网不能挡住仓管干活。入库与出库都必须能在离线状态下完成提交。</p>
+      <p><b>设备与仓库的离线前提。</b>绑定关系与仓库名在绑定成功时写入设备本地并长期保留，断网、重启都不会丢失，也不影响仓管看到仓库名。只有办公室在后台主动解绑后，设备才回到"未绑定"页。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:24%">场景</th><th style="width:14%">离线可用</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>选择客户 / 品名</td><td>可用</td><td>使用最近一次同步到本地的启用客户与常用品名单</td></tr>
+            <tr><td>入库提交</td><td>可用</td><td>写入本地队列，返回"已记录，联网后自动上传"</td></tr>
+            <tr><td>出库列表</td><td>可用（受限于本地快照）</td><td>显示本地缓存的在库明细 + 本地新增但未上传的入库单；若办公室在此期间改过数据，以补传时的服务端结果为准</td></tr>
+            <tr><td>出库提交</td><td>可用</td><td>仓租按设备最近同步的费率、免租天数与库存快照计算并随单提交；本地先锁定该批次，禁止同设备重复扣减。多设备并发或快照过期导致服务端拒绝时，单据保留为异常，不自动标无效或静默回滚；办公室核实实物后执行补记/冲正，写明处理人、原因及库存/费用调整。</td></tr>
+            <tr><td>作废</td><td>可用</td><td>仅限本地已有的当天单据；作废请求同样进入队列按序执行</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="req-head"><span class="fid">FR-OFF-02</span><h3>状态提示</h3><span class="tag p0">P0</span></div>
+      <p>顶部状态栏常驻一个小角标：<b>已连接</b>（绿点）、<b>离线 · 3 笔待上传</b>（橙底）。待上传笔数为 0 时角标自动消失。角标不弹窗、不遮挡操作按钮。</p>
+
+      <div class="req-head"><span class="fid">FR-OFF-03</span><h3>补传规则</h3><span class="tag p0">P0</span></div>
+      <ul>
+        <li>本地每条单据在创建时生成唯一标识，补传按创建顺序逐条提交；服务端按该标识去重，重复提交不会产生第二条记录。</li>
+        <li>网络恢复后自动补传，不需要仓管点任何按钮，补传成功后角标数字递减。</li>
+        <li>补传失败的条目保留在本地并继续重试，连续失败超过 20 次或服务端明确拒绝的，标记为"异常单"，在办公室端出现待处理提示。冲突处置至少区分入库重复、出库批次已被其他设备处理、设备/仓库停用及费用数据异常；仅允许确认未发生实物业务的单据作废，实物已发生时必须走有审计记录的补记或冲正流程。</li>
+        <li>正常入库日期与出库日期以单据创建时的服务器日期为准并随单保存，补传不改变业务日期；补录入库日期以仓管确认选择的进仓日期为准，同时记录服务器录入时间。</li>
+        <li>离线创建的单据在本地写入<b>创建时设备绑定的仓库</b>，补传时随单上传；补传期间设备若被换绑，队列里的旧单据仍归属原仓库，不跟随换绑后的仓库，避免历史单据串仓。</li>
+        <li>设备被解绑时，本地未上传队列<b>保留不丢</b>；重新绑定到任一仓库后，队列按原仓库继续补传，并在补传结果中标记"归属原仓库"供办公室核对。</li>
+        <li>入库单保存与打印任务分开处理；离线打印任务本地持久化，联网后按原绑定的打印机处理。打印任务状态不计入待上传业务单据笔数。</li>
+      </ul>
+      <div class="callout note">
+        <b>为什么强调去重</b>
+        弱网下常见"请求已到达但响应没回来"，APP 会重试。没有幂等标识时，一笔货会变成两笔库存，月底对账无法解释。这是本项目最容易被忽略、代价最高的缺陷。
+      </div>
+    </section>
+
+    <section id="s4-8">
+      <h2><span class="num">4.8</span>标签打印机</h2>
+      <p class="intro">现场打印机通过 Wi-Fi 与已绑定仓库的一体机配对，入库批次贴由系统按已提交的批次数据生成和追踪。</p>
+      <div class="req-head"><span class="fid">FR-PRINT-01</span><h3>Wi-Fi 标签打印机绑定与状态</h3><span class="tag p0">P0-现场</span></div>
+      <ul>
+        <li><b>绑定关系。</b>每台一体机可绑定一台默认标签打印机；打印机需接入与一体机可互通的 Wi-Fi 网络，打印任务只发送至该设备绑定的打印机。办公室在设备管理中维护打印机备注与绑定关系，现场可查看状态但不可修改网络或绑定配置。</li>
+        <li><b>连接信息。</b>支持通过局域网发现或配置网络地址接入；具体打印机型号、发现协议、驱动及标签纸规格由实施选型确定，并在部署验收时验证兼容性。PRD 不预设 Wi-Fi 密码等网络凭证的存储或展示方式。</li>
+        <li><b>状态显示。</b>一体机首页及入库确认页显示打印机已连接/离线/异常；办公室设备管理页显示绑定关系、在线状态、最后连接时间和待打印任务数。</li>
+        <li><b>未绑定或离线。</b>设备无可用打印机时允许继续完成入库，提示标签待打印并创建待处理任务；不得因打印机不可用阻断现场录单，成功页仍只显示"入库成功"。</li>
+      </ul>
+      <div class="req-head"><span class="fid">FR-PRINT-02</span><h3>标签打印任务、重试与补打</h3><span class="tag p0">P0-现场</span></div>
+      <ul>
+        <li><b>设计图。</b>按项目 PPT 第 7 页“批次箱贴”版式实现，使用横向 60 × 40 mm 比例，每批一张贴在货堆或托盘外侧，不按每箱打印。对应设计图为 <code>images/label.png</code>；如版式说明与下列数据安全/业务规则冲突，以本 PRD 规则为准。</li>
+        <li><b>打印内容与层级。</b>左侧主信息区按图稿展示客户英文名/别名及中文名、品名、该批原始箱数、原始体积、进仓日期、批次号；底部绿色文字展示唛头短码、仓库编码及库位（如“唛头 AG-01 · D2 / A-03 位”）。右上为二维码，二维码下方显示“扫码看该客户在库”提示；二维码下方以绿色块展示仓库编码和“仓码”标识；底部右侧保留“华荣仓储 · 批次箱贴”。字段位置、字号层级与留白参照设计图，关键字段不得裁切或被二维码遮挡。</li>
+        <li><b>二维码与隐私。</b>二维码内容仅编码批次号，不写入价格或其他客户数据。扫码进入客户在库查询页：先汇总该客户在本仓的剩余箱数、总体积、最早进仓时间及最久在库天数，再列各批次剩余箱数、剩余体积、在库天数与预估仓租，并突出扫码对应批次；批次出库后不再作为在库批次展示。访问授权及扫码页范围遵循客户扫码查询页需求。</li>
+        <li><b>无唛头。</b>该批未选唛头时，唛头位置显示“无唛头”，其余版式不变。</li>
+        <li><b>任务状态。</b>按任务唯一编号记录待打印、打印中、已打印、失败及已取消状态，保存关联入库单、目标打印机、创建/完成时间、失败原因与重试次数；同一入库单的网络重试不得生成重复任务。</li>
+        <li><b>失败处理。</b>连接中断或打印失败时任务保留在本地/服务端待处理队列并自动重试；一体机提示"标签待打印"，可从最近录入查看并对单笔任务执行【重试打印】。不得把打印任务重试等同于重录入库。</li>
+        <li><b>人工补打。</b>仓管可从最近录入对当天批次发起补打；办公室可从出入库记录查看状态并发起补打。每次补打均新增打印尝试记录并标注补打，不改动库存、单据状态或费用。</li>
+        <li><b>解绑或更换。</b>旧任务不得静默转发至新打印机；办公室需确认改派后继续处理。任务保留原打印机信息和改派审计记录。</li>
+      </ul>
+    </section>
+
+    <section id="s5">
+      <h2><span class="num">5</span>功能需求：办公室 Web 端</h2>
+      <p class="intro">办公室端不录入现场常规出入库，负责查看库存、维护基础资料、核验单据，并提供转仓、仓租对账、费用台账和明细报表。</p>
+      <p>使用场景为普通电脑 Chrome 浏览器，页面按 PC 宽屏布局，最小支持 1366×768。所有列表默认每页 50 条，可翻页；所有金额保留 2 位小数，天数显示为整数。</p>
+
+      <h3 id="s5-1">5.1 实时库存看板</h3>
+      <div class="req-head"><span class="fid">FR-WEB-01</span><h3>在库明细表</h3><span class="tag p0">P0</span></div>
+      <p><b>数据范围。</b>所有状态为"在库"或"部分出库"且剩余数量大于 0 的批次，每行一笔，展示剩余箱数与方数；不按客户或仓库合并——仓管现场是按"这一笔"出库的，看板也必须能对应到同一笔。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:16%">列</th><th style="width:20%">示例</th><th>规则</th></tr></thead>
+          <tbody>
+            <tr><td>仓库</td><td>D2 仓</td><td>取批次当前所属仓库；不同仓库的同名客户分行展示</td></tr>
+            <tr><td>客户</td><td>阿里美（AL GHEED）</td><td>名称主显、别名副显</td></tr>
+            <tr><td>品名</td><td>家具</td><td>—</td></tr>
+            <tr><td>唛头 / 库位</td><td>AL-01 / A-03-2</td><td>显示批次保存的唛头原文或短码及当前库位；无唛头或未分配库位时明确显示"无"</td></tr>
+            <tr><td>进仓日期</td><td>2026-10-02</td><td>—</td></tr>
+            <tr><td>箱数 / 体积</td><td>120 / 38.5 方</td><td>展示当前剩余箱数与方数，分两列展示，右对齐</td></tr>
+            <tr><td>估算重量 / 库位占用</td><td>6,930 kg / 38.5 方、6,930 kg</td><td>重量按品名密度估算；显示该批次占用体积与重量，超限占用标红</td></tr>
+            <tr><td>状态</td><td>在库 / 部分出库</td><td>显示批次库存状态</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>筛选与排序。</b>顶部提供仓库下拉（默认全部仓库）、客户下拉、品名下拉与关键词（客户或品名）输入；默认按进仓日期升序，最早入库的排最前。可按仓库、客户、品名筛选库存批次。</p>
+
+      <div class="proto">
+        <div class="proto-bar"><span class="title">界面示意 · 实时库存看板</span></div>
+        <div class="proto-stage on">
+          <div class="webmock">
+            <div class="web-top"><span>华荣仓储 · 管理后台</span><span>王会计 · 2026-11-06 14:32</span></div>
+            <div class="web-main">
+                <div class="web-side">
+                <div class="on">实时库存</div>
+                <div>客户管理</div>
+                <div>品名管理</div>
+                <div>出入库记录</div>
+              </div>
+              <div class="web-content">
+                <div class="web-h">实时库存</div>
+                <p class="web-sub">共 5 笔在库</p>
+                <div class="web-filters">
+                  <span class="chip on">全部客户</span>
+                  <span class="chip">阿里美</span>
+                  <span class="chip">华兴</span>
+                  <span class="chip">金隆</span>
+                </div>
+                <table class="web-tbl">
+                  <thead><tr><th>客户</th><th>品名</th><th>唛头</th><th>库位</th><th>仓库</th><th>进仓</th><th>剩余箱数</th><th>剩余体积</th><th>重量/库位占用</th><th>状态</th></tr></thead>
+                  <tbody>
+                    <tr><td>阿里美</td><td>家具</td><td>AL-01</td><td>A-03-2</td><td>D2 仓</td><td>2026-09-12</td><td>120</td><td>38.5</td><td>6,930 kg / 38.5 方</td><td>在库</td></tr>
+                    <tr><td>华兴</td><td>五金</td><td>HX-07</td><td>B-01-1</td><td>D2 仓</td><td>2026-09-28</td><td>50</td><td>13.75</td><td>7,563 kg / 13.75 方</td><td>部分出库</td></tr>
+                    <tr><td>阿里美</td><td>纸箱</td><td>无</td><td>A-04-1</td><td>D2 仓</td><td>2026-10-02</td><td>200</td><td>41.2</td><td>3,708 kg / 41.2 方</td><td>在库</td></tr>
+                    <tr><td>金隆</td><td>塑料粒</td><td>JL-02</td><td>C-02-1</td><td>D3 仓</td><td>2026-10-30</td><td>60</td><td>18.6</td><td>7,812 kg / 18.6 方</td><td>在库</td></tr>
+                    <tr><td>顺利达</td><td>瓷砖</td><td>SL-11</td><td>D-01-1</td><td>D4 仓</td><td>2026-11-04</td><td>40</td><td>12.8</td><td>10,880 kg / 12.8 方</td><td>在库</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="proto-doc">
+            <h5>这一页要回答的问题</h5>
+            <ul>
+              <li>每个客户还有哪些货在仓里？</li>
+              <li>每个批次剩余多少箱、多少方？</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="req-head"><span class="fid">FR-WEB-02</span><h3>待处理异常</h3><span class="tag p0">P0</span></div>
+      <p>看板顶部出现橙色提示条，列出离线补传失败或冲突的单据（如"该入库单已出库"）。点击进入异常列表，可逐条查看原始内容并选择【重新提交】或【标记为无效】。数量为 0 时不显示提示条。</p>
+
+      <h3 id="s5-2">5.2 客户管理</h3>
+      <div class="req-head"><span class="fid">FR-WEB-03</span><h3>客户列表与维护</h3><span class="tag p0">P0</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:18%">字段</th><th style="width:12%">必填</th><th style="width:22%">规则</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>客户名称</td><td>是</td><td>≤ 32 字，不可重名</td><td>仓管端卡片主标题</td></tr>
+            <tr><td>客户别名</td><td>否</td><td>≤ 64 字，可含英文</td><td>仓管只认别名时的识别依据，显示在名称下方</td></tr>
+            <tr><td>仓租费率</td><td>是</td><td>0 – 9999.99，两位小数，元/方/天</td><td>新建客户采用已确认的默认费率，可在客户档案中调整</td></tr>
+            <tr><td>免仓租天数</td><td>是</td><td>整数 0 – 365</td><td>0 表示从进仓当天起就计费</td></tr>
+            <tr><td>状态</td><td>是</td><td>启用 / 停用</td><td>停用后：不出现在仓管端、不可用于新单；已有在库单与历史单据不受影响</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>删除。</b>已有单据引用的客户不可删除，避免历史记录失去关联。</p>
+      <p><b>修改费率的影响范围。</b>只影响之后新发生的出库；已出库单据的仓租已锁定，不重算。每张出库单均保存出库时费率与免租天数快照。</p>
+
+      <h3 id="s5-3">5.3 品名管理</h3>
+      <div class="req-head"><span class="fid">FR-WEB-04</span><h3>品名列表与常用品标记</h3><span class="tag p0">P0</span></div>
+      <p>字段：品名（必填，≤ 24 字，不可重名）、是否常用品、密度（吨/方）、状态。密度用于估算批次重量并校验库位承重；标记为常用品的品名才会出现在一体机的品名大按钮区，常用品数量不超过 12 个。</p>
+      <p>已有单据引用的品名不可删除；停用后不出现在仓管端，不影响历史单据。</p>
+
+      <h3 id="s5-4">5.4 库位管理</h3>
+      <div class="req-head"><span class="fid">FR-WEB-05</span><h3>库位档案与占用</h3><span class="tag p0">P0-联动</span></div>
+      <p>按仓库维护库位编码、货架号、层级、体积上限（方）、承重上限（kg）与启停用状态。支持货架位与地堆位；列表展示体积/承重占用、占用率、客户与唛头。新增库位须设置正数上限；编辑上限不得低于当前占用，库位编码在所属仓库内唯一。</p>
+      <p><b>推荐与超限。</b>一体机按同唛头、空位、其他可容纳位的顺序推荐；体积或承重任一不足即不作为可容纳推荐位。现场仍可经确认临时使用超限库位，系统标红提示，不拦截提交；办公室看板应能识别超限占用。停用库位不参与推荐，编辑库位归属或上限时不得丢失、低估其现有占用。</p>
+      <p><b>占用联动。</b>入库按批次方数及估算重量增加占用；部分出库按本次出库量扣减；入库/出库作废按有效流水重算。转仓完成时，转出仓释放该批次占用，转入仓按原批次占用量及新仓库库位重新落位；转仓完成前不得变更库存归属。</p>
+
+      <h3 id="s5-5">5.5 唛头管理</h3>
+      <div class="req-head"><span class="fid">FR-WEB-06</span><h3>客户唛头档案与批次贴</h3><span class="tag p0">P0-联动</span></div>
+      <p>维护客户、内部短码、客户提供的唛头原文（支持多行照录）、用途/订单说明及唛头照片；新建时客户内短码唯一。仓管入库时可按客户选择唛头，也可选择无唛头；入库批次保存所选短码和原文快照，后续部分出库及转仓沿用该快照，档案修改不回写历史批次。</p>
+      <p><b>批次贴。</b>入库确认后触发打印一张批次贴，至少包含批次号/单号、客户、品名、箱数、体积、进仓日期、仓库编码、客户唛头原文和库位；短码仅作内部索引。打印机通过 Wi-Fi 绑定一体机；打印失败可重试或补打，任务状态在入库记录和设备管理中查看，详见 4.8。</p>
+
+      <h3 id="s5-6">5.6 转仓单</h3>
+      <div class="req-head"><span class="fid">FR-WEB-07</span><h3>整批转仓</h3><span class="tag p0">P0-办公室</span></div>
+      <p>办公室可从在库批次发起整批转仓，记录转仓单号、日期、客户、批次、转出仓、转入仓、箱数、体积与状态。起止仓不得相同，所选批次当前仓必须等于转出仓；原型不支持拆分转仓。</p>
+      <p><b>确认结果。</b>本原型新建操作会立即完成转仓，而列表另有“待确认/确认转仓”展示。产品规则统一为：提交时校验后即完成，不产生待确认状态；完成后批次号、箱数、体积、唛头和原进仓日期/免租期延续，当前仓库改为转入仓，产生可查询的转出与转入流水，库位占用转出并在转入仓重新安排。两仓费率分别按各仓出入库规则作用于后续业务，不直接把转仓记录当作客户提货收费单。</p>
+      <p>原型的转仓页没有实现目标库位选择、容量校验及所述双流水的完整数据更新；上述联动作为办公室转仓与仓库库存一致性的必要要求，验收时需覆盖。</p>
+
+      <h3 id="s5-7">5.7 仓租对账</h3>
+      <div class="req-head"><span class="fid">FR-WEB-08</span><h3>按月对账与导出</h3><span class="tag p0">P0-联动</span></div>
+      <p>按出库日期筛选月份，汇总有效出库单，已作废单不计入。展示出库笔数、出库体积、锁定仓租，并按客户汇总；明细至少包含出库单、关联批次、仓库、客户、出库日期、在库天数、计费天数、出库体积、锁定仓租与设备编号。支持导出 CSV。</p>
+      <p>月份选择应支持历史及当前月份，不限于原型展示的三个快捷月份。部分出库按每张有效出库单分别计笔数、体积与锁定仓租；汇总结果与出库单明细金额一致。</p>
+
+      <h3 id="s5-8">5.8 杂费台账</h3>
+      <div class="req-head"><span class="fid">FR-WEB-09</span><h3>费用记录、配置与核销</h3><span class="tag p0">P0-联动</span></div>
+      <p>台账展示费用单号、日期、客户、来源、关联单据、费用项及备注、应收/应付方向、金额、收付状态和结算引用；汇总应收未收、应付未付及已结清金额。办公室可代开费用，并维护入库/出库常用费用项及默认金额；仓管现场可调整费用金额并标记已付/未付。</p>
+      <p><b>核销口径。</b>未付应收挂客户名下，客户下次出库时与仓租并入应收合计；本次出库现场新增且标为未付的费用，以及客户名下此前未付的入库/出库费用，均纳入本次合计，范围可跨批次、跨仓库。出库确认提交成功后，上述费用统一标记为已结清并记录结算引用；已付费用不重复计收。应付费用由办公室核销。出库单作废时，其仓租失效、数量回补；本次结算引用的杂费恢复未付并解除该结算引用，允许后续出库重新结算，历史结算变更保留审计记录。任何状态改回、金额调整和费用作废均需记录操作者、时间、改前改后值与原因。</p>
+      <p>出库页应将本次仓租、未付杂费及应收合计分项展示；成功页仅保留简短成功文案，费用与结算明细在出库确认页及办公室台账/记录查询中核对。</p>
+
+      <h3 id="s5-9">5.9 明细报表</h3>
+      <div class="req-head"><span class="fid">FR-WEB-10</span><h3>库存与出入库明细报表</h3><span class="tag p0">P0-联动</span></div>
+      <p>支持按仓库、客户及状态筛选，状态含全部、仅在库、已出仓、超时（计费天数大于 30 天）；支持导出 CSV。报表按入库批次一行展示仓库、客户/别名、进仓日期、品名、原始入库箱数/体积、累计有效出库箱数/体积、实时剩余箱数/体积、计费天数及仓租。</p>
+      <p><b>统计口径。</b>累计出库量须汇总该批次全部有效出库流水，不得用原始入库量代替出库量；已作废出库不计入。实时在库仓租为按当前客户费率估算值，已出库批次展示各有效出库单锁定仓租累计值，两类金额分开标注，不合并成同一“已收”金额。超时按计费天数大于 30 天判断。</p>
+      <p><b>汇总区。</b>分别按仓库与客户汇总在库笔数、箱数、体积及在库预估仓租，并展示库容占用/体积占比；汇总仅针对当前筛选结果。</p>
+
+      <h3 id="s5-10">5.10 出入库记录查询</h3>
+      <div class="req-head"><span class="fid">FR-WEB-11</span><h3>记录查询</h3><span class="tag p0">P0</span></div>
+      <dl class="kv">
+        <dt>筛选条件</dt><dd>记录类型（全部/入库/出库/已作废）、仓库；列表按日期倒序，并支持导出 CSV。</dd>
+        <dt>结果列表</dt><dd>按出入库流水分别展示单号、类型、仓库、客户、品名、日期、箱数、体积、仓租、设备与状态；关联批次可展开核对本次出库量、锁定仓租及费用结算引用。</dd>
+        <dt>打印信息</dt><dd>入库记录显示批次贴打印状态、打印机备注名、最后尝试时间与失败原因；支持办公室对单笔入库任务执行重试/补打，补打留存操作人、时间和结果。</dd>
+        <dt>已作废单据</dt><dd>可筛选查看并标注作废状态，不计入有效库存、仓租对账或报表统计。</dd>
+      </dl>
+
+      <h3 id="s5-11">5.11 仓库管理与设备绑定</h3>
+      <p class="intro">后台提供仓库管理与设备绑定能力，维护"哪台一体机属于哪个仓库"。仓管端免登录，仓库身份由设备绑定确定，因此这是现场数据链的起点。</p>
+
+      <div class="req-head"><span class="fid">FR-WEB-12</span><h3>仓库档案</h3><span class="tag p0">P0</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:18%">字段</th><th style="width:12%">必填</th><th style="width:24%">规则</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>仓库编码</td><td>是</td><td>2 – 8 位，大写字母、数字或短横，不可重复</td><td><b>由办公室自定义</b>，不限定 D2/D3/D4 这套叫法，可按实际库区命名（如 SHA-D2、北仓 A）；创建后可改，历史单据保存的是当时的编码快照，不随修改回写</td></tr>
+            <tr><td>仓库名称</td><td>是</td><td>≤ 24 字，不可重名</td><td>如"D2 仓"；仓管端状态栏与确认页显示的就是这个名称</td></tr>
+            <tr><td>地址</td><td>否</td><td>≤ 64 字</td><td>仅用于办公室识别，不显示在仓管端</td></tr>
+            <tr><td>状态</td><td>是</td><td>启用 / 停用</td><td>停用后：绑定了该仓库的设备无法提交新单；已有在库单、历史单据与对账不受影响</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>约束。</b>系统内至少保留一个启用状态的仓库；不提供删除仓库，只能停用。停用前需先解绑该仓库下的设备。新建仓库后，需在设备绑定页把对应设备绑定过来，仓管端才会出现该仓库。</p>
+      <p><b>仓库管理页内容。</b>列表展示编码、名称、地址、状态、已绑设备数、在库箱数 / 体积；行内可编辑档案、查看该仓库在库；顶部【新建仓库】；支持按状态筛选。设备绑定从设备管理进入，不在各页重复维护仓库名。</p>
+
+      <div class="req-head"><span class="fid">FR-WEB-13</span><h3>设备列表与绑定</h3><span class="tag p0">P0</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:20%">列 / 操作</th><th style="width:24%">内容</th><th>规则</th></tr></thead>
+          <tbody>
+            <tr><td>设备编号</td><td>DEV-0031</td><td>安装时登记，系统生成后不可改；作为设备凭证的对外标识</td></tr>
+            <tr><td>备注名</td><td>D2 仓东门一体机</td><td>办公室自行填写，≤ 32 字，用于现场找人找机器</td></tr>
+            <tr><td>绑定仓库</td><td>D2 仓</td><td>未绑定时显示"未绑定"；一台设备同一时刻只能绑定一个仓库</td></tr>
+            <tr><td>标签打印机</td><td>LP-003 · 东门批次贴机</td><td>可绑定一台默认 Wi-Fi 标签打印机；显示打印机状态、待打印任务数与最后连接时间；解绑/更换时提示旧任务需办公室确认改派</td></tr>
+            <tr><td>最后在线 / 最后同步</td><td>2026-11-06 14:28</td><td>用于判断设备是否还在用、是否有积压的未上传单据</td></tr>
+            <tr><td>【生成绑定码】</td><td>6 位数字</td><td>点击后弹出，24 小时有效、使用一次即失效；仅未绑定或已解绑的设备可生成</td></tr>
+            <tr><td>【解绑】</td><td>二次确认</td><td>确认弹窗需写明"该设备将无法继续录单，本地未上传单据仍会保留"；解绑即时生效</td></tr>
+            <tr><td>【换绑】</td><td>先解绑再绑定</td><td>不提供一步换绑；解绑后到新仓库重新生成绑定码。历史单据与未上传队列均不迁移到新仓库</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <b>绑定码怎么用</b>
+        办公室在设备列表点【生成绑定码】→ 把 6 位数字告诉现场人员 → 现场在一体机上输入 → 设备状态变为"已绑定 D2 仓"。绑定码相当于一次性的设备入网凭证，过期或已使用都需要重新生成。
+      </div>
+      <p><b>设备异常。</b>设备被停用或删除登记后，其提交一律被拒绝；停用不删除历史单据。</p>
+      <p><b>打印机管理。</b>设备列表支持绑定、解绑或更换一台 Wi-Fi 标签打印机，显示在线状态与待打印队列；更换打印机前需处理或明确改派旧打印任务，避免标签被打印到错误仓库。</p>
+
+    </section>
+
+    <section id="s6">
+      <h2><span class="num">6</span>共享规则</h2>
+      <p class="intro">这一节是全系统的"唯一真源"：两端页面上的天数、金额、权限、可逆操作必须与这里一致。</p>
+
+      <h3 id="s6-1">6.1 仓租计算</h3>
+      <div class="card">
+        <p style="margin:0 0 10px"><b>三条公式，全系统只此一份：</b></p>
+        <p style="margin:6px 0"><code>在库天数 D = 出库日期 − 进仓日期</code>（按自然日相减，不是"入库时长"）</p>
+        <p style="margin:6px 0"><code>计费天数 B = MAX(0, D − 客户免仓租天数)</code></p>
+        <p style="margin:6px 0"><code>仓租 R = B × 出库体积(方) × 客户费率(元/方/天)</code>，结果四舍五入保留 2 位</p>
+      </div>
+      <div class="callout">
+        <b>部分出库怎么算</b>
+        公式里的"出库体积"取<b>本次出库方数</b>，由仓管在出库确认页直接填写：箱数与方数各一个输入框、都可录入，唯一换算基准是<b>单箱体积 = 批次体积 ÷ 批次箱数</b>，改动其中一项另一项即时折算（方数保留 2 位，箱数取整），"出库日期"取本次出库当天。剩余方数不生成新批次，仍按原进仓日期从次日起继续计提，直到下一次出库或出完——一个批次可以结算多次，各次仓租之和等于整批按实际在库时长应付的金额。示例：22.0 方 / 80 箱（单箱 0.275 方）、2026-09-28 进仓、客户免租 5 天、费率 ¥2.80；2026-11-07 出 6 箱（填 6 箱得 1.65 方，或直接填 1.65 方得 6 箱），计费 35 天，本次仓租 ¥161.70，剩余 20.35 方继续计租。
+      </div>
+
+      <div class="callout note">
+        <b>仓租与杂费</b>
+        仓租按本次出库方数和出库时有效费率计算并锁定；客户名下此前未付应收杂费及本次出库新增的未付费用随本次出库并入应收合计，出库提交后标记已结清并关联结算单据；出库作废时恢复这些费用的未付状态并解除结算引用，保留冲回审计记录。已付费用不重复计收，应付费用由办公室单独核销。
+      </div>
+
+      <h4>计算示例（阿里美：3.5 元/方/天，免租 7 天）</h4>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>进仓日期</th><th>出库日期</th><th>体积</th><th>在库天数 D</th><th>计费天数 B</th><th>仓租</th></tr></thead>
+          <tbody>
+            <tr><td>2026-10-01</td><td>2026-10-01</td><td>38.5</td><td>0</td><td>0</td><td>¥0.00</td></tr>
+            <tr><td>2026-10-01</td><td>2026-10-08</td><td>38.5</td><td>7</td><td>0</td><td>¥0.00</td></tr>
+            <tr><td>2026-10-01</td><td>2026-10-09</td><td>38.5</td><td>8</td><td>1</td><td>¥134.75</td></tr>
+            <tr><td>2026-09-12</td><td>2026-11-07</td><td>38.5</td><td>56</td><td>49</td><td>¥6,602.75</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>边界约定</h4>
+      <ul>
+        <li><b>当天进当天出：</b>D = 0，仓租为 0。系统照常生成出库单，只是金额为 0（保留这笔记录，因为它是真实发生过的进出）。</li>
+        <li><b>免租天数的含义：</b>"进仓后的前 N 天不计费"。免租 7 天意味着第 1–7 天免费，第 8 天起计费，因此 D = 8 时 B = 1。</li>
+        <li><b>出库当天不计费：</b>D 为日期差值，不含出库当天，与源文档"在库天数 = 出库日期 − 进仓日期"完全一致。</li>
+        <li><b>体积与重量取值：</b>整批出库时取出库单上的全部剩余方数与估算重量；部分出库时按本次出库方数及品名密度估算重量，不得恒等于原入库量。每次出库按本次数量与该次出库日独立锁定仓租；余量继续按原进仓日期计租。末次出库以批次剩余量为准，并同步扣减剩余箱数，不能因四舍五入形成负库存或剩余零箱非零方数。</li>
+        <li><b>费率取值：</b>用出库那一刻客户档案上的费率；出库单同时把当时费率与免租天数抄写保存，用于对账回溯。</li>
+        <li><b>锁定：</b>出库确认后仓租不再重算。修改客户费率、修改免租天数、修改系统默认值，都不影响已出库单据。</li>
+      </ul>
+      <div class="callout">
+        <b>为什么把费率快照写进出库单</b>
+        如果只存客户 ID，三个月后客户涨价，历史对账单会被"重算"成新价格，与当初报给客户的数字不一致。快照让每张出库单自身就是凭据。
+      </div>
+
+      <h3 id="s6-2">6.2 可逆与不可逆操作</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:24%">操作</th><th style="width:14%">可逆性</th><th style="width:22%">条件</th><th>后果</th></tr></thead>
+          <tbody>
+            <tr><td>新增入库单</td><td>可通过作废撤回</td><td>当天，且需管理员密码</td><td>整单退出在库，不参与任何统计</td></tr>
+            <tr><td>修改当日入库单</td><td>可再改回</td><td>仓管，当天 + 状态在库 + 无有效出库记录</td><td>原单更新、单号不变，改前值留痕</td></tr>
+            <tr><td>作废当日入库单</td><td>可通过重录恢复</td><td>仓管，需管理员密码，当天 + 无出库记录</td><td>状态置"已作废"，原始数据保留备查</td></tr>
+            <tr><td>新增出库单</td><td>可通过作废撤回</td><td>当天，且需管理员密码</td><td>本次仓租作废、数量回补；批次状态依据回补后的剩余量与有效出库记录重新计算，剩余量大于 0 时重新出现在两端</td></tr>
+            <tr><td>修改客户费率 / 免租天数</td><td>可改回</td><td>办公室权限</td><td>只影响之后发生的出库</td></tr>
+            <tr><td>停用客户 / 品名</td><td>可重新启用</td><td>办公室权限</td><td>仓管端不再出现，历史单据不变</td></tr>
+            <tr><td>停用仓库</td><td>可重新启用</td><td>办公室权限</td><td>该仓库设备停止录单，在库与历史单据、对账不变</td></tr>
+            <tr><td>设备绑定 / 解绑 / 换绑</td><td>可再绑定，但归属不回溯</td><td>办公室权限</td><td>只影响之后的新单；已提交单据与本地未上传队列保持原仓库</td></tr>
+            <tr><td>打印机绑定 / 更换</td><td>—</td><td>办公室权限</td><td>更换不改历史打印记录；旧任务需明确改派后才发送至新打印机</td></tr>
+            <tr><td>客户唛头、库位档案维护</td><td>—</td><td>✓</td><td>唛头和库位修改不回写历史批次快照；库位容量变化不得低于现有占用</td></tr>
+            <tr><td>杂费台账与核销</td><td>现场登记、标记现场收付</td><td>后台代开、调整、核销</td><td>状态变化留痕；客户未付应收在出库确认时并入应收合计</td></tr>
+            <tr><td>转仓、仓租对账、明细报表</td><td>—</td><td>✓</td><td>仅办公室操作；转仓整批立即完成，对账与报表排除已作废流水</td></tr>
+            <tr><td>删除客户 / 品名</td><td>不可逆</td><td>不提供</td><td>—</td></tr>
+            <tr><td>跨天作废</td><td>不可逆</td><td>不提供</td><td>历史单据一律不动，纠正需在办公室走人工修正；漏录的单用【补录】按真实进仓日补登，不通过改旧单解决</td></tr>
+            <tr><td>作废部分出库单</td><td>可逆（仅当天）</td><td>管理员凭据；仅限当天</td><td>本次出库量加回批次箱数与体积；按回补后剩余量及其他有效出库记录重新计算批次状态</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="s6-3">6.3 权限矩阵</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:34%">能力</th><th style="width:16%">仓管（一体机）</th><th style="width:16%">办公室文员 / 老板</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>新增入库 / 出库单</td><td>✓</td><td>—</td><td>办公室不录现场单，避免两处录入产生冲突单</td></tr>
+            <tr><td>选择 / 切换仓库</td><td>不可</td><td>—</td><td>仓库由设备绑定决定，仓管端不出现任何仓库选择控件；换仓库只能换设备或由办公室换绑</td></tr>
+            <tr><td>仓库、设备管理</td><td>—</td><td>✓</td><td>含新建仓库、停用仓库、生成绑定码、解绑与换绑、查看设备在线状态</td></tr>
+            <tr><td>查看当天单据</td><td>✓</td><td>✓</td><td>仓管只能查看本设备、本仓当天单据</td></tr>
+            <tr><td>修改 / 作废当天入库单</td><td>✓（作废需密码）</td><td>✓</td><td>仅当天、在库、无出库记录；品名与客户不可改</td></tr>
+            <tr><td>查看历史单据</td><td>—</td><td>✓</td><td>源文档明确仓管不能看历史</td></tr>
+            <tr><td>作废当天单据</td><td>✓（需管理员密码）</td><td>✓</td><td>密码错误 3 次锁定 5 分钟</td></tr>
+            <tr><td>查看费率、免租天数</td><td>—</td><td>✓</td><td>仓管端任何页面都不出现金额以外的价格信息</td></tr>
+            <tr><td>客户 / 品名维护</td><td>—</td><td>✓</td><td>含启用停用、常用品标记与品名密度</td></tr>
+            <tr><td>处理补传异常单</td><td>—</td><td>✓</td><td>仓端只提示，不提供处理入口</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="s6-4">6.4 校验、提交与异常</h3>
+      <h4>提交规则（两端共用）</h4>
+      <ol>
+        <li><b>幂等。</b>每条单据在创建时生成唯一标识，服务端按标识去重；同一标识重复到达只接受第一次。</li>
+        <li><b>防连点。</b>点击提交后按钮立即禁用，直到返回结果或超时。</li>
+        <li><b>顺序。</b>离线队列严格按创建顺序上传，作废请求排在对应新增请求之后。</li>
+        <li><b>时间。</b>业务日期一律取服务器时间，客户端时间只用于显示。</li>
+        <li><b>超时。</b>请求 10 秒无响应按"未确认"处理，单据留在队列重试，界面不显示"失败"，避免仓管重复录入。<span class="tag ass">假设</span></li>
+      </ol>
+      <h4>关键异常</h4>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:26%">异常</th><th style="width:20%">检测点</th><th>系统行为</th></tr></thead>
+          <tbody>
+            <tr><td>设备未绑定</td><td>任意提交前</td><td>停在"设备未绑定"页，不产生单据；提示"绑定码无效，请联系办公室"</td></tr>
+            <tr><td>设备在提交时被解绑</td><td>提交时</td><td>拒绝本次提交并回到绑定页，本地队列保留；重新绑定后按原仓库补传</td></tr>
+            <tr><td>单据仓库与设备当前绑定不一致</td><td>补传时</td><td>以单据创建时写入的仓库为准接受，不因设备换绑而改写；同时在办公室端标记"归属原仓库"</td></tr>
+            <tr><td>仓库已停用</td><td>提交时</td><td>拒绝并提示"该仓库已停用，请联系办公室"；单据进异常列表，不静默丢弃</td></tr>
+            <tr><td>客户 / 品名已被停用</td><td>提交时</td><td>拒绝并提示"该客户已停用，请联系办公室"；单据进异常列表，不静默丢弃</td></tr>
+            <tr><td>同一入库单被重复出库</td><td>出库提交时</td><td>第二次请求被拒绝，提示"这笔货已出库"，列表刷新</td></tr>
+            <tr><td>体积或箱数异常大</td><td>录入时</td><td>超出取值范围不允许提交；接近上限（&gt;1000 箱或 &gt;500 方）时核对页加一行灰字"请再核对数量"。库位体积或承重超限时以红色提示并记入占用，不因超限本身阻断现场提交</td></tr>
+            <tr><td>仓租为 0</td><td>出库确认页</td><td>正常出库，金额显示 ¥0.00，不弹警告（免租期内出库是常态）</td></tr>
+            <tr><td>无在库记录</td><td>出库 Step 1</td><td>空状态页，不显示错误码</td></tr>
+            <tr><td>网络中断</td><td>任意请求</td><td>顶部角标转为橙色"离线 · N 笔待上传"，业务流程不中断</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>6.5 成功反馈</h3>
+      <p>成功状态文案保持简短；业务摘要、杂费金额、标签打印状态和部分出库剩余量均在确认页或后台记录中核对，不放入成功页。</p>
+      <ul>
+        <li>入库成功页只显示"入库成功"。</li>
+        <li>整批或部分出库成功页均只显示"出库成功"。</li>
+        <li>补录成功页沿用"入库成功"，不以"补录成功"替代。</li>
+      </ul>
+    </section>
+
+    <p style="color:var(--ink-3);font-size:13px;margin-top:26px">本文件只定义产品行为与业务规则，不包含技术架构、接口与数据库设计；技术方案以单独的开发设计文档为准。</p>
+  </main>
+</div>
+<script>
+(function(){
+  "use strict";
+  var TODAY = "2026-11-07";
+  var CUSTOMERS = [
+    {id:1,name:"阿里美",alias:"AL GHEED",price:3.5,free:7},
+    {id:2,name:"华兴",alias:"HUA XING",price:2.8,free:5},
+    {id:3,name:"金隆",alias:"JIN LONG",price:3.0,free:7},
+    {id:4,name:"顺利达",alias:"SHUN LI DA",price:3.2,free:3}
+  ];
+  var PRODUCTS = ["家具","五金","塑料粒","纸箱","瓷砖","电器"];
+  var MARKS = {1:["AG-01","AG-02"],2:["HX-01","HX-02"],3:["JL-01"],4:["SLD-01"]};
+  var SLOTS = ["A-03","A-05","B-02","B-05"];
+  var inv = [
+    {id:"IN-0912",custId:1,product:"家具",inDate:"2026-09-12",ctns:120,cbm:38.5,warehouse:"D2 仓",status:"in"},
+    {id:"IN-0928",custId:2,product:"五金",inDate:"2026-09-28",originalCtns:80,originalCbm:22.0,ctns:50,cbm:13.75,warehouse:"D2 仓",status:"partial"},
+    {id:"IN-1002",custId:1,product:"纸箱",inDate:"2026-10-02",ctns:200,cbm:41.2,warehouse:"D2 仓",status:"in"},
+    {id:"IN-1106",custId:2,product:"电器",inDate:"2026-11-06",ctns:30,cbm:9.8,warehouse:"D4 仓",status:"in"},
+    {id:"IN-1105",custId:3,product:"塑料粒",inDate:"2026-11-05",ctns:20,cbm:6.4,warehouse:"D3 仓",status:"out"}
+  ];
+  var todayOut = [{id:"OUT-1106",invId:"IN-1105",time:"10:40",voided:false}];
+  var seq = 1;
+
+  var S = {
+    warehouse:"D2 仓",
+    page:"home", custId:null, product:null,
+    ctns:"", cbm:"", field:"ctns", pwd:"", pwdErr:false,
+    offline:false, pending:0, focusItem:null, toast:"", warn:"",
+    mark:null, slotStep:"check", slots:[], slotPending:false
+  };
+
+  var screen = document.getElementById("screen");
+  function cust(id){ for(var i=0;i<CUSTOMERS.length;i++){ if(CUSTOMERS[i].id===id) return CUSTOMERS[i]; } }
+  function days(a,b){ return Math.round((new Date(a) - new Date(b))/86400000); }
+  function money(n){ return "¥" + n.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function calc(item){
+    var c = cust(item.custId), d = Math.max(0, days(TODAY, item.inDate));
+    var b = Math.max(0, d - c.free);
+    return {c:c, d:d, b:b, rent:Math.round(b*item.cbm*c.price*100)/100};
+  }
+
+  function statusBar(){
+    return '<div class="k-status"><span>' + TODAY + ' 14:32</span>' +
+      '<span class="wh">' + S.warehouse + '</span>' +
+      '<span>仓库作业</span></div>';
+  }
+  function back(to){ return '<button class="k-back" data-act="go:' + to + '">← 返回</button>'; }
+  function custCards(){
+    return '<div>' + CUSTOMERS.map(function(c){
+      return '<button class="k-card" style="margin-bottom:10px" data-act="cust:' + c.id + '">' +
+        c.name + '<span class="al">' + c.alias + '</span></button>';
+    }).join("") + '</div>';
+  }
+
+  var P = {};
+  P.home = function(){
+    var b = S.offline
+      ? '<div class="k-offline">离线中 · ' + S.pending + ' 笔待上传，恢复后自动上传</div>'
+      : '<div class="k-hint">● 已连接云端</div>';
+    return '<div class="k-body">' +
+      '<div><h2 class="k-title">今天要做什么？</h2><p class="k-sub">' + TODAY + ' 星期五</p></div>' + b +
+      '<div class="k-grid2" style="flex:1;align-items:stretch;margin-top:4px">' +
+        '<button class="k-big green" style="min-height:210px" data-act="go:inCust">📦<small style="font-size:15px">入库</small></button>' +
+        '<button class="k-big blue" style="min-height:210px" data-act="go:outCust">🚚<small style="font-size:15px">出库</small></button>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">' +
+        '<button class="k-btn ghost" data-act="toggleOffline">' + (S.offline ? '模拟恢复联网' : '模拟断网') + '</button>' +
+        '<button class="k-void-link" data-act="go:voidPwd">作废</button>' +
+      '</div></div>';
+  };
+
+  P.inCust = function(){
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">这批货是谁的？</h2><p class="k-sub">点客户名字</p></div>' + custCards() + '</div>';
+  };
+
+  P.inItem = function(){
+    var h = '<div class="k-body">' + back("inCust") +
+      '<div><h2 class="k-title">这是什么货？</h2><p class="k-sub">客户：' + cust(S.custId).name + '</p></div>';
+    if(!S.product){
+      h += '<div class="k-grid2">' + PRODUCTS.map(function(p){
+        return '<button class="k-card prod" data-act="prod:' + p + '">' + p + '</button>';
+      }).join('') + '</div></div>';
+      return h;
+    }
+    h += '<div style="display:flex;align-items:center;gap:8px">' +
+      '<span class="k-badge" style="background:#e8f5ee;color:#137a4b;font-size:13px;padding:4px 10px">' + S.product + '</span>' +
+      '<button class="k-btn ghost" data-act="prod:reset">换一个</button></div>' +
+      '<div><span class="k-label">箱数</span><div class="k-input' + (S.field==="ctns"?" active":"") + '" data-act="field:ctns">' + (S.ctns||"0") + '</div></div>' +
+      '<div><span class="k-label">体积（方）</span><div class="k-input' + (S.field==="cbm"?" active":"") + '" data-act="field:cbm">' + (S.cbm||"0") + '</div></div>' +
+      '<div class="keypad">' + ["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(function(k){
+        return '<button data-key="' + k + '">' + k + '</button>';
+      }).join('') + '<button class="wide" data-act="inNext">下一步</button></div></div>';
+    return h;
+  };
+
+  P.inConfirm = function(){
+    var c = cust(S.custId);
+    var marks = MARKS[c.id] || ["—"];
+    if(!S.mark) S.mark = marks[0];
+    if(S.slotStep === "slot"){
+      var slotBtns = SLOTS.map(function(x){
+        var on = S.slots.indexOf(x) >= 0;
+        return '<button data-act="slot:' + x + '" style="flex:1 1 0;min-width:0;font-family:inherit;cursor:pointer;text-align:left;border:2px solid ' + (on?'#137a4b':'#dde3ea') + ';background:' + (on?'#e8f5ee':'#fff') + ';border-radius:10px;padding:9px 10px;font-size:13.5px;font-weight:700;color:' + (on?'#0f6b4f':'#12161c') + '">' + (on?'✓ ':'') + x + ' 位</button>';
+      }).join("");
+      return '<div class="k-body">' +
+        '<button class="k-back" data-act="backCheck">← 上一步：核对信息</button>' +
+        '<div><h2 class="k-title">确认库位</h2><p class="k-sub">' + c.name + ' · ' + S.product + ' · ' + S.ctns + ' 箱 / ' + S.cbm + ' 方 · 唛头 ' + S.mark + '</p></div>' +
+        '<div style="background:#f1f7f4;border:1px solid #d7e9e0;border-radius:12px;padding:12px 14px">' +
+          '<div style="font-size:12px;font-weight:700;color:#5f7183">系统推荐库位</div>' +
+          '<div style="font-size:20px;font-weight:800;margin-top:3px">' + S.warehouse + ' · A-03 位</div>' +
+          '<div style="font-size:12.5px;color:#5f7183;margin-top:2px">按剩余体积与承重推荐，已默认选中。</div>' +
+          '<div style="font-size:12.5px;font-weight:700;margin:9px 0 6px">实际落位（可多选）</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">' + slotBtns + '</div>' +
+          '<button data-act="pending" style="width:100%;text-align:left;font-family:inherit;cursor:pointer;border:2px solid ' + (S.slotPending?'#a56800':'#dde3ea') + ';background:' + (S.slotPending?'#fdf3e0':'#fff') + ';border-radius:10px;padding:9px 11px;font-size:13px;margin-top:8px;color:#12161c">' + (S.slotPending?'✓ ':'') + '暂不确定库位，稍后补录</button>' +
+        '</div>' +
+        '<button class="k-btn primary" data-act="submitIn">✅ 确认入库</button></div>';
+    }
+    var markBtns = marks.map(function(m){
+      var on = S.mark === m;
+      return '<button data-act="mark:' + m + '" style="flex:1;font-family:inherit;cursor:pointer;border:2px solid ' + (on?'#137a4b':'#dde3ea') + ';background:' + (on?'#e8f5ee':'#fff') + ';border-radius:10px;padding:9px 6px;font-size:13.5px;font-weight:800;color:' + (on?'#0f6b4f':'#12161c') + '">' + m + '</button>';
+    }).join("");
+    return '<div class="k-body">' + back("inItem") +
+      '<div><h2 class="k-title">核对一下</h2><p class="k-sub">' + c.name + ' · 确认唛头与数量，下一步选库位</p></div>' +
+      '<div class="k-summary">' +
+        '<div><span>唛头</span><b>' + S.mark + '</b></div>' +
+        '<div><span>品名</span><b>' + S.product + '</b></div>' +
+        '<div><span>箱数</span><b>' + S.ctns + ' 箱</b></div>' +
+        '<div><span>体积</span><b>' + S.cbm + ' 方</b></div>' +
+        '<div><span>进仓日期</span><b>' + TODAY + '</b></div>' +
+      '</div>' +
+      '<div style="background:#fff;border:1px solid #dde3ea;border-radius:12px;padding:10px 12px">' +
+        '<div style="font-size:12px;font-weight:700;color:#5f7183;margin-bottom:6px">这批货挂哪个唛头？</div>' +
+        '<div style="display:flex;gap:7px">' + markBtns + '</div>' +
+      '</div>' +
+      '<button class="k-btn primary" data-act="toSlot">下一步：确认库位 →</button></div>';
+  };
+
+  P.outCust = function(){
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">哪家的货要出？</h2><p class="k-sub">点客户名字</p></div>' + custCards() + '</div>';
+  };
+
+  P.outList = function(){
+    var rows = inv.filter(function(i){ return i.custId===S.custId && (i.status==="in" || i.status==="partial") && i.warehouse===S.warehouse && i.ctns>0 && i.cbm>0; })
+      .sort(function(a,b){ return a.inDate < b.inDate ? -1 : 1; });
+    var h = '<div class="k-body">' + back("outCust") +
+      '<div><h2 class="k-title">出哪一笔？</h2><p class="k-sub">' + cust(S.custId).name + ' · 在库 ' + rows.length + ' 笔（含部分出库剩余货）</p></div>';
+    if(!rows.length){
+      return h + '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#6b7684">' +
+        '<div style="font-size:54px">📭</div><div style="font-size:17px;font-weight:700;color:#12161c">暂无在库货物</div>' +
+        '<button class="k-btn" data-act="go:home">返回首页</button></div></div>';
+    }
+    h += rows.map(function(i){
+      var k = calc(i);
+      return '<button class="k-item" data-act="pick:' + i.id + '">' +
+        '<div class="l1"><span>' + i.product + (i.status==="partial" ? ' · 部分出库' : '') + '</span><span class="days">' + k.d + ' 天</span></div>' +
+        '<div class="l2"><span>进仓 ' + i.inDate + '</span><span>' + i.ctns + ' 箱 / ' + i.cbm + ' 方</span></div>' +
+      '</button>';
+    }).join("") + '</div>';
+    return h;
+  };
+
+  P.outConfirm = function(){
+    var i = S.focusItem, k = calc(i);
+    return '<div class="k-body">' + back("outList") +
+      '<div><h2 class="k-title">确认出库</h2><p class="k-sub">' + k.c.name + ' · ' + i.product + '</p></div>' +
+      '<div class="k-summary">' +
+        '<div><span>仓库</span><b>' + i.warehouse + '</b></div>' +
+        '<div><span>进仓日期</span><b>' + i.inDate + '</b></div>' +
+        '<div><span>数量</span><b>' + i.ctns + ' 箱 / ' + i.cbm + ' 方</b></div>' +
+        '<div><span>在库天数</span><b>' + k.d + ' 天</b></div>' +
+        '<div><span>免仓租</span><b>' + k.c.free + ' 天</b></div>' +
+        '<div><span>计费天数</span><b>' + k.b + ' 天</b></div>' +
+        '<div><span>仓租（预估）</span><b style="font-size:20px;color:#1d5fbf">' + money(k.rent) + '</b></div>' +
+      '</div>' +
+      '<button class="k-btn primary" style="margin-top:auto" data-act="submitOut">🚚 确认出库</button></div>';
+  };
+
+  function okPage(title){
+    return '<div class="k-body" style="padding:16px"><div class="k-ok" style="background:#137a4b">' +
+      '<div class="t">' + title + '</div>' +
+      '<button class="k-btn primary" style="margin-top:24px" data-act="home">返回首页</button></div></div>';
+  }
+  P.inOk = function(){
+    return okPage("入库成功");
+  };
+
+  P.outOk = function(){
+    return okPage("出库成功");
+  };
+
+  P.voidPwd = function(){
+    var dots = "";
+    for(var i=0;i<4;i++){ dots += '<span style="width:14px;height:14px;border-radius:50%;display:inline-block;background:' + (i<S.pwd.length?"#12161c":"#dde3ea") + '"></span>'; }
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">管理员密码</h2><p class="k-sub">作废单据需要密码（原型密码 1234）</p></div>' +
+      '<div style="display:flex;gap:12px;justify-content:center;padding:14px 0">' + dots + '</div>' +
+      (S.pwdErr ? '<div style="color:#c0392b;text-align:center;font-size:13px;font-weight:700">密码不对，再试一次</div>' : '') +
+      '<div class="keypad">' + ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(function(k){
+        return k === "" ? "<span></span>" : '<button data-act="pwd:' + k + '">' + k + '</button>';
+      }).join('') + '</div></div>';
+  };
+
+  P.voidList = function(){
+    var ins = inv.filter(function(i){ return i.inDate === TODAY && i.status !== "void"; });
+    var outs = todayOut.filter(function(o){ return !o.voided; });
+    var h = '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">作废哪一笔？</h2><p class="k-sub">只能作废今天的单据</p></div>';
+    ins.forEach(function(i){
+      h += '<button class="k-item" data-act="voidpick:in:' + i.id + '">' +
+        '<div class="l1"><span>入库 · ' + i.product + '</span><span style="font-size:13px;color:#6b7684">' + cust(i.custId).name + '</span></div>' +
+        '<div class="l2"><span>' + i.ctns + ' 箱 / ' + i.cbm + ' 方</span><span>' + i.id + '</span></div></button>';
+    });
+    outs.forEach(function(o){
+      var i = inv.filter(function(x){ return x.id===o.invId; })[0], k = calc(i);
+      h += '<button class="k-item" data-act="voidpick:out:' + o.id + '" style="margin-top:8px">' +
+        '<div class="l1"><span>出库 · ' + i.product + '</span><span style="font-size:13px;color:#6b7684">' + cust(i.custId).name + '</span></div>' +
+        '<div class="l2"><span>仓租 ' + money(k.rent) + '</span><span>' + o.id + '</span></div></button>';
+    });
+    if(!ins.length && !outs.length){ h += '<p class="k-hint">今天还没有单据。</p>'; }
+    return h + '</div>';
+  };
+
+  P.voidOk = function(){
+    return okPage("✓", "已作废", S.toast || "", "#5b6675");
+  };
+
+  function render(){
+    var body = (P[S.page] || P.home)();
+    screen.innerHTML = statusBar() + body;
+  }
+
+  function go(page){ S.page = page; S.warn = ""; render(); }
+  function toast(msg){
+    var t = document.createElement("div");
+    t.className = "k-toast on";
+    t.textContent = msg;
+    screen.appendChild(t);
+    setTimeout(function(){ t.classList.remove("on"); setTimeout(function(){ t.remove(); }, 300); }, 1600);
+  }
+
+  screen.addEventListener("click", function(e){
+    var el = e.target.closest("[data-act],[data-key]");
+    if(!el) return;
+    if(el.dataset.key){
+      var k = el.dataset.key, cur = S.field === "ctns" ? "ctns" : "cbm";
+      var v = S[cur];
+      if(k === "⌫"){ S[cur] = v.slice(0,-1); }
+      else if(k === "."){
+        if(cur === "cbm" && v.indexOf(".") === -1){ S[cur] = v === "" ? "0." : v + "."; }
+      } else {
+        if(cur === "ctns"){ if(v.length < 4) S[cur] = v + k; }
+        else {
+          var parts = v.split(".");
+          if(parts.length === 1){ if(parts[0].length < 4) S[cur] = v === "0" ? k : v + k; }
+          else if(parts[1].length < 2){ S[cur] = v + k; }
+        }
+      }
+      render(); return;
+    }
+    var act = el.dataset.act, p = act.split(":");
+    switch(p[0]){
+      case "go": go(p[1]); break;
+      case "cust":
+        S.custId = parseInt(p[1],10);
+        if(S.page === "inCust"){ S.product = null; S.ctns = ""; S.cbm = ""; S.field = "ctns"; go("inItem"); }
+        else go("outList");
+        break;
+      case "prod":
+        S.product = p[1] === "reset" ? null : p[1];
+        if(!S.product){ S.ctns = ""; S.cbm = ""; S.field = "ctns"; }
+        render(); break;
+      case "field": S.field = p[1]; render(); break;
+      case "inNext":
+        var c = parseInt(S.ctns,10), b = parseFloat(S.cbm);
+        if(!c || c < 1){ toast("请填箱数"); S.field = "ctns"; render(); return; }
+        if(!b || b <= 0){ toast("请填体积"); S.field = "cbm"; render(); return; }
+        S.ctns = String(c); S.cbm = String(b);
+        S.mark = null; S.slotStep = "check"; S.slots = ["A-03"]; S.slotPending = false;
+        go("inConfirm"); break;
+      case "mark":
+        S.mark = p[1]; render(); break;
+      case "toSlot":
+        S.slotStep = "slot"; render(); break;
+      case "backCheck":
+        S.slotStep = "check"; render(); break;
+      case "slot": {
+        var si = S.slots.indexOf(p[1]);
+        if(si >= 0) S.slots.splice(si,1); else S.slots.push(p[1]);
+        S.slotPending = false; render(); break;
+      }
+      case "pending":
+        S.slotPending = !S.slotPending;
+        if(S.slotPending) S.slots = [];
+        render(); break;
+      case "submitIn":
+        if(!S.slots.length && !S.slotPending){ toast("请选择实际库位，或勾选稍后补录"); return; }
+        inv.push({id:"IN-" + (1110 + seq++), custId:S.custId, product:S.product,
+          inDate:TODAY, ctns:parseInt(S.ctns,10), cbm:parseFloat(S.cbm),
+          warehouse:S.warehouse, status:"in", mark:S.mark, slot:S.slots.join(",")});
+        S.slotStep = "check"; S.slots = []; S.slotPending = false; S.mark = null;
+        if(S.offline){ S.pending++; }
+        go("inOk");
+        setTimeout(function(){ if(S.page === "inOk") go("home"); }, 2000);
+        break;
+      case "pick":
+        S.focusItem = inv.filter(function(i){ return i.id === p[1]; })[0];
+        go("outConfirm"); break;
+      case "submitOut":
+        (function(){
+          var it = S.focusItem, k = calc(it), outCtns = it.ctns, outCbm = it.cbm;
+          it.ctns = 0;
+          it.cbm = 0;
+          it.status = "out";
+          todayOut.push({id:"OUT-" + (1110 + seq++), invId:it.id, ctns:outCtns, cbm:outCbm, warehouse:it.warehouse, time:"14:33", voided:false});
+          if(S.offline){ S.pending++; }
+          go("outOk");
+          setTimeout(function(){ if(S.page === "outOk") go("home"); }, 2000);
+        })();
+        break;
+      case "pwd":
+        if(p[1] === "⌫"){ S.pwd = S.pwd.slice(0,-1); render(); return; }
+        S.pwd += p[1];
+        if(S.pwd.length === 4){
+          if(S.pwd === "1234"){ S.pwd = ""; S.pwdErr = false; go("voidList"); }
+          else { S.pwd = ""; S.pwdErr = true; render(); }
+          return;
+        }
+        render(); break;
+      case "voidpick":
+        (function(){
+          if(p[1] === "in"){
+            var it = inv.filter(function(i){ return i.id === p[2]; })[0];
+            it.status = "void";
+            S.toast = "入库单 " + it.id + " 已作废";
+          } else {
+            var o = todayOut.filter(function(x){ return x.id === p[2]; })[0];
+            o.voided = true;
+            var invItem = inv.filter(function(i){ return i.id === o.invId; })[0];
+            invItem.ctns += o.ctns;
+            invItem.cbm = Math.round((invItem.cbm + o.cbm) * 100) / 100;
+            invItem.status = invItem.ctns === 0 ? "out" : (invItem.ctns < (invItem.originalCtns || invItem.ctns) || invItem.cbm < (invItem.originalCbm || invItem.cbm) ? "partial" : "in");
+            S.toast = "出库单 " + o.id + " 已作废，批次状态已重算";
+          }
+          go("voidOk");
+          setTimeout(function(){ if(S.page === "voidOk") go("home"); }, 2000);
+        })();
+        break;
+      case "toggleOffline":
+        S.offline = !S.offline;
+        if(!S.offline) S.pending = 0;
+        render(); break;
+    }
+  });
+
+  render();
+
+  /* ---------- 目录高亮 ---------- */
+  var links = [].slice.call(document.querySelectorAll("nav.toc a"));
+  var targets = links.map(function(a){ return document.querySelector(a.getAttribute("href")); });
+  function onScroll(){
+    var y = window.scrollY + 120, idx = 0;
+    for(var i=0;i<targets.length;i++){ if(targets[i] && targets[i].offsetTop <= y) idx = i; }
+    links.forEach(function(a,i){ a.classList.toggle("active", i === idx); });
+  }
+  window.addEventListener("scroll", onScroll, {passive:true});
+  onScroll();
+
+  /* ---------- Web 原型：客户筛选 ---------- */
+  var chips = document.querySelectorAll(".web-filters .chip");
+  var rows = document.querySelectorAll(".web-tbl tbody tr");
+  [].forEach.call(rows, function(r){ r.dataset.c = r.cells[0].textContent.trim(); });
+  [].forEach.call(chips, function(ch){
+    ch.addEventListener("click", function(){
+      [].forEach.call(chips, function(x){ x.classList.remove("on"); });
+      ch.classList.add("on");
+      var name = ch.textContent.trim();
+      [].forEach.call(rows, function(r){
+        r.style.display = (name === "全部客户" || r.dataset.c === name) ? "" : "none";
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
