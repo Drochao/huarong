@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>华荣仓储 · 后台登录</title>
+<style>
+  :root{
+    --bg:#f4f6f9;
+    --panel:#ffffff;
+    --line:#e4e8ef;
+    --line-soft:#eef1f6;
+    --ink:#151a21;
+    --ink-2:#5b6572;
+    --ink-3:#8b95a3;
+    --brand:#0f6b4f;
+    --brand-dk:#0b5440;
+    --brand-soft:#e6f4ee;
+    --accent:#1f5fd0;
+    --warn:#b26a00;
+    --warn-soft:#fdf4e3;
+    --danger:#c0392b;
+    --danger-soft:#fdecea;
+    --nav:#0f1720;
+    --nav-2:#18222e;
+    --mono:"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+    font-size:13.5px;line-height:1.6;-webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;}
+  [hidden]{display:none !important;}
+  a{color:var(--accent);text-decoration:none;}
+  a:hover{text-decoration:underline;}
+
+  .shell{display:flex;min-height:100vh;}
+
+  /* ================= 左：品牌区 ================= */
+  .brand{
+    flex:0 0 44%;max-width:640px;background:var(--nav);color:#c9d6e4;
+    padding:36px 44px 28px;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  }
+  .brand::before{
+    content:"";position:absolute;inset:0;
+    background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+    background-size:46px 46px;
+    -webkit-mask-image:radial-gradient(ellipse at 30% 40%,#000 20%,transparent 78%);
+            mask-image:radial-gradient(ellipse at 30% 40%,#000 20%,transparent 78%);
+  }
+  .brand::after{
+    content:"";position:absolute;width:520px;height:520px;left:-180px;bottom:-220px;border-radius:50%;
+    background:radial-gradient(circle,rgba(15,107,79,.55) 0%,rgba(15,107,79,0) 68%);
+    pointer-events:none;
+  }
+  .brand > *{position:relative;z-index:1;}
+  .brand-top{display:flex;align-items:center;gap:12px;}
+  .mark{
+    width:40px;height:40px;border-radius:11px;background:var(--brand);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;
+    box-shadow:0 6px 18px rgba(15,107,79,.4);
+  }
+  .brand-top b{display:block;color:#fff;font-size:16px;letter-spacing:.04em;line-height:1.3;}
+  .brand-top small{display:block;font-size:9.5px;letter-spacing:.2em;color:#66778a;margin-top:2px;}
+
+  .brand-copy{margin-top:auto;padding-bottom:26px;max-width:430px;}
+  .eyebrow{
+    display:inline-block;margin:0 0 14px;font-size:10.5px;letter-spacing:.22em;color:#7fd0b2;
+    border:1px solid rgba(127,208,178,.3);border-radius:20px;padding:3px 10px;
+  }
+  .brand-copy h1{margin:0;font-size:33px;line-height:1.3;letter-spacing:.01em;color:#fff;font-weight:750;}
+  .brand-copy .lede{margin:16px 0 26px;font-size:13px;line-height:1.85;color:#93a3b5;}
+
+  .facts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+  .facts li{
+    font-size:11px;color:#7c8b9d;line-height:1.5;border-left:2px solid #2a3948;padding-left:11px;
+  }
+  .facts b{display:block;color:#e8eef5;font-size:21px;font-weight:750;letter-spacing:-.3px;font-variant-numeric:tabular-nums;}
+
+  .brand-foot{
+    margin-top:auto;border-top:1px solid #22303d;padding-top:14px;display:flex;align-items:center;gap:8px;
+    font-size:11px;color:#66778a;
+  }
+  .brand-foot .dot{width:6px;height:6px;border-radius:50%;background:#3fbf8f;box-shadow:0 0 0 3px rgba(63,191,143,.15);}
+  .brand-foot .ver{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:#4d5c6d;}
+
+  /* ================= 右：登录区 ================= */
+  .pane{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;padding:22px 34px 34px;position:relative;}
+  .demo-bar{
+    align-self:flex-end;display:flex;align-items:center;gap:4px;flex-wrap:wrap;
+    background:#fff;border:1px solid var(--line);border-radius:9px;padding:4px 6px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04);
+  }
+  .demo-bar .lb{font-size:10.5px;letter-spacing:.08em;color:var(--ink-3);padding:0 6px 0 4px;}
+  .demo-bar button{
+    border:none;background:none;cursor:pointer;font-size:11.5px;color:var(--ink-2);
+    padding:4px 9px;border-radius:6px;transition:.14s;white-space:nowrap;
+  }
+  .demo-bar button:hover{background:#f1f4f8;color:var(--ink);}
+  .demo-bar button.on{background:var(--brand-soft);color:var(--brand);font-weight:600;}
+
+  .pane-inner{
+    flex:1 1 auto;display:grid;grid-template-columns:minmax(330px,378px) minmax(280px,332px);
+    gap:20px;justify-content:center;align-content:center;align-items:start;
+    padding:18px 0 8px;
+  }
+
+  .login-card{
+    background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 26px 20px;
+    box-shadow:0 14px 36px rgba(16,24,40,.07);
+  }
+  .login-card h2{margin:0;font-size:20px;font-weight:750;letter-spacing:.01em;}
+  .login-card .sub{margin:6px 0 20px;font-size:12px;color:var(--ink-3);line-height:1.7;}
+
+  .alert{border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.65;margin-bottom:14px;}
+  .alert b{display:block;font-size:12.5px;margin-bottom:1px;}
+  .alert.err{background:var(--danger-soft);color:#8f2c20;border:1px solid #f3d3ce;}
+  .alert.err b{color:var(--danger);}
+  .alert.warn{background:var(--warn-soft);color:#8a5300;border:1px solid #f0e0c4;}
+  .alert.warn b{color:var(--warn);}
+  .alert.info{background:var(--brand-soft);color:#0b5b43;border:1px solid #cfe9dd;}
+  .alert.info b{color:var(--brand);}
+
+  .field{display:block;margin-bottom:14px;}
+  .field > span{display:block;font-size:11.5px;color:var(--ink-3);margin-bottom:5px;font-weight:600;letter-spacing:.03em;}
+  .inp{
+    display:flex;align-items:center;gap:8px;height:40px;background:#fff;
+    border:1px solid var(--line);border-radius:8px;padding:0 11px;transition:.15s;
+  }
+  .inp:focus-within{border-color:#7fb3a1;box-shadow:0 0 0 3px rgba(15,107,79,.1);}
+  .inp.bad{border-color:#e0a49b;background:#fffafa;}
+  .inp i{font-style:normal;font-size:12px;color:var(--ink-3);width:14px;text-align:center;}
+  .inp input{
+    flex:1 1 auto;min-width:0;border:none;outline:none;background:none;
+    font-family:inherit;font-size:13px;color:var(--ink);height:100%;
+  }
+  .inp input::placeholder{color:#b6bfcb;}
+  .inp .eye{
+    border:none;background:none;cursor:pointer;color:var(--ink-3);font-size:11.5px;padding:2px 0 2px 6px;
+  }
+  .inp .eye:hover{color:var(--brand);}
+
+  .row-between{display:flex;align-items:center;gap:10px;margin:2px 0 8px;}
+  .check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);cursor:pointer;user-select:none;}
+  .check input{width:14px;height:14px;accent-color:var(--brand);cursor:pointer;margin:0;}
+  .link{border:none;background:none;padding:0;cursor:pointer;font-size:12px;color:var(--accent);}
+  .link:hover{text-decoration:underline;}
+  .hint{margin:0 0 12px;font-size:11px;color:var(--ink-3);line-height:1.65;min-height:18px;}
+  .hint.on{color:var(--brand);}
+
+  .submit{
+    width:100%;height:42px;border:none;border-radius:8px;background:var(--brand);color:#fff;
+    font-size:13.5px;font-weight:700;letter-spacing:.04em;cursor:pointer;transition:.15s;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .submit:hover{filter:brightness(1.06);}
+  .submit:disabled{opacity:.75;cursor:default;filter:none;}
+  .spin{
+    width:13px;height:13px;border:2px solid rgba(255,255,255,.38);border-top-color:#fff;
+    border-radius:50%;display:none;margin-right:8px;animation:sp .7s linear infinite;
+  }
+  .submit.loading .spin{display:inline-block;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+
+  .demo-accounts{margin-top:18px;border-top:1px dashed var(--line);padding-top:14px;}
+  .demo-accounts p{margin:0 0 8px;font-size:11px;color:var(--ink-3);display:flex;align-items:center;gap:6px;}
+  .demo-accounts p span{font-family:var(--mono);font-size:10.5px;color:#a3adba;background:#f5f7fa;border-radius:4px;padding:1px 5px;}
+  .demo-accounts .chips{display:flex;gap:6px;flex-wrap:wrap;}
+  .chips button{
+    border:1px solid var(--line);background:#fbfcfe;border-radius:20px;padding:3px 10px;
+    font-size:11px;color:var(--ink-2);cursor:pointer;transition:.14s;
+  }
+  .chips button:hover{border-color:#b9c8d8;background:#fff;color:var(--ink);}
+
+  .login-foot{margin:14px 0 0;font-size:10.5px;color:#a3adba;line-height:1.7;text-align:center;}
+
+  /* 右侧说明栏 */
+  .info-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;}
+  .info-card + .info-card{margin-top:14px;}
+  .info-card h3{margin:0 0 12px;font-size:12.5px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:7px;}
+  .info-card h3::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--brand);}
+
+  .jump{
+    display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;
+    border:1px solid var(--line-soft);border-radius:9px;padding:9px 11px;margin-bottom:8px;
+  }
+  .jump:last-of-type{margin-bottom:0;}
+  .jump b{font-size:12.5px;}
+  .jump .who2{grid-column:1;font-size:10.5px;color:var(--ink-3);}
+  .jump em{
+    grid-column:2;grid-row:1 / span 2;font-style:normal;font-size:11px;color:var(--brand);
+    background:var(--brand-soft);border-radius:5px;padding:3px 8px;white-space:nowrap;font-weight:600;
+  }
+  .jump.clerk em{color:var(--accent);background:#eef3fd;}
+  .jump::after{content:"";display:none;}
+
+  .matrix{width:100%;border-collapse:collapse;font-size:11px;}
+  .matrix th,.matrix td{padding:5px 4px;border-bottom:1px solid var(--line-soft);text-align:left;vertical-align:top;}
+  .matrix th{font-size:10px;color:var(--ink-3);font-weight:600;letter-spacing:.02em;}
+  .matrix th:not(:first-child),.matrix td:not(:first-child){text-align:center;width:48px;}
+  .matrix td:last-child,.matrix th:last-child{text-align:center;}
+  .matrix th:last-child{color:var(--ink-3);}
+  .matrix tr:last-child td{border-bottom:none;}
+  .matrix .yes{color:var(--brand);font-weight:700;}
+  .matrix .no{color:#c2cad4;}
+  .matrix .ro{color:var(--warn);font-weight:600;}
+  .note{margin:10px 0 0;font-size:10.5px;color:var(--ink-3);line-height:1.7;}
+
+  /* ================= 弹层 ================= */
+  .mask{position:fixed;inset:0;background:rgba(15,23,32,.44);display:none;align-items:center;justify-content:center;z-index:40;padding:20px;}
+  .mask.on{display:flex;}
+  .modal{background:#fff;border-radius:12px;width:440px;max-width:100%;box-shadow:0 24px 60px rgba(15,23,32,.3);overflow:hidden;}
+  .modal h3{margin:0;padding:15px 20px;font-size:14.5px;border-bottom:1px solid var(--line-soft);}
+  .modal .m-b{padding:16px 20px 6px;font-size:12.5px;color:var(--ink-2);line-height:1.85;}
+  .modal .m-b p{margin:0 0 9px;}
+  .modal .m-b b{color:var(--ink);}
+  .modal .m-b ol{margin:0 0 10px;padding-left:18px;}
+  .modal .m-b li{margin-bottom:5px;}
+  .modal .m-f{padding:12px 20px 16px;display:flex;justify-content:flex-end;gap:8px;}
+  .btn{font-size:12.5px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:7px;padding:6px 13px;cursor:pointer;}
+  .btn:hover{border-color:#c4cedb;}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;}
+
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);background:#0f1720;color:#fff;
+    font-size:12.5px;padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:50;
+    box-shadow:0 8px 24px rgba(15,23,32,.28);
+  }
+  #toast.on{opacity:1;transform:translate(-50%,0);}
+
+  @media (max-width:1080px){
+    .pane-inner{grid-template-columns:minmax(320px,400px);}
+    .info-card:first-child{margin-top:0;}
+  }
+  @media (max-width:860px){
+    .shell{flex-direction:column;}
+    .brand{flex:none;max-width:none;padding:24px 26px 22px;}
+    .brand-copy{margin-top:26px;padding-bottom:0;}
+    .brand-copy h1{font-size:24px;}
+    .brand-copy .lede{display:none;}
+    .facts{margin-top:4px;}
+    .brand-foot{margin-top:22px;}
+    .pane{padding:18px 18px 30px;}
+    .demo-bar{align-self:stretch;justify-content:center;}
+    .pane-inner{padding-top:14px;}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ================= 左：品牌区 ================= -->
+  <section class="brand">
+    <div class="brand-top">
+      <div class="mark">华</div>
+      <div><b>华荣仓储</b><small>WAREHOUSE CONSOLE</small></div>
+    </div>
+
+    <div class="brand-copy">
+      <p class="eyebrow">仓库出入库数字化</p>
+      <h1>运营后台<br>登录与权限入口</h1>
+      <p class="lede">办公室端统一管理在库、库位、唛头、仓租对账与杂费台账；仓库现场由已绑定的一体机免登录录单。</p>
+      <ul class="facts">
+        <li><b>3</b>个仓区 · D2 / D3 / D4</li>
+        <li><b>14</b>笔在库批次 · 演示数据</li>
+        <li><b>2</b>种后台角色 · 管理员 / 文员</li>
+      </ul>
+    </div>
+
+    <div class="brand-foot">
+      <span class="dot"></span>原型环境 · 静态页面，不连接后端
+      <span class="ver">v1.1 · 2026-12</span>
+    </div>
+  </section>
+
+  <!-- ================= 右：登录区 ================= -->
+  <section class="pane">
+    <div class="demo-bar" role="group" aria-label="登录状态演示">
+      <span class="lb">状态演示</span>
+      <button data-st="default" class="on">默认空表单</button>
+      <button data-st="error">密码错误</button>
+      <button data-st="disabled">账号禁用</button>
+      <button data-st="loading">登录中</button>
+      <button data-st="remember">记住登录</button>
+      <button data-st="forgot">忘记密码</button>
+    </div>
+
+    <div class="pane-inner">
+      <div class="login-card">
+        <h2>登录运营后台</h2>
+        <p class="sub">请使用办公室账号登录。仓库一体机不需要登录，仓库身份由设备绑定决定。</p>
+
+        <div class="alert err" id="alertErr" role="alert" hidden></div>
+        <div class="alert warn" id="alertWarn" role="alert" hidden></div>
+        <div class="alert info" id="alertInfo" role="status" hidden></div>
+
+        <form id="loginForm" novalidate autocomplete="off">
+          <label class="field">
+            <span>账号</span>
+            <div class="inp" id="acctWrap">
+              <i>@</i>
+              <input id="acct" name="acct" type="text" placeholder="手机号 / 工号 / 邮箱" autocomplete="username" aria-label="账号">
+            </div>
+          </label>
+
+          <label class="field">
+            <span>密码</span>
+            <div class="inp" id="pwdWrap">
+              <i>••</i>
+              <input id="pwd" name="pwd" type="password" placeholder="请输入登录密码" autocomplete="current-password" aria-label="密码">
+              <button type="button" class="eye" id="eye" aria-label="显示密码">显示</button>
+            </div>
+          </label>
+
+          <div class="row-between">
+            <label class="check"><input type="checkbox" id="remember"><span>记住登录</span></label>
+            <button type="button" class="link" id="forgot">忘记密码？</button>
+          </div>
+          <p class="hint" id="rememberHint">勾选后在本机记住账号 7 天；公共电脑请保持未勾选。</p>
+
+          <button type="submit" class="submit" id="submit"><span class="spin"></span><span id="submitText">登 录</span></button>
+        </form>
+
+        <div class="demo-accounts">
+          <p>演示账号 <span>密码统一 hr@2026</span></p>
+          <div class="chips">
+            <button type="button" data-acct="admin">管理员 · 张敏</button>
+            <button type="button" data-acct="clerk">办公室文员 · 李倩</button>
+            <button type="button" data-acct="wangqiang">已禁用 · 王强</button>
+          </div>
+        </div>
+
+        <p class="login-foot">静态原型，不校验真实会话。<a href="仓库后台管理系统原型.html?role=admin">免登录进入后台演示 →</a></p>
+      </div>
+
+      <aside>
+        <div class="info-card">
+          <h3>登录后跳转到哪里</h3>
+          <div class="jump">
+            <b>管理员</b><em>实时看板</em>
+            <span class="who2">张敏 · 全仓权限 · 含仓库 / 设备 / 账号</span>
+          </div>
+          <div class="jump clerk">
+            <b>办公室文员</b><em>实时看板</em>
+            <span class="who2">李倩 · 业务权限 · 客户费率与品名只读</span>
+          </div>
+          <p class="note">两种角色登录后都先落在「实时看板（全部仓）」，再通过左侧导航进入各自可用页面；文员访问管理员页面时提示联系管理员。</p>
+        </div>
+
+        <div class="info-card">
+          <h3>角色能力差异</h3>
+          <table class="matrix">
+            <thead><tr><th>能力</th><th>管理员</th><th>文员</th></tr></thead>
+            <tbody>
+              <tr><td>实时看板 / 在库明细 / 库位</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+              <tr><td>出入库记录 / 转仓 / 对账 / 杂费</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+              <tr><td>明细报表与导出</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+              <tr><td>客户与费率 / 品名管理</td><td class="yes">✓</td><td class="ro">只读</td></tr>
+              <tr><td>仓库管理 / 设备绑定</td><td class="yes">✓</td><td class="no">—</td></tr>
+              <tr><td>账号与权限（待补）</td><td class="yes">✓</td><td class="no">—</td></tr>
+            </tbody>
+          </table>
+          <p class="note">本页的角色差异为原型约定；PRD 3.1 与 6.3 目前只写了「办公室文员 / 老板」一个后台角色，需在下一版同步补充分级权限。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h3>忘记密码</h3>
+    <div class="m-b">
+      <p>本原型<b>不接入短信与邮件通道</b>，因此不提供完整自助找回流程，只保留入口与处理约定：</p>
+      <ol>
+        <li><b>联系管理员重置（推荐，当前可用）。</b>管理员在后台「账号与权限」页重置临时密码，员工首次登录后强制修改。该页面尚未实现，已列入待补清单 P0。</li>
+        <li><b>邮箱自助找回（规划，未实现）。</b>账号绑定邮箱后接收 6 位验证码，10 分钟内有效；需要后端邮件服务，本期不做。</li>
+      </ol>
+      <p>安全约定：连续 5 次密码错误锁定 15 分钟；管理员重置后，该账号已有登录会话全部失效。</p>
+    </div>
+    <div class="m-f">
+      <button class="btn" id="modalClose">关闭</button>
+      <button class="btn primary" id="modalMock">模拟发送验证码</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var ACCOUNTS = {
+    admin:    {name:"张敏", role:"admin", label:"管理员 · 全仓权限", home:"仓库后台管理系统原型.html?role=admin"},
+    clerk:    {name:"李倩", role:"clerk", label:"办公室文员 · 业务权限", home:"仓库后台管理系统原型.html?role=clerk"},
+    wangqiang:{name:"王强", role:"clerk", label:"办公室文员 · 已于 2026-10-31 停用", disabled:true}
+  };
+  var PASSWORD = "hr@2026";
+  var LOCK_STORE = "hr_login_lock", REMEMBER_STORE = "hr_login_remember";
+  var attempts = 0, loading = false, demoLocked = false;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var acct = $("acct"), pwd = $("pwd"), remember = $("remember"), submit = $("submit");
+  var alertErr = $("alertErr"), alertWarn = $("alertWarn"), alertInfo = $("alertInfo");
+  var rememberHint = $("rememberHint");
+
+  function show(el, html){ el.innerHTML = html; el.hidden = false; }
+  function hideAll(){ [alertErr, alertWarn, alertInfo].forEach(function(el){ el.hidden = true; el.innerHTML = ""; }); }
+  function clearBad(){ $("acctWrap").classList.remove("bad"); $("pwdWrap").classList.remove("bad"); }
+
+  function toast(msg){
+    var t = $("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("on"); }, 2000);
+  }
+
+  function setLoading(on, text){
+    loading = on;
+    submit.classList.toggle("loading", on);
+    submit.disabled = on;
+    $("submitText").textContent = on ? (text || "登录中…") : "登 录";
+    acct.disabled = on; pwd.disabled = on; remember.disabled = on;
+  }
+
+  function syncRememberHint(){
+    var on = remember.checked;
+    rememberHint.classList.toggle("on", on);
+    rememberHint.textContent = on
+      ? "已勾选：在本机记住账号 7 天，下次打开自动带出账号（不保存密码）。"
+      : "勾选后在本机记住账号 7 天；公共电脑请保持未勾选。";
+  }
+
+  function saveRemember(){
+    try{
+      if(remember.checked){ localStorage.setItem(REMEMBER_STORE, acct.value.trim()); }
+      else { localStorage.removeItem(REMEMBER_STORE); }
+    }catch(e){}
+  }
+
+  function markState(name){
+    document.querySelectorAll(".demo-bar button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.st === name);
+    });
+  }
+
+  function resetForm(){
+    hideAll(); clearBad();
+    acct.value = ""; pwd.value = "";
+    pwd.type = "password"; $("eye").textContent = "显示";
+    remember.checked = false;
+    attempts = 0; demoLocked = false;
+    setLoading(false);
+    syncRememberHint();
+  }
+
+  /* ---------- 登录 ---------- */
+  function doLogin(){
+    if(loading) return;
+    hideAll(); clearBad();
+
+    var a = acct.value.trim(), p = pwd.value;
+    if(!a || !p){
+      if(!a) $("acctWrap").classList.add("bad");
+      if(!p) $("pwdWrap").classList.add("bad");
+      show(alertErr, "<b>请填写完整</b>请输入账号和密码后再登录。");
+      return;
+    }
+    if(demoLocked){
+      show(alertErr, "<b>尝试次数过多，已临时锁定</b>请联系管理员重置密码，或 15 分钟后再试。");
+      return;
+    }
+
+    setLoading(true);
+    show(alertInfo, "<b>正在验证账号与权限…</b>请稍候，不要关闭页面。");
+
+    setTimeout(function(){
+      setLoading(false);
+      var user = ACCOUNTS[a.toLowerCase()];
+
+      if(user && user.disabled){
+        hideAll();
+        show(alertWarn, "<b>该账号已被禁用</b>" + user.name + "（" + a + "）已于 2026-10-31 停用，无法登录。请联系管理员恢复账号，或改用其他办公室账号。");
+        markState("disabled");
+        return;
+      }
+      if(!user || p !== PASSWORD){
+        attempts++;
+        hideAll();
+        if(attempts >= 5){
+          demoLocked = true;
+          show(alertErr, "<b>尝试次数过多，已锁定 15 分钟</b>连续 5 次账号或密码错误。请稍后再试，或点击「忘记密码」联系管理员重置。");
+        } else {
+          show(alertErr, "<b>账号或密码错误</b>还可尝试 " + (5 - attempts) + " 次；连续 5 次错误将锁定 15 分钟。");
+        }
+        markState("error");
+        $("pwdWrap").classList.add("bad");
+        return;
+      }
+
+      hideAll();
+      saveRemember();
+      show(alertInfo, "<b>登录成功</b>正在进入「" + user.label.split(" · ")[0] + "」视图…");
+      setLoading(true, "正在进入后台…");
+      setTimeout(function(){ window.location.href = user.home; }, 550);
+    }, 850);
+  }
+
+  $("loginForm").addEventListener("submit", function(e){ e.preventDefault(); doLogin(); });
+
+  $("eye").addEventListener("click", function(){
+    var showPwd = pwd.type === "password";
+    pwd.type = showPwd ? "text" : "password";
+    this.textContent = showPwd ? "隐藏" : "显示";
+    pwd.focus();
+  });
+
+  remember.addEventListener("change", syncRememberHint);
+
+  $("forgot").addEventListener("click", function(){
+    $("mask").classList.add("on");
+    markState("forgot");
+  });
+  $("modalClose").addEventListener("click", function(){
+    $("mask").classList.remove("on");
+    markState("default");
+  });
+  $("modalMock").addEventListener("click", function(){
+    toast("原型未接入邮件服务：正式实现需后端发送验证码");
+  });
+  $("mask").addEventListener("click", function(e){
+    if(e.target === this) { this.classList.remove("on"); markState("default"); }
+  });
+
+  /* ---------- 演示状态 ---------- */
+  var DEMO = {
+    "default": function(){
+      resetForm(); markState("default");
+    },
+    "error": function(){
+      resetForm();
+      acct.value = "admin"; pwd.value = "123456";
+      show(alertErr, "<b>账号或密码错误</b>还可尝试 4 次；连续 5 次错误将锁定 15 分钟。");
+      $("pwdWrap").classList.add("bad");
+      markState("error");
+    },
+    "disabled": function(){
+      resetForm();
+      acct.value = "wangqiang"; pwd.value = PASSWORD;
+      show(alertWarn, "<b>该账号已被禁用</b>王强（wangqiang）已于 2026-10-31 停用，无法登录。请联系管理员恢复账号，或改用其他办公室账号。");
+      markState("disabled");
+    },
+    "loading": function(){
+      resetForm();
+      acct.value = "admin"; pwd.value = PASSWORD;
+      setLoading(true);
+      show(alertInfo, "<b>正在验证账号与权限…</b>演示态：停留在此，不会自动跳转。");
+      demoLocked = true; /* 防止回车触发真实登录 */
+      markState("loading");
+    },
+    "remember": function(){
+      resetForm();
+      acct.value = "admin"; remember.checked = true;
+      syncRememberHint(); markState("remember");
+    },
+    "forgot": function(){
+      resetForm(); markState("forgot");
+      $("mask").classList.add("on");
+    }
+  };
+
+  document.querySelector(".demo-bar").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-st]");
+    if(!b) return;
+    if(b.dataset.st !== "forgot") $("mask").classList.remove("on");
+    if(loading) setLoading(false);
+    (DEMO[b.dataset.st] || DEMO["default"])();
+  });
+
+  document.querySelector(".demo-accounts").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-acct]");
+    if(!b) return;
+    if(loading) setLoading(false);
+    var a = b.dataset.acct, u = ACCOUNTS[a];
+    hideAll(); clearBad();
+    acct.value = a;
+    pwd.value = u.disabled ? "" : PASSWORD;
+    if(u.disabled){
+      pwd.value = "";
+      show(alertWarn, "<b>该账号已被禁用</b>" + u.name + "（" + a + "）已于 2026-10-31 停用，无法登录。请联系管理员恢复账号，或改用其他办公室账号。");
+      markState("disabled");
+    } else {
+      markState("default");
+      pwd.focus();
+    }
+  });
+
+  /* ---------- 初始化 ---------- */
+  (function init(){
+    syncRememberHint();
+    var q = new URLSearchParams(location.search);
+    if(q.get("logout") === "1"){
+      try{ localStorage.removeItem(REMEMBER_STORE); }catch(e){}
+      show(alertInfo, "<b>已退出登录</b>演示提示：本页为静态原型，不校验真实会话，可直接重新登录。");
+      markState("default");
+      return;
+    }
+    try{
+      var saved = localStorage.getItem(REMEMBER_STORE);
+      if(saved){
+        acct.value = saved; remember.checked = true;
+        syncRememberHint();
+        show(alertInfo, "<b>已记住上次登录账号</b>" + saved + "，请输入密码继续。");
+      }
+    }catch(e){}
+  })();
+})();
+</script>
+</body>
+</html>
