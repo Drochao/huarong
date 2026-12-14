@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.huarong.wms.data.WarehouseRulesTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-14T14:51:45" hostname="team-5-rmkjp" time="0.021">
+  <properties/>
+  <testcase name="rent_roundsToTwoDecimals" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.016"/>
+  <testcase name="suggestSlot_prefersEmptySlotAndSkipsFullOne" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.002"/>
+  <testcase name="suggestSlot_skipsSlotWhoseWeightIsExhausted" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="weight_usesProductDensityInKilograms" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="rent_lastFreeDayHasZeroBillableDays" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="cells_withoutSlotFallsBackToPendingLocation" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.002"/>
+  <testcase name="rent_firstDayAfterFreePeriodBillsOneDay" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.001"/>
+  <testcase name="suggestSlot_combinesSlotsForVolumeAndWeightDoubleLimit" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="suggestSlot_returnsEmptyWhenNoRemainingCapacity" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="rent_neverNegativeForFutureInboundDate" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="cells_splitBoxesAndVolumeEvenlyWithRemainderOnLastSlot" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <testcase name="cells_threeSlotsKeepTotalsExact" classname="com.huarong.wms.data.WarehouseRulesTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

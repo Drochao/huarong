@@ -92,7 +92,10 @@ fun VoidPwdScreen(vm: WmsViewModel) {
 fun VoidListScreen(vm: WmsViewModel) {
     val ui = vm.ui
     val wh = vm.data.device.wh
-    val ins = vm.data.inventory.filter { it.inDate == ui.today && it.status != "void" && it.wh == wh }
+    // 只有仍在库且没有未作废出库记录的入库单才能直接作废
+    val ins = vm.data.inventory.filter {
+        it.inDate == ui.today && it.status == "in" && vm.outRefs(it.id) == 0 && it.wh == wh
+    }
     val outs = vm.data.outs.filter { it.date == ui.today && !it.voided && it.wh == wh }
 
     Column(

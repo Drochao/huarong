@@ -15,9 +15,20 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = WmsRepository(app)
 
     internal var data: AppData = repo.load()
-    internal var ui by mutableStateOf(UiState(today = DateUtil.today()).let {
-        if (data.device.bound) it else it.copy(page = Page.BIND)
-    })
+    internal var ui by mutableStateOf(
+        UiState(today = DateUtil.today()).let { st ->
+            val taskNo = data.stTaskNo
+            when {
+                !data.device.bound -> st.copy(page = Page.BIND)
+                // 盘点任务已落盘：重启后恢复锁定，不允许静默解锁
+                taskNo != null -> st.copy(
+                    stTask = StTask(taskNo, data.stTaskStart ?: st.today),
+                    page = Page.STOCKTAKE
+                )
+                else -> st
+            }
+        }
+    )
 
     val today: String get() = ui.today
 

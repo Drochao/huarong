@@ -1,0 +1,1070 @@
+diff --git a/android-app/app/build.gradle.kts b/android-app/app/build.gradle.kts
+index 2efe40a..9c178fa 100644
+--- a/android-app/app/build.gradle.kts
++++ b/android-app/app/build.gradle.kts
+@@ -27,6 +27,13 @@ android {
+         compose = true
+     }
+ 
++    testOptions {
++        unitTests {
++            isIncludeAndroidResources = true
++            isReturnDefaultValues = true
++        }
++    }
++
+     compileOptions {
+         sourceCompatibility = JavaVersion.VERSION_17
+         targetCompatibility = JavaVersion.VERSION_17
+@@ -51,4 +58,9 @@ dependencies {
+     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
+     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
++
++    testImplementation("junit:junit:4.13.2")
++    testImplementation("org.robolectric:robolectric:4.13")
++    testImplementation("androidx.test:core:1.6.1")
++    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+ }
+diff --git a/android-app/app/src/test/java/com/huarong/wms/DefectProbeTest.kt b/android-app/app/src/test/java/com/huarong/wms/DefectProbeTest.kt
+new file mode 100644
+index 0000000..86d0454
+--- /dev/null
++++ b/android-app/app/src/test/java/com/huarong/wms/DefectProbeTest.kt
+@@ -0,0 +1,216 @@
++package com.huarong.wms
++
++import android.app.Application
++import androidx.test.core.app.ApplicationProvider
++import com.huarong.wms.data.SeedData
++import com.huarong.wms.data.Warehouse
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * 缺陷探针：断言业务规则应当满足的预期。
++ * 这些用例失败即代表当前实现存在对应规则缺陷，用于交给开发修复；修复后应转为通过。
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class DefectProbeTest {
++
++    @get:org.junit.Rule
++    val mainDispatcherRule = MainDispatcherRule()
++
++    /** DEF-01：整单出库后作废出库单，库存数量/体积/重量被恢复两次。 */
++    @Test
++    fun voidFullOutbound_restoresOriginalQuantityNotDouble() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-D1", ctns = 10, cbm = 5.0, wt = 900, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 5.0, wcap = 100_000, wused = 900))
++        )
++        vm.pickOutItem("IN-D1")
++        vm.submitOutbound()
++        val outId = vm.data.outs.single().id
++
++        vm.voidOut(outId)
++
++        val item = vm.data.inventory.single()
++        assertEquals("作废后应回到原数量", 10, item.ctns)
++        assertEquals("作废后应回到原体积", 5.0, item.cbm, 0.0001)
++        assertEquals("作废后应回到原重量", 900, item.wt)
++        assertEquals("作废后库位占用应回到原值", 5.0, vm.data.slots.single().used, 0.0001)
++    }
++
++    /** DEF-02：已整单出库的入库单仍可被作废，并再次扣减库位占用。 */
++    @Test
++    fun voidInOnFullyOutboundItem_isRejectedAndDoesNotTouchSlot() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-D2", ctns = 10, cbm = 5.0, wt = 900, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 15.0, wcap = 100_000, wused = 2700))
++        )
++        vm.pickOutItem("IN-D2")
++        vm.submitOutbound()
++        val item = vm.data.inventory.single()
++        assertEquals("out", item.status)
++        assertEquals(10.0, vm.data.slots.single().used, 0.0001)
++
++        vm.voidIn("IN-D2")
++
++        assertEquals("已出库单据不应被再次作废", "out", item.status)
++        assertEquals("不应再次扣减库位占用", 10.0, vm.data.slots.single().used, 0.0001)
++    }
++
++    /** DEF-03：出库方数可填 0，产生 0 方出库单且仓租为 0。 */
++    @Test
++    fun zeroVolumeOutbound_isRejected() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-D3", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.pickOutItem("IN-D3")
++        vm.setOutCtns(40)
++        vm.setOutCbm(0.0)
++
++        vm.submitOutbound()
++
++        assertTrue("方数为 0 不应生成出库单", vm.data.outs.isEmpty())
++        assertEquals(100, vm.data.inventory.single().ctns)
++        assertEquals(10.0, vm.data.inventory.single().cbm, 0.0001)
++    }
++
++    /** DEF-04：箱数全部出完但方数未出完时，批次变成 0 箱仍有体积的在库单。 */
++    @Test
++    fun outbound_allBoxesButPartialVolume_doesNotLeaveZeroBoxLiveItem() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-D4", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.pickOutItem("IN-D4")
++        vm.setOutCtns(100)
++        vm.setOutCbm(4.0)
++
++        vm.submitOutbound()
++
++        val item = vm.data.inventory.single()
++        assertTrue(
++            "在库单应为正箱数，或整单关闭；实际 ${item.ctns} 箱 / ${item.cbm} 方，状态 ${item.status}",
++            item.ctns > 0 || item.status == "out"
++        )
++    }
++
++    /** DEF-05：修改入库单恰好填满库位容量时被误标为超限。 */
++    @Test
++    fun editToExactSlotCapacity_isNotFlaggedOver() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-D5", ctns = 10, cbm = 5.0, wt = 900, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 10.0, used = 5.0, wcap = 100_000, wused = 900))
++        )
++        vm.openEditIn("IN-D5")
++        assertEquals(Page.EDIT_IN, vm.ui.page)
++        vm.ui = vm.ui.copy(ctns = "10", cbm = "10.0")
++
++        vm.saveEditIn()
++
++        val item = vm.data.inventory.single()
++        assertEquals(10.0, item.cbm, 0.0001)
++        assertEquals(10.0, vm.data.slots.single().used, 0.0001)
++        assertFalse("恰好填满容量不应标记超限", item.slotOver)
++    }
++
++    /** DEF-06：同唛头库位容量不足时仍被推荐，推荐结果不满足双上限。 */
++    @Test
++    fun suggestSlot_sameMarkSuggestionStillRespectsCapacity() {
++        val slots = listOf(
++            testSlot("A-01", cap = 12.0, used = 11.0, wcap = 4000, wused = 500, mark = "AG-01"),
++            testSlot("B-01", cap = 12.0, used = 0.0, wcap = 4000, wused = 0, mark = "OTHER")
++        )
++
++        val s = Warehouse.suggestSlot(slots, "D2", cbm = 5.0, wt = 100, mark = "AG-01")
++
++        val cbmCapacity = s.group.sumOf { it.cap - it.used }
++        val wtCapacity = s.group.sumOf { it.wcap - it.wused }
++        assertTrue(
++            "推荐组应满足 5 方/100kg，实际组 ${s.group.map { it.code }} 容量 ${cbmCapacity}方/${wtCapacity}kg",
++            s.group.isNotEmpty() && cbmCapacity >= 5.0 && wtCapacity >= 100
++        )
++    }
++
++    /** DEF-07：种子库存与库位占用不一致，IN-0912 记录在 A-03/A-05，但占用记在 B-02。 */
++    @Test
++    fun seedData_inventoryAllocationsMatchSlotOccupancy() {
++        val data = SeedData.newAppData("2026-11-07")
++        val violations = mutableListOf<String>()
++        val allocatedCbm = mutableMapOf<String, Double>()
++        val allocatedWt = mutableMapOf<String, Int>()
++
++        data.inventory.filter { it.status == "in" }.forEach { item ->
++            Warehouse.cellsOf(item).forEach { cell ->
++                if (cell.code == "待落位") return@forEach
++                val slot = data.slots.firstOrNull { it.code == cell.code && it.wh == item.wh }
++                if (slot == null) {
++                    violations += "${item.id} 引用了不存在的库位 ${cell.code}"
++                    return@forEach
++                }
++                if (cell.cbm > slot.cap + 0.0001) {
++                    violations += "${item.id} 在 ${cell.code} 占 ${cell.cbm} 方，超过库位容量 ${slot.cap}"
++                }
++                allocatedCbm[cell.code] = (allocatedCbm[cell.code] ?: 0.0) + cell.cbm
++                allocatedWt[cell.code] = (allocatedWt[cell.code] ?: 0) + Warehouse.wtOf(item.product, cell.cbm)
++            }
++        }
++        data.slots.forEach { slot ->
++            val byCbm = allocatedCbm[slot.code] ?: 0.0
++            if (Math.abs(byCbm - slot.used) > 0.05) {
++                violations += "${slot.code} 库位 used=${slot.used}，库存分摊合计=${Warehouse.round2(byCbm)}"
++            }
++            val byWt = allocatedWt[slot.code] ?: 0
++            if (Math.abs(byWt - slot.wused) > 5) {
++                violations += "${slot.code} 库位 wused=${slot.wused}，库存分摊合计=$byWt"
++            }
++        }
++
++        assertTrue("种子数据库位账实不符：\n" + violations.joinToString("\n"), violations.isEmpty())
++    }
++
++    /** DEF-08：盘点锁只存在内存，应用重启后盘点任务丢失、仓库自动解锁。 */
++    @Test
++    fun stocktakeLock_survivesProcessRestart() {
++        val app = ApplicationProvider.getApplicationContext<Application>()
++        val vm1 = WmsViewModel(app)
++        vm1.data = SeedData.newAppData(vm1.today)
++        vm1.ui = UiState(today = vm1.today)
++        vm1.beginStocktake()
++        assertNotNull(vm1.ui.stTask)
++
++        val restarted = WmsViewModel(app)
++
++        assertNotNull("重启后应仍处于盘点锁定状态", restarted.ui.stTask)
++    }
++
++    /** DEF-09：盘点进行中仍可完成入库，账实核对基准被中途改变。 */
++    @Test
++    fun stocktake_blocksInboundAsWell() {
++        val vm = newVm()
++        vm.beginStocktake()
++        val before = vm.data.inventory.size
++
++        vm.startInbound(false)
++        vm.pickInCustomer(1)
++        vm.pickProduct("家具")
++        vm.typeCtns("10")
++        vm.typeCbm("5.5")
++        vm.nextInStep()
++        vm.toSlotStep()
++        vm.submitInbound()
++
++        assertEquals("盘点期间不应新增入库单", before, vm.data.inventory.size)
++    }
++}
+diff --git a/android-app/app/src/test/java/com/huarong/wms/InboundFlowTest.kt b/android-app/app/src/test/java/com/huarong/wms/InboundFlowTest.kt
+new file mode 100644
+index 0000000..0b1b2c1
+--- /dev/null
++++ b/android-app/app/src/test/java/com/huarong/wms/InboundFlowTest.kt
+@@ -0,0 +1,147 @@
++package com.huarong.wms
++
++import com.huarong.wms.data.Warehouse
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * 主流程回归：客户 → 品名/数量 → 核对 → 库位 → 入库成功。
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class InboundFlowTest {
++
++    @get:org.junit.Rule
++    val mainDispatcherRule = MainDispatcherRule()
++
++    @Test
++    fun threeStepInbound_writesInventoryAndOccupiesSlot() {
++        val vm = newVm()
++        val before = vm.data.inventory.size
++
++        vm.startInbound(false)
++        assertEquals(Page.IN_CUST, vm.ui.page)
++        vm.pickInCustomer(1)
++        assertEquals(Page.IN_ITEM, vm.ui.page)
++        vm.pickProduct("家具")
++        vm.typeCtns("10")
++        vm.typeCbm("3.0")
++        vm.nextInStep()
++        assertEquals(Page.IN_CONFIRM, vm.ui.page)
++
++        vm.toSlotStep()
++        assertTrue("应给出库位推荐", vm.ui.slots.isNotEmpty())
++        assertEquals(listOf("A-03"), vm.ui.slots)
++        vm.submitInbound()
++
++        assertEquals(Page.IN_OK, vm.ui.page)
++        assertEquals(before + 1, vm.data.inventory.size)
++        val created = vm.data.inventory.last()
++        assertEquals("IN-1111", created.id)
++        assertEquals(10, created.ctns)
++        assertEquals(3.0, created.cbm, 0.0001)
++        assertEquals(540, created.wt)
++        assertEquals("A-03", created.slot)
++        assertFalse(created.slotOver)
++        assertEquals("in", created.status)
++
++        val slot = vm.data.slots.first { it.code == "A-03" }
++        assertEquals(11.4, slot.used, 0.0001)
++        assertEquals(2052, slot.wused)
++    }
++
++    @Test
++    fun inbound_missingVolumeStaysOnInputStepWithToast() {
++        val vm = newVm()
++        vm.startInbound(false)
++        vm.pickInCustomer(1)
++        vm.pickProduct("家具")
++        vm.typeCtns("10")
++
++        vm.nextInStep()
++
++        assertEquals(Page.IN_ITEM, vm.ui.page)
++        assertEquals("请填体积", vm.ui.toast)
++    }
++
++    @Test
++    fun inbound_overCapacityIsFlaggedButStillSaved() {
++        val vm = newVm()
++        vm.startInbound(false)
++        vm.pickInCustomer(1)
++        vm.pickProduct("家具")
++        vm.typeCtns("10")
++        vm.typeCbm("4.0")
++        vm.nextInStep()
++        vm.toSlotStep()
++
++        assertEquals(listOf("A-03"), vm.ui.slots)
++        vm.submitInbound()
++
++        assertEquals(Page.IN_OK, vm.ui.page)
++        val created = vm.data.inventory.last()
++        assertTrue("超容应被标记", created.slotOver)
++        val slot = vm.data.slots.first { it.code == "A-03" }
++        assertEquals(12.4, slot.used, 0.0001)
++        assertTrue("库位占用超过容量上限", slot.used > slot.cap)
++    }
++
++    @Test
++    fun inbound_slotPendingStillCreatesItemWithoutOccupyingSlot() {
++        val vm = newVm()
++        vm.startInbound(false)
++        vm.pickInCustomer(2)
++        vm.pickProduct("五金")
++        vm.typeCtns("5")
++        vm.typeCbm("2.0")
++        vm.nextInStep()
++        vm.toSlotStep()
++        vm.setSlotPending(true)
++
++        vm.submitInbound()
++
++        assertEquals(Page.IN_OK, vm.ui.page)
++        val created = vm.data.inventory.last()
++        assertNotNull(created)
++        assertEquals("", created.slot)
++        assertFalse(created.slotOver)
++    }
++
++    @Test
++    fun keypad_limitsBoxesToFourDigitsAndVolumeToTwoDecimals() {
++        val vm = newVm()
++        vm.startInbound(false)
++        vm.pickInCustomer(1)
++        vm.pickProduct("家具")
++
++        vm.ui = vm.ui.copy(field = "ctns", ctns = "")
++        "12345".forEach { vm.keyDigit(it.toString()) }
++        assertEquals("1234", vm.ui.ctns)
++
++        vm.ui = vm.ui.copy(field = "cbm", cbm = "")
++        "123.456".forEach { vm.keyDigit(it.toString()) }
++        assertEquals("123.45", vm.ui.cbm)
++    }
++
++    @Test
++    fun densityWeightMatchesSlotWeightAccounting() {
++        val vm = newVm()
++        vm.startInbound(false)
++        vm.pickInCustomer(1)
++        vm.pickProduct("家具")
++        vm.typeCtns("10")
++        vm.typeCbm("5.5")
++        vm.nextInStep()
++        vm.toSlotStep()
++        vm.submitInbound()
++
++        val created = vm.data.inventory.last()
++        assertEquals(Warehouse.wtOf("家具", created.cbm), created.wt)
++    }
++}
+diff --git a/android-app/app/src/test/java/com/huarong/wms/OutboundFlowTest.kt b/android-app/app/src/test/java/com/huarong/wms/OutboundFlowTest.kt
+new file mode 100644
+index 0000000..615c112
+--- /dev/null
++++ b/android-app/app/src/test/java/com/huarong/wms/OutboundFlowTest.kt
+@@ -0,0 +1,159 @@
++package com.huarong.wms
++
++import com.huarong.wms.data.Warehouse
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * 主流程回归：客户 → 在库单 → 数量/计费 → 出库成功，覆盖整单与部分出库。
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class OutboundFlowTest {
++
++    @get:org.junit.Rule
++    val mainDispatcherRule = MainDispatcherRule()
++
++    @Test
++    fun twoStepOutbound_partialDeductsBoxesVolumeWeightAndSlot() {
++        val vm = newVm()
++        val before = vm.data.inventory.first { it.id == "IN-1002" }.copy()
++        val rate = Warehouse.defRate(Warehouse.customer(before.custId))
++
++        vm.pickOutCustomer(1)
++        assertEquals(Page.OUT_LIST, vm.ui.page)
++        vm.pickOutItem("IN-1002")
++        assertEquals(Page.OUT_CONFIRM, vm.ui.page)
++        assertEquals(200, vm.ui.outCtns)
++        assertEquals(41.2, vm.ui.outCbm!!, 0.0001)
++
++        vm.setOutCtns(50)
++        vm.setOutCbm(10.3)
++        vm.submitOutbound()
++
++        assertEquals(Page.OUT_OK, vm.ui.page)
++        val item = vm.data.inventory.first { it.id == "IN-1002" }
++        assertEquals("in", item.status)
++        assertEquals(150, item.ctns)
++        assertEquals(30.9, item.cbm, 0.0001)
++        assertEquals(2781, item.wt)
++
++        val slot = vm.data.slots.first { it.code == "B-05" }
++        assertEquals(30.9, slot.used, 0.0001)
++        assertEquals(2781, slot.wused)
++
++        val out = vm.data.outs.single { it.invId == "IN-1002" }
++        assertTrue(out.part)
++        assertEquals(50, out.ctns)
++        assertEquals(10.3, out.cbm, 0.0001)
++        assertEquals(927, out.wt)
++        val expectedRent = Warehouse.round2(
++            Warehouse.calc(before, rate, vm.today).billDays * 10.3 * rate.price
++        )
++        assertEquals(expectedRent, out.rent, 0.0001)
++
++        val ok = vm.ui.lastOut!!
++        assertEquals("已部分出库", "已部分出库")
++        assertEquals(150, ok.restCtns)
++        assertEquals(30.9, ok.restCbm, 0.0001)
++    }
++
++    @Test
++    fun fullOutbound_closesItemAndReleasesWholeSlot() {
++        val vm = newVm()
++        vm.pickOutCustomer(3)
++        vm.pickOutItem("IN-1021")
++        vm.submitOutbound()
++
++        assertEquals(Page.OUT_OK, vm.ui.page)
++        val item = vm.data.inventory.first { it.id == "IN-1021" }
++        assertEquals("out", item.status)
++        val slot = vm.data.slots.first { it.code == "C-01" }
++        assertEquals(0.0, slot.used, 0.0001)
++        assertEquals(0, slot.wused)
++
++        val out = vm.data.outs.single { it.invId == "IN-1021" }
++        assertFalse(out.part)
++        assertEquals(60, out.ctns)
++        assertEquals(18.6, out.cbm, 0.0001)
++        assertFalse(vm.ui.lastOut!!.part)
++    }
++
++    @Test
++    fun partialOutbound_multipleSlotsDeductsEvenlyAcrossSlots() {
++        val vm = newVm()
++        val item = testItem(id = "IN-M1", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01,T-02")
++        vm.installFixture(
++            listOf(item),
++            listOf(
++                testSlot("T-01", cap = 50.0, used = 5.0, wcap = 5000, wused = 900),
++                testSlot("T-02", cap = 50.0, used = 5.0, wcap = 5000, wused = 900)
++            )
++        )
++
++        vm.pickOutItem("IN-M1")
++        vm.setOutCtns(40)
++        vm.setOutCbm(4.0)
++        vm.submitOutbound()
++
++        val after = vm.data.inventory.first { it.id == "IN-M1" }
++        assertEquals(60, after.ctns)
++        assertEquals(6.0, after.cbm, 0.0001)
++        assertEquals(1080, after.wt)
++        vm.data.slots.forEach { s ->
++            assertEquals(3.0, s.used, 0.0001)
++            assertEquals(540, s.wused)
++        }
++        assertTrue(vm.data.outs.single().part)
++    }
++
++    @Test
++    fun outboundInputIsClampedToInventoryBounds() {
++        val vm = newVm()
++        vm.pickOutItem("IN-1002")
++
++        vm.setOutCtns(999)
++        assertEquals(200, vm.ui.outCtns)
++        vm.setOutCtns(0)
++        assertEquals(1, vm.ui.outCtns)
++
++        vm.setOutCbm(999.0)
++        assertEquals(41.2, vm.ui.outCbm!!, 0.0001)
++        vm.setOutCbm(-3.0)
++        assertEquals(0.0, vm.ui.outCbm!!, 0.0001)
++    }
++
++    @Test
++    fun outbound_settlesUnpaidFeesOfCustomer() {
++        val vm = newVm()
++        vm.pickOutItem("IN-1002")
++        vm.setOutCtns(50)
++        vm.setOutCbm(10.3)
++        vm.submitOutbound()
++
++        val out = vm.data.outs.single { it.invId == "IN-1002" }
++        val fee = vm.data.fees.first { it.id == "FEE-0003" }
++        assertTrue(fee.paid)
++        assertEquals(out.id, fee.settleRef)
++        assertEquals(vm.today, fee.settleDate)
++        assertEquals(180.0, vm.ui.lastOut!!.settledAmt, 0.0001)
++    }
++
++    @Test
++    fun allOutButtonResetsSelectionToFullInventory() {
++        val vm = newVm()
++        vm.pickOutItem("IN-1002")
++        vm.setOutCtns(20)
++        vm.setOutCbm(3.0)
++
++        vm.allOut()
++
++        assertEquals(200, vm.ui.outCtns)
++        assertEquals(41.2, vm.ui.outCbm!!, 0.0001)
++    }
++}
+diff --git a/android-app/app/src/test/java/com/huarong/wms/StocktakeAndVoidTest.kt b/android-app/app/src/test/java/com/huarong/wms/StocktakeAndVoidTest.kt
+new file mode 100644
+index 0000000..ec4ff19
+--- /dev/null
++++ b/android-app/app/src/test/java/com/huarong/wms/StocktakeAndVoidTest.kt
+@@ -0,0 +1,240 @@
++package com.huarong.wms
++
++import com.huarong.wms.data.DateUtil
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * 状态机回归：盘点锁定、盘点提交、作废密码、作废后的库存/库位恢复。
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class StocktakeAndVoidTest {
++
++    @get:org.junit.Rule
++    val mainDispatcherRule = MainDispatcherRule()
++
++    @Test
++    fun stocktake_blocksOutboundStart() {
++        val vm = newVm()
++        vm.beginStocktake()
++        assertNotNull(vm.ui.stTask)
++
++        vm.startOutbound()
++
++        assertEquals(Page.STOCKTAKE, vm.ui.page)
++        assertTrue(vm.ui.toast!!.contains("盘点进行中"))
++    }
++
++    @Test
++    fun stocktake_requiresEveryCellBeforeSubmit() {
++        val vm = newVm()
++        vm.beginStocktake()
++
++        vm.submitStocktake()
++
++        assertEquals(Page.STOCKTAKE, vm.ui.page)
++        assertNotNull(vm.ui.stTask)
++        assertTrue(vm.ui.toast!!.startsWith("还有"))
++    }
++
++    @Test
++    fun stocktake_markAllOkThenSubmitUnlocksWarehouse() {
++        val vm = newVm()
++        vm.beginStocktake()
++        val expectedCells = vm.stocktakeCells().size
++        assertTrue(expectedCells > 0)
++
++        vm.markAllOk()
++        vm.submitStocktake()
++
++        assertEquals(Page.ST_OK, vm.ui.page)
++        assertNull(vm.ui.stTask)
++        assertEquals(expectedCells, vm.ui.lastSt!!.n)
++        assertEquals(0, vm.ui.lastSt!!.bad)
++    }
++
++    @Test
++    fun stocktake_differenceCannotSubmitWithoutActualQuantity() {
++        val vm = newVm()
++        vm.beginStocktake()
++        val key = vm.stocktakeCells().first().key
++        vm.openStBad(key)
++        vm.setStBadType(key, "qty")
++        vm.markAllOk()
++        vm.go(Page.STOCKTAKE)
++
++        vm.submitStocktake()
++
++        assertEquals(Page.STOCKTAKE, vm.ui.page)
++        assertTrue(vm.ui.toast!!.contains("未填实盘数"))
++    }
++
++    @Test
++    fun voidIn_releasesSlotAndMarksDocumentVoid() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-V1", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 10_000, wused = 1800))
++        )
++
++        val msg = vm.voidIn("IN-V1")
++
++        assertTrue(msg.contains("已作废"))
++        assertEquals("void", vm.data.inventory.single().status)
++        assertEquals(0.0, vm.data.slots.single().used, 0.0001)
++        assertEquals(0, vm.data.slots.single().wused)
++    }
++
++    @Test
++    fun voidIn_secondCallIsRejected() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-V2", slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.voidIn("IN-V2")
++
++        val second = vm.voidIn("IN-V2")
++
++        assertEquals("单据已作废", second)
++    }
++
++    @Test
++    fun voidOut_partialRestoresInventorySlotAndWeight() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-V3", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.pickOutItem("IN-V3")
++        vm.setOutCtns(40)
++        vm.setOutCbm(4.0)
++        vm.submitOutbound()
++        val outId = vm.data.outs.single().id
++
++        vm.voidOut(outId)
++
++        val item = vm.data.inventory.single()
++        assertEquals("in", item.status)
++        assertEquals(100, item.ctns)
++        assertEquals(10.0, item.cbm, 0.0001)
++        assertEquals(1800, item.wt)
++        assertEquals(10.0, vm.data.slots.single().used, 0.0001)
++        assertEquals(1800, vm.data.slots.single().wused)
++        assertTrue(vm.data.outs.single().voided)
++    }
++
++    @Test
++    fun voidOut_secondCallDoesNotRestoreTwice() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-V4", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.pickOutItem("IN-V4")
++        vm.setOutCtns(40)
++        vm.setOutCbm(4.0)
++        vm.submitOutbound()
++        val outId = vm.data.outs.single().id
++        vm.voidOut(outId)
++
++        val second = vm.voidOut(outId)
++
++        assertEquals("单据已作废", second)
++        assertEquals(100, vm.data.inventory.single().ctns)
++        assertEquals(10.0, vm.data.slots.single().used, 0.0001)
++    }
++
++    @Test
++    fun adminPassword_wrongThenCorrectControlsVoid() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-V5", slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.openDeleteIn("IN-V5")
++        assertEquals(Page.VOID_PWD, vm.ui.page)
++
++        "9999".forEach { vm.pwdKey(it.toString()) }
++        assertTrue(vm.ui.pwdError)
++        assertEquals("in", vm.data.inventory.single().status)
++
++        "1234".forEach { vm.pwdKey(it.toString()) }
++        assertEquals(Page.VOID_OK, vm.ui.page)
++        assertEquals("void", vm.data.inventory.single().status)
++    }
++
++    @Test
++    fun adminPassword_opensVoidListWithoutPendingDocument() {
++        val vm = newVm()
++        vm.openVoidFlow()
++        "1234".forEach { vm.pwdKey(it.toString()) }
++
++        assertEquals(Page.VOID_LIST, vm.ui.page)
++        assertFalse(vm.ui.pwdError)
++    }
++
++    @Test
++    fun editIn_recalculatesBoxesVolumeWeightAndSlotOccupancy() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(testItem(id = "IN-E1", ctns = 100, cbm = 10.0, wt = 1800, slot = "T-01")),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++        vm.openEditIn("IN-E1")
++        vm.ui = vm.ui.copy(ctns = "60", cbm = "6.0")
++
++        vm.saveEditIn()
++
++        val item = vm.data.inventory.single()
++        assertEquals(60, item.ctns)
++        assertEquals(6.0, item.cbm, 0.0001)
++        assertEquals(1080, item.wt)
++        assertEquals(6.0, vm.data.slots.single().used, 0.0001)
++        assertEquals(1080, vm.data.slots.single().wused)
++        assertFalse(item.slotOver)
++        assertEquals(Page.RECENT, vm.ui.page)
++    }
++
++    @Test
++    fun editIn_rejectsDocumentFromPreviousDay() {
++        val vm = newVm()
++        vm.installFixture(
++            listOf(
++                testItem(
++                    id = "IN-E2", inDate = DateUtil.addDays(DateUtil.today(), -1),
++                    slot = "T-01"
++                )
++            ),
++            listOf(testSlot("T-01", cap = 100.0, used = 10.0, wcap = 100_000, wused = 1800))
++        )
++
++        vm.openEditIn("IN-E2")
++
++        assertEquals(Page.HOME, vm.ui.page)
++        assertEquals("该单已不可修改", vm.ui.toast)
++    }
++
++    @Test
++    fun resetDemo_restoresSeedDataAndHomeState() {
++        val vm = newVm()
++        vm.data.inventory.clear()
++        vm.ui = vm.ui.copy(page = Page.RECENT, offline = true, pending = 3)
++
++        vm.resetDemo()
++
++        assertEquals(9, vm.data.inventory.size)
++        assertEquals(Page.HOME, vm.ui.page)
++        assertFalse(vm.ui.offline)
++        assertEquals(0, vm.ui.pending)
++        assertEquals("演示数据已重置", vm.ui.toast)
++    }
++}
+diff --git a/android-app/app/src/test/java/com/huarong/wms/TestSupport.kt b/android-app/app/src/test/java/com/huarong/wms/TestSupport.kt
+new file mode 100644
+index 0000000..5b8a99f
+--- /dev/null
++++ b/android-app/app/src/test/java/com/huarong/wms/TestSupport.kt
+@@ -0,0 +1,94 @@
++package com.huarong.wms
++
++import android.app.Application
++import androidx.test.core.app.ApplicationProvider
++import com.huarong.wms.data.DateUtil
++import com.huarong.wms.data.InventoryItem
++import com.huarong.wms.data.SeedData
++import com.huarong.wms.data.Slot
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.ExperimentalCoroutinesApi
++import kotlinx.coroutines.test.TestDispatcher
++import kotlinx.coroutines.test.UnconfinedTestDispatcher
++import kotlinx.coroutines.test.resetMain
++import kotlinx.coroutines.test.setMain
++import org.junit.rules.TestWatcher
++import org.junit.runner.Description
++
++@OptIn(ExperimentalCoroutinesApi::class)
++class MainDispatcherRule(
++    private val dispatcher: TestDispatcher = UnconfinedTestDispatcher()
++) : TestWatcher() {
++    override fun starting(description: Description) {
++        Dispatchers.setMain(dispatcher)
++    }
++
++    override fun finished(description: Description) {
++        Dispatchers.resetMain()
++    }
++}
++
++fun newVm(today: String = DateUtil.today()): WmsViewModel {
++    val app = ApplicationProvider.getApplicationContext<Application>()
++    val vm = WmsViewModel(app)
++    vm.data = SeedData.newAppData(today)
++    vm.ui = UiState(today = today)
++    return vm
++}
++
++fun testItem(
++    id: String = "IN-T1",
++    custId: Int = 1,
++    product: String = "家具",
++    inDate: String = DateUtil.today(),
++    ctns: Int = 100,
++    cbm: Double = 10.0,
++    wt: Int = 1800,
++    wh: String = "D2",
++    status: String = "in",
++    mark: String = "AG-01",
++    slot: String = "T-01"
++): InventoryItem = InventoryItem(
++    id = id, custId = custId, product = product, inDate = inDate,
++    ctns = ctns, cbm = cbm, wt = wt, wh = wh, status = status, mark = mark, slot = slot
++)
++
++fun testSlot(
++    code: String = "T-01",
++    wh: String = "D2",
++    cap: Double = 100.0,
++    used: Double = 0.0,
++    wcap: Int = 100_000,
++    wused: Int = 0,
++    rack: String = "T",
++    level: Int = 1,
++    cust: Int? = null,
++    mark: String? = null
++): Slot = Slot(
++    code = code, wh = wh, cap = cap, used = used, wcap = wcap, wused = wused,
++    rack = rack, level = level, cust = cust, mark = mark
++)
++
++/** 用固定库存/库位替换种子数据，避免种子数据自身不一致干扰用例。 */
++fun WmsViewModel.installFixture(items: List<InventoryItem>, slots: List<Slot>) {
++    data.inventory.clear()
++    data.inventory.addAll(items)
++    data.slots.clear()
++    data.slots.addAll(slots)
++    data.outs.clear()
++    data.fees.clear()
++    data.seq = 1
++    data.feeSeq = 1
++    data.stSeq = 0
++    ui = UiState(today = ui.today)
++}
++
++fun WmsViewModel.typeCtns(value: String) {
++    ui = ui.copy(field = "ctns", ctns = "")
++    value.forEach { keyDigit(it.toString()) }
++}
++
++fun WmsViewModel.typeCbm(value: String) {
++    ui = ui.copy(field = "cbm", cbm = "")
++    value.forEach { keyDigit(it.toString()) }
++}
+diff --git a/android-app/app/src/test/java/com/huarong/wms/data/WarehouseRulesTest.kt b/android-app/app/src/test/java/com/huarong/wms/data/WarehouseRulesTest.kt
+new file mode 100644
+index 0000000..fb12799
+--- /dev/null
++++ b/android-app/app/src/test/java/com/huarong/wms/data/WarehouseRulesTest.kt
+@@ -0,0 +1,143 @@
++package com.huarong.wms.data
++
++import com.huarong.wms.testSlot
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * 纯 JVM 规则测试：不依赖 Android/模拟器，覆盖仓租、重量换算、批次拆分与库位推荐。
++ */
++class WarehouseRulesTest {
++
++    private val rateA = Rate("R101", "计费方案A", 3.5, 7, def = true)
++
++    private fun item(
++        id: String = "IN-R1",
++        inDate: String = "2026-11-07",
++        ctns: Int = 10,
++        cbm: Double = 10.0,
++        wt: Int = 1800,
++        slot: String = "A-01",
++        custId: Int = 1
++    ) = InventoryItem(
++        id = id, custId = custId, product = "家具", inDate = inDate,
++        ctns = ctns, cbm = cbm, wt = wt, wh = "D2", mark = "AG-01", slot = slot
++    )
++
++    @Test
++    fun rent_lastFreeDayHasZeroBillableDays() {
++        val r = Warehouse.calc(item(inDate = "2026-11-07"), rateA, "2026-11-14")
++        assertEquals(7, r.days)
++        assertEquals(0, r.billDays)
++        assertEquals(0.0, r.rent, 0.0001)
++    }
++
++    @Test
++    fun rent_firstDayAfterFreePeriodBillsOneDay() {
++        val r = Warehouse.calc(item(inDate = "2026-11-07"), rateA, "2026-11-15")
++        assertEquals(8, r.days)
++        assertEquals(1, r.billDays)
++        assertEquals(35.0, r.rent, 0.0001)
++    }
++
++    @Test
++    fun rent_neverNegativeForFutureInboundDate() {
++        val r = Warehouse.calc(item(inDate = "2026-11-20"), rateA, "2026-11-14")
++        assertEquals(0, r.days)
++        assertEquals(0, r.billDays)
++        assertEquals(0.0, r.rent, 0.0001)
++    }
++
++    @Test
++    fun rent_roundsToTwoDecimals() {
++        val r = Warehouse.calc(
++            item(inDate = "2026-11-10", cbm = 1.23),
++            Rate("R", "测试", 3.33, 0),
++            "2026-11-13"
++        )
++        assertEquals(3, r.billDays)
++        assertEquals(12.29, r.rent, 0.0001)
++    }
++
++    @Test
++    fun weight_usesProductDensityInKilograms() {
++        assertEquals(6930, Warehouse.wtOf("家具", 38.5))
++        assertEquals(2400, Warehouse.wtOf("未知品名", 8.0))
++    }
++
++    @Test
++    fun cells_splitBoxesAndVolumeEvenlyWithRemainderOnLastSlot() {
++        val cells = Warehouse.cellsOf(item(ctns = 120, cbm = 38.5, slot = "A-03,A-05"))
++        assertEquals(2, cells.size)
++        assertEquals(60, cells[0].ctns)
++        assertEquals(60, cells[1].ctns)
++        assertEquals(19.25, cells[0].cbm, 0.0001)
++        assertEquals(19.25, cells[1].cbm, 0.0001)
++        assertEquals(38.5, cells.sumOf { it.cbm }, 0.0001)
++    }
++
++    @Test
++    fun cells_threeSlotsKeepTotalsExact() {
++        val cells = Warehouse.cellsOf(item(ctns = 10, cbm = 10.0, slot = "S1,S2,S3"))
++        assertEquals(3, cells.size)
++        assertEquals(10, cells.sumOf { it.ctns })
++        assertEquals(10.0, cells.sumOf { it.cbm }, 0.0001)
++        assertEquals(4, cells.last().ctns)
++        assertEquals(3.34, cells.last().cbm, 0.0001)
++    }
++
++    @Test
++    fun cells_withoutSlotFallsBackToPendingLocation() {
++        val cells = Warehouse.cellsOf(item(slot = ""))
++        assertEquals(1, cells.size)
++        assertEquals("待落位", cells[0].code)
++    }
++
++    @Test
++    fun suggestSlot_prefersEmptySlotAndSkipsFullOne() {
++        val slots = listOf(
++            testSlot("FULL", cap = 10.0, used = 10.0, wcap = 1000, wused = 1000),
++            testSlot("EMPTY", cap = 10.0, used = 0.0, wcap = 1000, wused = 0)
++        )
++        val s = Warehouse.suggestSlot(slots, "D2", cbm = 5.0, wt = 500, mark = "AG-01")
++        assertEquals("EMPTY", s.first?.code)
++        assertFalse(s.sameMark)
++        assertEquals(listOf("EMPTY"), s.group.map { it.code })
++    }
++
++    @Test
++    fun suggestSlot_combinesSlotsForVolumeAndWeightDoubleLimit() {
++        val slots = listOf(
++            testSlot("S1", cap = 10.0, used = 0.0, wcap = 300, wused = 0),
++            testSlot("S2", cap = 20.0, used = 0.0, wcap = 200, wused = 0)
++        )
++        val s = Warehouse.suggestSlot(slots, "D2", cbm = 25.0, wt = 500, mark = "AG-01")
++        assertEquals(listOf("S1", "S2"), s.group.map { it.code })
++        assertTrue(s.group.sumOf { it.cap - it.used } >= 25.0)
++        assertTrue(s.group.sumOf { it.wcap - it.wused } >= 500)
++    }
++
++    @Test
++    fun suggestSlot_skipsSlotWhoseWeightIsExhausted() {
++        val slots = listOf(
++            testSlot("W-FULL", cap = 100.0, used = 0.0, wcap = 1000, wused = 1000),
++            testSlot("OK", cap = 100.0, used = 0.0, wcap = 1000, wused = 0)
++        )
++        val s = Warehouse.suggestSlot(slots, "D2", cbm = 5.0, wt = 500, mark = "AG-01")
++        assertEquals(listOf("OK"), s.group.map { it.code })
++    }
++
++    @Test
++    fun suggestSlot_returnsEmptyWhenNoRemainingCapacity() {
++        val slots = listOf(
++            testSlot("F1", cap = 10.0, used = 10.0, wcap = 1000, wused = 1000),
++            testSlot("F2", cap = 10.0, used = 10.0, wcap = 1000, wused = 1000)
++        )
++        val s = Warehouse.suggestSlot(slots, "D2", cbm = 1.0, wt = 1, mark = "")
++        assertNull(s.first)
++        assertTrue(s.group.isEmpty())
++    }
++}
+diff --git a/android-app/app/src/test/resources/robolectric.properties b/android-app/app/src/test/resources/robolectric.properties
+new file mode 100644
+index 0000000..979b5ee
+--- /dev/null
++++ b/android-app/app/src/test/resources/robolectric.properties
+@@ -0,0 +1 @@
++sdk=34

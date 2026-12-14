@@ -24,6 +24,8 @@ fun WmsViewModel.beginStocktake() {
     data.stSeq++
     val d = ui.today
     val no = "ST-" + d.substring(5, 7) + d.substring(8, 10) + "-" + String.format("%02d", data.stSeq)
+    data.stTaskNo = no
+    data.stTaskStart = d
     ui = ui.copy(
         stTask = StTask(no, d), stStatus = emptyMap(), stQty = emptyMap(),
         stCbm = emptyMap(), stSlot = emptyMap(), stQtyId = null, stBadId = null,
@@ -153,6 +155,8 @@ fun WmsViewModel.submitStocktake() {
         toast("还有 $missing 项未填实盘数或实际库位")
         return
     }
+    data.stTaskNo = null
+    data.stTaskStart = null
     ui = ui.copy(
         lastSt = StResult(task.no, data.device.wh ?: "", ui.today, cells.size, bad.size),
         stTask = null, stStatus = emptyMap(), stQty = emptyMap(), stCbm = emptyMap(),

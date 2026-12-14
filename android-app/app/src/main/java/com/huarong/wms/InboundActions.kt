@@ -12,6 +12,10 @@ import androidx.lifecycle.viewModelScope
 /* ---------- 入库：客户 → 品名 → 数量 → 核对/杂费 → 库位 → 成功 ---------- */
 
 fun WmsViewModel.startInbound(backfill: Boolean) {
+    if (ui.stTask != null) {
+        toast("盘点进行中，本仓暂不能入库")
+        return
+    }
     ui = ui.copy(
         custId = null, product = null, ctns = "", cbm = "", field = "ctns",
         mark = "", slots = emptyList(), slotPending = false, slotStep = "check",
@@ -183,6 +187,10 @@ fun WmsViewModel.setSlotPending(pending: Boolean) {
 }
 
 fun WmsViewModel.submitInbound() {
+    if (ui.stTask != null) {
+        toast("盘点进行中，本仓暂不能入库")
+        return
+    }
     val custId = ui.custId ?: return
     val product = ui.product ?: return
     val wh = data.device.wh ?: return

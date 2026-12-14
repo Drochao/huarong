@@ -8,7 +8,8 @@ object SeedData {
         fun d(s: String) = DateUtil.addDays(s, offset)
 
         val inventory = mutableListOf(
-            InventoryItem("IN-0912", 1, "家具", d("2026-09-12"), 120, 38.5, 6930, "D2", mark = "AG-02", slot = "A-03,A-05"),
+            // 38.5 方 / 6930kg 实际占用在 B-02（见下方 slots），记录库位须与占用一致
+            InventoryItem("IN-0912", 1, "家具", d("2026-09-12"), 120, 38.5, 6930, "D2", mark = "AG-02", slot = "B-02"),
             InventoryItem("IN-0928", 2, "五金", d("2026-09-28"), 80, 22.0, 12100, "D2", mark = "HX-01", slot = "A-06"),
             InventoryItem("IN-1002", 1, "纸箱", d("2026-10-02"), 200, 41.2, 3708, "D2", mark = "AG-03", slot = "B-05"),
             InventoryItem("IN-1015", 2, "电器", d("2026-10-15"), 30, 16.8, 4200, "D3", status = "out", mark = "HX-01", slot = ""),

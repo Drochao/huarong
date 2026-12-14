@@ -113,7 +113,10 @@ data class AppData(
     var device: DeviceInfo = DeviceInfo(),
     var seq: Int = 1,
     var feeSeq: Int = 1,
-    var stSeq: Int = 0
+    var stSeq: Int = 0,
+    /** 未完成盘点任务的单号与开始日期，落盘后重启仍保持仓库锁定 */
+    var stTaskNo: String? = null,
+    var stTaskStart: String? = null
 )
 
 data class DraftFee(

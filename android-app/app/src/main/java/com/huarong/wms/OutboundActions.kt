@@ -73,21 +73,36 @@ fun WmsViewModel.submitOutbound() {
     if (outCbm < 0) outCbm = 0.0
     if (outCbm > item.cbm) outCbm = item.cbm
     outCbm = Warehouse.round2(outCbm)
+    if (outCbm <= 0) {
+        toast("请填写出库体积，0 方不能出库")
+        return
+    }
+    // 箱数与方数必须同进同退：要么整单出完，要么都还有剩余，否则会留下 0 箱在库或 0 方在库的异常批次
+    val fullCtns = n >= total
+    val fullCbm = outCbm >= item.cbm - 0.0001
+    if (fullCtns != fullCbm) {
+        toast("箱数与方数需同时出完，请核对后重填")
+        return
+    }
 
     val outWt = Warehouse.wtOf(item.product, outCbm)
     val cust = Warehouse.customer(item.custId) ?: return
     val rate = Warehouse.rateOf(cust, ui.outRateId)
     val calc = Warehouse.calc(item, rate, ui.today)
     val rent = Warehouse.round2(calc.billDays * outCbm * rate.price)
-    val part = n < total || outCbm < item.cbm
-    val restCtns = total - n
-    val restCbm = Warehouse.round2(item.cbm - outCbm)
+    val part = !fullCtns
+    val restCtns = if (part) total - n else 0
+    val restCbm = if (part) Warehouse.round2(item.cbm - outCbm) else 0.0
 
     if (part) {
         item.ctns = restCtns
         item.cbm = restCbm
         item.wt = Math.max(0, item.wt - outWt)
     } else {
+        // 整单出库：数量清零并关闭批次，出库量以出库单为准，作废时按出库单恢复，避免重复累加
+        item.ctns = 0
+        item.cbm = 0.0
+        item.wt = 0
         item.status = "out"
     }
     val slotCodes = item.slot.split(",").filter { it.isNotBlank() }

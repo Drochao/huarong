@@ -1,0 +1,60 @@
+华荣仓储安卓客户端 · step2 全量测试逐用例结果
+命令: cd android-app && ./gradlew :app:testDebugUnitTest --rerun-tasks
+
+com.huarong.wms.DefectProbeTest: tests=9 failures=0 errors=0 time=2.73s
+  PASS stocktake_blocksInboundAsWell
+  PASS voidFullOutbound_restoresOriginalQuantityNotDouble
+  PASS seedData_inventoryAllocationsMatchSlotOccupancy
+  PASS stocktakeLock_survivesProcessRestart
+  PASS zeroVolumeOutbound_isRejected
+  PASS voidInOnFullyOutboundItem_isRejectedAndDoesNotTouchSlot
+  PASS suggestSlot_sameMarkSuggestionStillRespectsCapacity
+  PASS editToExactSlotCapacity_isNotFlaggedOver
+  PASS outbound_allBoxesButPartialVolume_doesNotLeaveZeroBoxLiveItem
+
+com.huarong.wms.InboundFlowTest: tests=6 failures=0 errors=0 time=0.137s
+  PASS densityWeightMatchesSlotWeightAccounting
+  PASS inbound_missingVolumeStaysOnInputStepWithToast
+  PASS inbound_overCapacityIsFlaggedButStillSaved
+  PASS inbound_slotPendingStillCreatesItemWithoutOccupyingSlot
+  PASS threeStepInbound_writesInventoryAndOccupiesSlot
+  PASS keypad_limitsBoxesToFourDigitsAndVolumeToTwoDecimals
+
+com.huarong.wms.OutboundFlowTest: tests=6 failures=0 errors=0 time=0.164s
+  PASS fullOutbound_closesItemAndReleasesWholeSlot
+  PASS allOutButtonResetsSelectionToFullInventory
+  PASS outboundInputIsClampedToInventoryBounds
+  PASS outbound_settlesUnpaidFeesOfCustomer
+  PASS twoStepOutbound_partialDeductsBoxesVolumeWeightAndSlot
+  PASS partialOutbound_multipleSlotsDeductsEvenlyAcrossSlots
+
+com.huarong.wms.StocktakeAndVoidTest: tests=13 failures=0 errors=0 time=0.258s
+  PASS stocktake_differenceCannotSubmitWithoutActualQuantity
+  PASS editIn_rejectsDocumentFromPreviousDay
+  PASS stocktake_requiresEveryCellBeforeSubmit
+  PASS stocktake_markAllOkThenSubmitUnlocksWarehouse
+  PASS voidOut_partialRestoresInventorySlotAndWeight
+  PASS adminPassword_opensVoidListWithoutPendingDocument
+  PASS editIn_recalculatesBoxesVolumeWeightAndSlotOccupancy
+  PASS stocktake_blocksOutboundStart
+  PASS resetDemo_restoresSeedDataAndHomeState
+  PASS voidIn_releasesSlotAndMarksDocumentVoid
+  PASS adminPassword_wrongThenCorrectControlsVoid
+  PASS voidOut_secondCallDoesNotRestoreTwice
+  PASS voidIn_secondCallIsRejected
+
+com.huarong.wms.data.WarehouseRulesTest: tests=12 failures=0 errors=0 time=0.021s
+  PASS rent_roundsToTwoDecimals
+  PASS suggestSlot_prefersEmptySlotAndSkipsFullOne
+  PASS suggestSlot_skipsSlotWhoseWeightIsExhausted
+  PASS weight_usesProductDensityInKilograms
+  PASS rent_lastFreeDayHasZeroBillableDays
+  PASS cells_withoutSlotFallsBackToPendingLocation
+  PASS rent_firstDayAfterFreePeriodBillsOneDay
+  PASS suggestSlot_combinesSlotsForVolumeAndWeightDoubleLimit
+  PASS suggestSlot_returnsEmptyWhenNoRemainingCapacity
+  PASS rent_neverNegativeForFutureInboundDate
+  PASS cells_splitBoxesAndVolumeEvenlyWithRemainderOnLastSlot
+  PASS cells_threeSlotsKeepTotalsExact
+
+合计: 46 个用例, 失败 0 个

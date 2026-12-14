@@ -88,8 +88,9 @@ fun WmsViewModel.saveEditIn() {
     item.mark = ui.mark
     item.slot = ui.editSlots.joinToString(",")
     item.slotOver = ui.editSlots.any { code ->
-        val s = data.slots.firstOrNull { it.wh == wh && it.code == code }
-        s != null && (s.cap - s.used < perCbm || s.wcap - s.wused < perWt)
+        val s = data.slots.firstOrNull { it.wh == wh && it.code == code } ?: return@any false
+        // 加完占用后再判断是否真的超出，恰好填满容量（used == cap）不算超限
+        s.used > s.cap + 0.0001 || s.wused > s.wcap
     }
     save()
     val slotText = ui.editSlots.joinToString("、").ifEmpty { "待定" }
@@ -142,6 +143,9 @@ fun WmsViewModel.pickVoid(kind: String, id: String) {
 fun WmsViewModel.voidIn(id: String): String {
     val item = data.inventory.firstOrNull { it.id == id } ?: return "单据不存在"
     if (item.status == "void") return "单据已作废"
+    // 已整单出库或已有出库记录时不可直接作废，否则会二次扣减库位占用、吞掉其他货物的容量
+    if (outRefs(id) > 0) return "该单已有出库记录，请先作出库作废"
+    if (item.status != "in") return "该单已出库，不能直接作废"
     val codes = item.slot.split(",").filter { it.isNotBlank() }
     if (codes.isNotEmpty()) {
         val eachCbm = item.cbm / codes.size

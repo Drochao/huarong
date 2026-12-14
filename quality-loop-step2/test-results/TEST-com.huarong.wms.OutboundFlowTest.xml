@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.huarong.wms.OutboundFlowTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-14T14:51:45" hostname="team-5-rmkjp" time="0.164">
+  <properties/>
+  <testcase name="fullOutbound_closesItemAndReleasesWholeSlot" classname="com.huarong.wms.OutboundFlowTest" time="0.032"/>
+  <testcase name="allOutButtonResetsSelectionToFullInventory" classname="com.huarong.wms.OutboundFlowTest" time="0.033"/>
+  <testcase name="outboundInputIsClampedToInventoryBounds" classname="com.huarong.wms.OutboundFlowTest" time="0.021"/>
+  <testcase name="outbound_settlesUnpaidFeesOfCustomer" classname="com.huarong.wms.OutboundFlowTest" time="0.023"/>
+  <testcase name="twoStepOutbound_partialDeductsBoxesVolumeWeightAndSlot" classname="com.huarong.wms.OutboundFlowTest" time="0.031"/>
+  <testcase name="partialOutbound_multipleSlotsDeductsEvenlyAcrossSlots" classname="com.huarong.wms.OutboundFlowTest" time="0.022"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

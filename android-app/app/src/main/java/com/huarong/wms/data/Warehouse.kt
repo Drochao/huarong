@@ -112,10 +112,12 @@ object Warehouse {
         val list = slots.filter { it.wh == wh }
         val fit = list.filter { it.cap - it.used > 0 && it.wcap - it.wused > 0 }
         val same = fit.filter { it.mark == mark }
-        if (same.isNotEmpty()) {
-            val group = same.filter { it.cap - it.used >= cbm && it.wcap - it.wused >= wt }
-            return SlotSuggestion(same.first(), true, group.ifEmpty { listOf(same.first()) })
+        val sameFit = same.filter { it.cap - it.used >= cbm && it.wcap - it.wused >= wt }
+        if (sameFit.isNotEmpty()) {
+            // 同唛头优先，但必须满足体积与承重双上限
+            return SlotSuggestion(sameFit.first(), true, sameFit)
         }
+        // 同唛头库位都放不下时，回退到全量库位组合，不返回容量不足的单库位
         val empty = fit.filter { it.used <= 0 && it.wused <= 0 }
         val ordered = empty + fit.filter { it !in empty }
         val group = mutableListOf<Slot>()

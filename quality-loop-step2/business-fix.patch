@@ -1,0 +1,212 @@
+diff --git a/android-app/app/src/main/java/com/huarong/wms/InboundActions.kt b/android-app/app/src/main/java/com/huarong/wms/InboundActions.kt
+index 1da8782..66141d3 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/InboundActions.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/InboundActions.kt
+@@ -12,6 +12,10 @@ import androidx.lifecycle.viewModelScope
+ /* ---------- 入库：客户 → 品名 → 数量 → 核对/杂费 → 库位 → 成功 ---------- */
+ 
+ fun WmsViewModel.startInbound(backfill: Boolean) {
++    if (ui.stTask != null) {
++        toast("盘点进行中，本仓暂不能入库")
++        return
++    }
+     ui = ui.copy(
+         custId = null, product = null, ctns = "", cbm = "", field = "ctns",
+         mark = "", slots = emptyList(), slotPending = false, slotStep = "check",
+@@ -183,6 +187,10 @@ fun WmsViewModel.setSlotPending(pending: Boolean) {
+ }
+ 
+ fun WmsViewModel.submitInbound() {
++    if (ui.stTask != null) {
++        toast("盘点进行中，本仓暂不能入库")
++        return
++    }
+     val custId = ui.custId ?: return
+     val product = ui.product ?: return
+     val wh = data.device.wh ?: return
+diff --git a/android-app/app/src/main/java/com/huarong/wms/OutboundActions.kt b/android-app/app/src/main/java/com/huarong/wms/OutboundActions.kt
+index 8c81e37..056e8c0 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/OutboundActions.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/OutboundActions.kt
+@@ -73,21 +73,36 @@ fun WmsViewModel.submitOutbound() {
+     if (outCbm < 0) outCbm = 0.0
+     if (outCbm > item.cbm) outCbm = item.cbm
+     outCbm = Warehouse.round2(outCbm)
++    if (outCbm <= 0) {
++        toast("请填写出库体积，0 方不能出库")
++        return
++    }
++    // 箱数与方数必须同进同退：要么整单出完，要么都还有剩余，否则会留下 0 箱在库或 0 方在库的异常批次
++    val fullCtns = n >= total
++    val fullCbm = outCbm >= item.cbm - 0.0001
++    if (fullCtns != fullCbm) {
++        toast("箱数与方数需同时出完，请核对后重填")
++        return
++    }
+ 
+     val outWt = Warehouse.wtOf(item.product, outCbm)
+     val cust = Warehouse.customer(item.custId) ?: return
+     val rate = Warehouse.rateOf(cust, ui.outRateId)
+     val calc = Warehouse.calc(item, rate, ui.today)
+     val rent = Warehouse.round2(calc.billDays * outCbm * rate.price)
+-    val part = n < total || outCbm < item.cbm
+-    val restCtns = total - n
+-    val restCbm = Warehouse.round2(item.cbm - outCbm)
++    val part = !fullCtns
++    val restCtns = if (part) total - n else 0
++    val restCbm = if (part) Warehouse.round2(item.cbm - outCbm) else 0.0
+ 
+     if (part) {
+         item.ctns = restCtns
+         item.cbm = restCbm
+         item.wt = Math.max(0, item.wt - outWt)
+     } else {
++        // 整单出库：数量清零并关闭批次，出库量以出库单为准，作废时按出库单恢复，避免重复累加
++        item.ctns = 0
++        item.cbm = 0.0
++        item.wt = 0
+         item.status = "out"
+     }
+     val slotCodes = item.slot.split(",").filter { it.isNotBlank() }
+diff --git a/android-app/app/src/main/java/com/huarong/wms/RecordActions.kt b/android-app/app/src/main/java/com/huarong/wms/RecordActions.kt
+index 1030faa..c3ead05 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/RecordActions.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/RecordActions.kt
+@@ -88,8 +88,9 @@ fun WmsViewModel.saveEditIn() {
+     item.mark = ui.mark
+     item.slot = ui.editSlots.joinToString(",")
+     item.slotOver = ui.editSlots.any { code ->
+-        val s = data.slots.firstOrNull { it.wh == wh && it.code == code }
+-        s != null && (s.cap - s.used < perCbm || s.wcap - s.wused < perWt)
++        val s = data.slots.firstOrNull { it.wh == wh && it.code == code } ?: return@any false
++        // 加完占用后再判断是否真的超出，恰好填满容量（used == cap）不算超限
++        s.used > s.cap + 0.0001 || s.wused > s.wcap
+     }
+     save()
+     val slotText = ui.editSlots.joinToString("、").ifEmpty { "待定" }
+@@ -142,6 +143,9 @@ fun WmsViewModel.pickVoid(kind: String, id: String) {
+ fun WmsViewModel.voidIn(id: String): String {
+     val item = data.inventory.firstOrNull { it.id == id } ?: return "单据不存在"
+     if (item.status == "void") return "单据已作废"
++    // 已整单出库或已有出库记录时不可直接作废，否则会二次扣减库位占用、吞掉其他货物的容量
++    if (outRefs(id) > 0) return "该单已有出库记录，请先作出库作废"
++    if (item.status != "in") return "该单已出库，不能直接作废"
+     val codes = item.slot.split(",").filter { it.isNotBlank() }
+     if (codes.isNotEmpty()) {
+         val eachCbm = item.cbm / codes.size
+diff --git a/android-app/app/src/main/java/com/huarong/wms/StocktakeActions.kt b/android-app/app/src/main/java/com/huarong/wms/StocktakeActions.kt
+index acae77a..c7e71af 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/StocktakeActions.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/StocktakeActions.kt
+@@ -24,6 +24,8 @@ fun WmsViewModel.beginStocktake() {
+     data.stSeq++
+     val d = ui.today
+     val no = "ST-" + d.substring(5, 7) + d.substring(8, 10) + "-" + String.format("%02d", data.stSeq)
++    data.stTaskNo = no
++    data.stTaskStart = d
+     ui = ui.copy(
+         stTask = StTask(no, d), stStatus = emptyMap(), stQty = emptyMap(),
+         stCbm = emptyMap(), stSlot = emptyMap(), stQtyId = null, stBadId = null,
+@@ -153,6 +155,8 @@ fun WmsViewModel.submitStocktake() {
+         toast("还有 $missing 项未填实盘数或实际库位")
+         return
+     }
++    data.stTaskNo = null
++    data.stTaskStart = null
+     ui = ui.copy(
+         lastSt = StResult(task.no, data.device.wh ?: "", ui.today, cells.size, bad.size),
+         stTask = null, stStatus = emptyMap(), stQty = emptyMap(), stCbm = emptyMap(),
+diff --git a/android-app/app/src/main/java/com/huarong/wms/WmsViewModel.kt b/android-app/app/src/main/java/com/huarong/wms/WmsViewModel.kt
+index c01b04e..e6fc4cc 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/WmsViewModel.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/WmsViewModel.kt
+@@ -15,9 +15,20 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
+     private val repo = WmsRepository(app)
+ 
+     internal var data: AppData = repo.load()
+-    internal var ui by mutableStateOf(UiState(today = DateUtil.today()).let {
+-        if (data.device.bound) it else it.copy(page = Page.BIND)
+-    })
++    internal var ui by mutableStateOf(
++        UiState(today = DateUtil.today()).let { st ->
++            val taskNo = data.stTaskNo
++            when {
++                !data.device.bound -> st.copy(page = Page.BIND)
++                // 盘点任务已落盘：重启后恢复锁定，不允许静默解锁
++                taskNo != null -> st.copy(
++                    stTask = StTask(taskNo, data.stTaskStart ?: st.today),
++                    page = Page.STOCKTAKE
++                )
++                else -> st
++            }
++        }
++    )
+ 
+     val today: String get() = ui.today
+ 
+diff --git a/android-app/app/src/main/java/com/huarong/wms/data/Models.kt b/android-app/app/src/main/java/com/huarong/wms/data/Models.kt
+index b668799..392ecd9 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/data/Models.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/data/Models.kt
+@@ -113,7 +113,10 @@ data class AppData(
+     var device: DeviceInfo = DeviceInfo(),
+     var seq: Int = 1,
+     var feeSeq: Int = 1,
+-    var stSeq: Int = 0
++    var stSeq: Int = 0,
++    /** 未完成盘点任务的单号与开始日期，落盘后重启仍保持仓库锁定 */
++    var stTaskNo: String? = null,
++    var stTaskStart: String? = null
+ )
+ 
+ data class DraftFee(
+diff --git a/android-app/app/src/main/java/com/huarong/wms/data/SeedData.kt b/android-app/app/src/main/java/com/huarong/wms/data/SeedData.kt
+index 5f0cf17..1b36528 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/data/SeedData.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/data/SeedData.kt
+@@ -8,7 +8,8 @@ object SeedData {
+         fun d(s: String) = DateUtil.addDays(s, offset)
+ 
+         val inventory = mutableListOf(
+-            InventoryItem("IN-0912", 1, "家具", d("2026-09-12"), 120, 38.5, 6930, "D2", mark = "AG-02", slot = "A-03,A-05"),
++            // 38.5 方 / 6930kg 实际占用在 B-02（见下方 slots），记录库位须与占用一致
++            InventoryItem("IN-0912", 1, "家具", d("2026-09-12"), 120, 38.5, 6930, "D2", mark = "AG-02", slot = "B-02"),
+             InventoryItem("IN-0928", 2, "五金", d("2026-09-28"), 80, 22.0, 12100, "D2", mark = "HX-01", slot = "A-06"),
+             InventoryItem("IN-1002", 1, "纸箱", d("2026-10-02"), 200, 41.2, 3708, "D2", mark = "AG-03", slot = "B-05"),
+             InventoryItem("IN-1015", 2, "电器", d("2026-10-15"), 30, 16.8, 4200, "D3", status = "out", mark = "HX-01", slot = ""),
+diff --git a/android-app/app/src/main/java/com/huarong/wms/data/Warehouse.kt b/android-app/app/src/main/java/com/huarong/wms/data/Warehouse.kt
+index 45d8dcc..ff6b9ce 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/data/Warehouse.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/data/Warehouse.kt
+@@ -112,10 +112,12 @@ object Warehouse {
+         val list = slots.filter { it.wh == wh }
+         val fit = list.filter { it.cap - it.used > 0 && it.wcap - it.wused > 0 }
+         val same = fit.filter { it.mark == mark }
+-        if (same.isNotEmpty()) {
+-            val group = same.filter { it.cap - it.used >= cbm && it.wcap - it.wused >= wt }
+-            return SlotSuggestion(same.first(), true, group.ifEmpty { listOf(same.first()) })
++        val sameFit = same.filter { it.cap - it.used >= cbm && it.wcap - it.wused >= wt }
++        if (sameFit.isNotEmpty()) {
++            // 同唛头优先，但必须满足体积与承重双上限
++            return SlotSuggestion(sameFit.first(), true, sameFit)
+         }
++        // 同唛头库位都放不下时，回退到全量库位组合，不返回容量不足的单库位
+         val empty = fit.filter { it.used <= 0 && it.wused <= 0 }
+         val ordered = empty + fit.filter { it !in empty }
+         val group = mutableListOf<Slot>()
+diff --git a/android-app/app/src/main/java/com/huarong/wms/ui/VoidScreens.kt b/android-app/app/src/main/java/com/huarong/wms/ui/VoidScreens.kt
+index 6faa53e..28e1ec8 100644
+--- a/android-app/app/src/main/java/com/huarong/wms/ui/VoidScreens.kt
++++ b/android-app/app/src/main/java/com/huarong/wms/ui/VoidScreens.kt
+@@ -92,7 +92,10 @@ fun VoidPwdScreen(vm: WmsViewModel) {
+ fun VoidListScreen(vm: WmsViewModel) {
+     val ui = vm.ui
+     val wh = vm.data.device.wh
+-    val ins = vm.data.inventory.filter { it.inDate == ui.today && it.status != "void" && it.wh == wh }
++    // 只有仍在库且没有未作废出库记录的入库单才能直接作废
++    val ins = vm.data.inventory.filter {
++        it.inDate == ui.today && it.status == "in" && vm.outRefs(it.id) == 0 && it.wh == wh
++    }
+     val outs = vm.data.outs.filter { it.date == ui.today && !it.voided && it.wh == wh }
+ 
+     Column(
