@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.huarong.wms.StocktakeAndVoidTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-14T14:41:01" hostname="team-5-5t565" time="0.258">
+  <properties/>
+  <testcase name="stocktake_differenceCannotSubmitWithoutActualQuantity" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.023"/>
+  <testcase name="editIn_rejectsDocumentFromPreviousDay" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.02"/>
+  <testcase name="stocktake_requiresEveryCellBeforeSubmit" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.023"/>
+  <testcase name="stocktake_markAllOkThenSubmitUnlocksWarehouse" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.026"/>
+  <testcase name="voidOut_partialRestoresInventorySlotAndWeight" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.017"/>
+  <testcase name="adminPassword_opensVoidListWithoutPendingDocument" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.017"/>
+  <testcase name="editIn_recalculatesBoxesVolumeWeightAndSlotOccupancy" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.017"/>
+  <testcase name="stocktake_blocksOutboundStart" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.016"/>
+  <testcase name="resetDemo_restoresSeedDataAndHomeState" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.02"/>
+  <testcase name="voidIn_releasesSlotAndMarksDocumentVoid" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.019"/>
+  <testcase name="adminPassword_wrongThenCorrectControlsVoid" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.025"/>
+  <testcase name="voidOut_secondCallDoesNotRestoreTwice" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.018"/>
+  <testcase name="voidIn_secondCallIsRejected" classname="com.huarong.wms.StocktakeAndVoidTest" time="0.017"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

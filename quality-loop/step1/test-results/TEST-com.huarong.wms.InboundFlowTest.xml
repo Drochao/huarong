@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.huarong.wms.InboundFlowTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-14T14:41:01" hostname="team-5-5t565" time="0.149">
+  <properties/>
+  <testcase name="densityWeightMatchesSlotWeightAccounting" classname="com.huarong.wms.InboundFlowTest" time="0.028"/>
+  <testcase name="inbound_missingVolumeStaysOnInputStepWithToast" classname="com.huarong.wms.InboundFlowTest" time="0.019"/>
+  <testcase name="inbound_overCapacityIsFlaggedButStillSaved" classname="com.huarong.wms.InboundFlowTest" time="0.021"/>
+  <testcase name="inbound_slotPendingStillCreatesItemWithoutOccupyingSlot" classname="com.huarong.wms.InboundFlowTest" time="0.021"/>
+  <testcase name="threeStepInbound_writesInventoryAndOccupiesSlot" classname="com.huarong.wms.InboundFlowTest" time="0.03"/>
+  <testcase name="keypad_limitsBoxesToFourDigitsAndVolumeToTwoDecimals" classname="com.huarong.wms.InboundFlowTest" time="0.028"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
