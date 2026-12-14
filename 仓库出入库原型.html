@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓库 · 出入库原型</title>
+<style>
+  :root{
+    --bg:#0e1319; --panel:#161d26; --line:#263140; --ink:#e8eef6; --dim:#8fa0b5;
+    --green:#137a4b; --blue:#1d5fbf; --amber:#b06b00; --red:#c0392b;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2634,#0e1319 60%);
+    color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  button{font-family:inherit;}
+  .console{display:flex;flex-direction:column;height:100%;}
+  .top{
+    flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:12px 18px;
+    border-bottom:1px solid var(--line);background:rgba(16,22,30,.9);backdrop-filter:blur(8px);
+  }
+  .brand{font-weight:800;font-size:14px;letter-spacing:.02em;white-space:nowrap;}
+  .brand small{display:block;font-weight:500;color:var(--dim);font-size:11px;letter-spacing:.06em;}
+  .sw{display:flex;gap:6px;background:#0b1118;border:1px solid var(--line);padding:4px;border-radius:10px;}
+  .swb{
+    border:none;background:transparent;color:var(--dim);font-size:12.5px;font-weight:600;
+    padding:8px 13px;border-radius:7px;cursor:pointer;white-space:nowrap;
+  }
+  .swb.on{background:#22303f;color:#fff;}
+  .swb:hover{color:#fff;}
+  .top-actions{margin-left:auto;display:flex;align-items:center;gap:12px;}
+  .clock{font-family:var(--mono);font-size:11.5px;color:var(--dim);}
+  .ghost{
+    background:transparent;border:1px solid var(--line);color:var(--dim);font-size:12px;
+    padding:7px 12px;border-radius:8px;cursor:pointer;
+  }
+  .ghost:hover{color:#fff;border-color:#3a4a5e;}
+  .stage{flex:1 1 auto;min-height:0;position:relative;}
+  .stage-pane{display:none;height:100%;}
+  .stage-pane.on{display:flex;}
+  #stage-kiosk{align-items:flex-start;justify-content:center;gap:30px;padding:26px 22px;overflow:auto;}
+  /* 横屏平板：1280×800 等比缩放为 960×600 的演示外壳 */
+  .phone{
+    position:relative;flex:0 0 960px;width:960px;height:600px;
+    background:#0b0f14;border-radius:18px;padding:11px;
+    box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px #2b3541;
+  }
+  .phone::after{
+    content:"";position:absolute;left:50%;bottom:3px;transform:translateX(-50%);
+    width:110px;height:4px;border-radius:2px;background:#3e4a58;
+  }
+  .phone-screen{
+    position:relative;width:100%;height:100%;background:#f7f9fb;border-radius:10px;overflow:hidden;
+    display:flex;flex-direction:column;color:#12161c;
+  }
+  /* ---------- 一体机内部 ---------- */
+  .k-status{
+    flex:0 0 auto;background:#10202f;color:#dbe7f5;font-size:13px;padding:10px 22px;
+    display:flex;justify-content:space-between;align-items:center;letter-spacing:.02em;
+  }
+  .k-status .who{color:#7fd6a8;font-weight:700;}
+  .k-status .wh{color:#ffd479;font-weight:800;font-size:15px;}
+  .k-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:20px 24px;display:flex;flex-direction:column;gap:14px;}
+  .k-body>*{min-width:0;}
+  .k-body{scrollbar-width:none;}
+  .k-body::-webkit-scrollbar{display:none;}
+  .slot-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+  .slot-recommend-panel{background:#f1f7f4;border:1px solid #d7e9e0;border-radius:14px;padding:12px 16px;}
+  .slot-recommend-card{background:#fff;border:1px solid #d7e9e0;border-radius:12px;padding:18px 20px;}
+  .slot-actual-box{background:#f1f7f4;border:1px solid #d7e9e0;border-radius:12px;padding:12px 16px;}
+  @media(max-width:760px){.slot-list{grid-template-columns:1fr;}}
+  .k-title{font-size:27px;font-weight:800;line-height:1.25;margin:0;}
+  .k-sub{font-size:14px;color:#6b7684;margin:0;}
+  .k-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .k-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+  /* 横屏专用分栏 */
+  .k-cols{display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start;}
+  .k-confirm{display:grid;grid-template-columns:1fr 310px;gap:20px;align-items:start;}
+  .k-list{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start;}
+  .k-big{
+    border:none;border-radius:16px;font-family:inherit;cursor:pointer;color:#fff;font-weight:800;
+    font-size:26px;padding:20px 10px;line-height:1.2;transition:transform .08s;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;
+  }
+  .k-big:active{transform:scale(.98);}
+  .k-big.green{background:var(--green);}
+  .k-big.blue{background:var(--blue);}
+  .k-big small{font-size:16px;font-weight:500;opacity:.88;}
+  .k-card{
+    width:100%;text-align:left;font-family:inherit;cursor:pointer;background:#fff;border:2px solid #dde3ea;
+    border-radius:14px;padding:16px 20px;font-size:21px;font-weight:700;color:#12161c;transition:.12s;
+  }
+  .k-card:hover{border-color:var(--blue);}
+  .k-card:active{transform:scale(.99);}
+  .k-card .al{display:block;font-size:13.5px;color:#6b7684;font-weight:500;margin-top:3px;letter-spacing:.03em;}
+  .k-card.prod{font-size:21px;text-align:center;padding:18px 8px;min-height:84px;display:flex;align-items:center;justify-content:center;}
+  .k-btn{
+    font-family:inherit;border:none;border-radius:11px;cursor:pointer;font-weight:700;font-size:17px;
+    padding:15px 18px;background:#e7ecf2;color:#2b3644;
+  }
+  .k-btn.primary{background:var(--green);color:#fff;font-size:21px;padding:20px;width:100%;}
+  .k-btn.primary.blue{background:var(--blue);}
+  .k-btn.primary.red{background:#a02b20;}
+  .k-btn.ghost{background:transparent;color:#6b7684;font-size:14px;padding:8px 12px;font-weight:500;}
+  .k-back{
+    align-self:flex-start;background:#e7ecf2;border:none;border-radius:9px;font-family:inherit;
+    font-size:15px;font-weight:600;color:#3c4553;padding:9px 16px;cursor:pointer;
+  }
+  .k-input{
+    background:#fff;border:2px solid #dde3ea;border-radius:11px;padding:12px 18px;font-size:30px;
+    font-weight:800;font-variant-numeric:tabular-nums;text-align:right;min-height:62px;
+    display:flex;align-items:center;justify-content:flex-end;color:#12161c;cursor:pointer;
+  }
+  .k-input.active{border-color:var(--blue);background:#f4f8ff;}
+  .k-label{font-size:14.5px;color:#6b7684;font-weight:600;margin-bottom:5px;display:block;}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;}
+  .keypad button{
+    font-family:var(--mono);font-size:25px;font-weight:700;padding:13px 0;border-radius:10px;cursor:pointer;
+    border:1px solid #dde3ea;background:#fff;color:#12161c;
+  }
+  .keypad button:active{background:#e7ecf2;}
+  .keypad button.wide{grid-column:span 3;background:#12161c;color:#fff;font-family:inherit;font-size:18px;padding:16px 0;}
+  .keypad .sp{visibility:hidden;}
+  .k-summary{background:#fff;border:1px solid #dde3ea;border-radius:13px;padding:6px 18px;}
+  .k-summary div{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px dashed #e6ebf1;font-size:16px;}
+  .k-summary div:last-child{border-bottom:none;}
+  .k-summary b{font-size:17.5px;}
+  .slot-choice{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #dbe3e8;border-radius:10px;padding:9px 11px;font-size:13px;color:#2b3644;}
+  .slot-choice select{max-width:190px;border:1px solid #cbd5df;border-radius:8px;padding:8px 10px;font:inherit;color:#12161c;background:#fff;}
+  .slot-warning{background:#fff3e0;border:1px solid #efd5a5;border-radius:10px;padding:9px 11px;font-size:12px;color:#815600;line-height:1.55;}
+  .k-hint{font-size:13.5px;color:#8a94a2;line-height:1.65;}
+  .k-ok{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+    background:var(--green);color:#fff;border-radius:18px;padding:28px;text-align:center;
+  }
+  .k-ok .mark{font-size:84px;line-height:1;}
+  .k-ok .t{font-size:27px;font-weight:800;}
+  .k-ok .s{font-size:16.5px;opacity:.92;line-height:1.5;}
+  .k-item{
+    background:#fff;border:2px solid #dde3ea;border-radius:13px;padding:14px 18px;cursor:pointer;
+    font-family:inherit;text-align:left;width:100%;transition:.12s;
+  }
+  .k-item:hover{border-color:var(--blue);}
+  .k-item .l1{display:flex;justify-content:space-between;font-size:17.5px;font-weight:700;}
+  .k-item .l2{display:flex;justify-content:space-between;font-size:13.5px;color:#6b7684;margin-top:5px;}
+  .k-item .days{color:var(--red);font-weight:800;}
+  .k-badge{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:20px;background:#eef1f5;color:#6b7684;}
+  .k-offline{background:#fdf3e0;color:#8a5b00;font-size:13px;padding:8px 12px;border-radius:9px;}
+  .k-void-link{
+    margin-top:auto;align-self:flex-end;background:none;border:1px dashed #c3ccd8;color:#8a94a2;
+    font-size:12.5px;padding:7px 12px;border-radius:9px;cursor:pointer;font-family:inherit;
+  }
+  .k-toast{
+    position:absolute;left:22px;right:22px;bottom:22px;background:#12161c;color:#fff;font-size:15px;
+    padding:14px 18px;border-radius:11px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none;
+  }
+  .k-toast.on{opacity:1;transform:none;}
+  .k-bind{
+    display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    padding:24px;text-align:center;background:#0f1a24;color:#e8eef6;
+  }
+  .k-bind .icon{font-size:70px;}
+  .k-bind h2{font-size:25px;margin:0;}
+  .k-bind p{font-size:14.5px;color:#8fa0b5;margin:0;line-height:1.65;}
+  /* ---------- 说明卡 ---------- */
+  .notes{flex:0 0 330px;max-width:330px;padding-top:6px;}
+  .notes h3{font-size:13px;margin:0 0 8px;letter-spacing:.04em;color:#fff;}
+  .notes h3 span{color:var(--dim);font-weight:500;letter-spacing:0;margin-left:6px;}
+  .notes ol,.notes ul{margin:0 0 18px;padding-left:18px;color:#a9b8ca;font-size:12.5px;line-height:1.85;}
+  .notes b{color:#fff;}
+  .notes code{font-family:var(--mono);font-size:11.5px;background:#1b2530;padding:1px 5px;border-radius:4px;color:#ffd479;}
+  .notes .kbd{display:inline-block;border:1px solid #33455a;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;color:#cfe0f2;}
+  @media (max-width:1080px){
+    #stage-kiosk{flex-direction:column;align-items:center;justify-content:flex-start;gap:20px;}
+    .notes{flex:0 0 auto;max-width:380px;width:100%;}
+    .top{flex-wrap:wrap;}
+  }
+</style>
+</head>
+<body>
+<div class="console">
+  <header class="top">
+    <div class="brand">华荣仓库 · 出入库原型<small>INTERACTIVE PROTOTYPE · v1</small></div>
+    <nav class="sw" id="switch">
+      <button class="swb on" data-dev="2">仓管一体机 · D2 仓</button>
+      <button class="swb" data-dev="1">首次安装 · 未绑定</button>
+    </nav>
+    <div class="top-actions">
+      <span class="clock" id="clock">2026-11-07 09:41</span>
+      <button class="ghost" id="reset">重置演示</button>
+    </div>
+  </header>
+  <main class="stage">
+    <section id="stage-kiosk" class="stage-pane on">
+      <div class="phone"><div class="phone-screen" id="screen"></div></div>
+      <aside class="notes" id="kNotes"></aside>
+    </section>
+  </main>
+</div>
+<script>
+(function(){
+  "use strict";
+  var TODAY = "2026-11-07";
+  var CUSTOMERS = [
+    {id:1,name:"阿里美",alias:"AL GHEED",rates:[
+      {id:"R101",name:"计费方案A",price:3.5,free:7,def:true,active:true},
+      {id:"R102",name:"计费方案B",price:4.0,free:0,def:false,active:true}
+    ]},
+    {id:2,name:"华兴",alias:"HUA XING",rates:[{id:"R201",name:"计费方案A",price:2.8,free:5,def:true,active:true}]},
+    {id:3,name:"金隆",alias:"JIN LONG",rates:[{id:"R301",name:"计费方案A",price:3.0,free:7,def:true,active:true}]},
+    {id:4,name:"顺利达",alias:"SHUN LI DA",rates:[{id:"R401",name:"计费方案A",price:3.2,free:3,def:true,active:true}]}
+  ];
+  var PRODUCTS = ["家具","五金","塑料粒","纸箱","瓷砖","电器"];
+  /* 品类密度（吨/方），仓管只填体积，系统按品类换算重量，不增加录入步骤 */
+  var DENSITY = {"家具":0.18,"五金":0.55,"塑料粒":0.42,"纸箱":0.09,"瓷砖":0.85,"电器":0.25};
+  function wtOf(product, cbm){ return Math.round((cbm || 0) * (DENSITY[product] || 0.3) * 1000); }
+  var WH = [
+    {code:"D2",name:"D2 仓",addr:"一号库区 · 东门",on:true},
+    {code:"D3",name:"D3 仓",addr:"一号库区 · 西门",on:true},
+    {code:"D4",name:"D4 仓",addr:"二号库区",on:true}
+  ];
+  var seedInv = [
+    {id:"IN-0912",custId:1,product:"家具",inDate:"2026-09-12",ctns:120,cbm:38.5,wh:"D2",status:"in",mark:"AG-02",slot:"A-03,A-05"},
+    {id:"IN-0928",custId:2,product:"五金",inDate:"2026-09-28",ctns:80,cbm:22.0,wh:"D2",status:"in",mark:"HX-01",slot:"A-06"},
+    {id:"IN-1002",custId:1,product:"纸箱",inDate:"2026-10-02",ctns:200,cbm:41.2,wh:"D2",status:"in",mark:"AG-03",slot:"B-05"},
+    {id:"IN-1015",custId:2,product:"电器",inDate:"2026-10-15",ctns:30,cbm:16.8,wh:"D3",status:"out",mark:"HX-01",slot:""},
+    {id:"IN-1021",custId:3,product:"塑料粒",inDate:"2026-10-21",ctns:60,cbm:18.6,wh:"D3",status:"in",mark:"JL-01",slot:"C-01"},
+    {id:"IN-1026",custId:4,product:"瓷砖",inDate:"2026-10-26",ctns:40,cbm:12.8,wh:"D4",status:"in",mark:"SLD-01",slot:"E-01"},
+    {id:"IN-1103",custId:1,product:"家具",inDate:"2026-11-03",ctns:25,cbm:8.4,wh:"D2",status:"in",mark:"AG-01",slot:"A-03"},
+    {id:"IN-1107",custId:1,product:"家具",inDate:"2026-11-07",ctns:30,cbm:5.5,wt:990,wh:"D2",status:"in",mark:"AG-02",slot:"A-05",by:"DEV-0031"},
+    {id:"IN-1106",custId:2,product:"电器",inDate:"2026-11-06",ctns:30,cbm:9.8,wh:"D4",status:"in",mark:"HX-01",slot:"F-01"}
+  ];
+  var seedOut = [{id:"OUT-1016",invId:"IN-1015",wh:"D3",date:"2026-10-16",time:"15:22",voided:false,rent:0,cbm:16.8}];
+  var seedDevices = [
+    {no:"DEV-0031",name:"D2 仓东门一体机",wh:"D2",online:"2026-11-07 09:38",sync:"2026-11-07 09:38",state:"bound"},
+    {no:"DEV-0032",name:"D3 仓西门一体机",wh:"D3",online:"2026-11-07 09:20",sync:"2026-11-07 09:19",state:"bound"},
+    {no:"DEV-0040",name:"备用机（仓管室）",wh:null,online:"2026-11-02 17:02",sync:"2026-11-02 17:02",state:"unbound"}
+  ];
+  var seq = 1;
+  var inv, outs, devices;
+  /* 入库 / 出库现场最常见的杂费项；金额可改，默认未付，随下一次出库结算仓租时一起收 */
+  var FEE_CATS = {
+    in:[{k:"卸货人工",p:60},{k:"拆柜掏箱",p:150},{k:"贴标",p:80},{k:"加固打包",p:45},{k:"叉车上架",p:40}],
+    out:[{k:"装车人工",p:60},{k:"出库加固",p:45},{k:"拼柜",p:120},{k:"代垫拖车",p:300},{k:"快递发货",p:35}]
+  };
+  var seedFees = [
+    {id:"FEE-0003",custId:1,item:"特殊人工",amt:180,paid:false,date:"2026-11-05",wh:"D2",src:"入库",ref:"IN-1103",by:"DEV-0031"},
+    {id:"FEE-0002",custId:1,item:"快递费",amt:45,paid:true,date:"2026-11-04",wh:"D2",src:"入库",ref:"IN-1103",by:"DEV-0031"},
+    {id:"FEE-0001",custId:2,item:"叉车装卸",amt:60,paid:false,date:"2026-10-20",wh:"D2",src:"入库",ref:"IN-0928",by:"DEV-0031"}
+  ];
+  var fees, feeSeq = 1;
+
+  function resetData(){
+    inv = seedInv.map(function(x){
+      var o = {}; for(var k in x) o[k]=x[k];
+      o.origCtns = x.origCtns != null ? x.origCtns : x.ctns;
+      o.origCbm = x.origCbm != null ? x.origCbm : x.cbm;
+      return o;
+    });
+    outs = seedOut.map(function(x){ var o = {}; for(var k in x) o[k]=x[k]; return o; });
+    devices = seedDevices.map(function(x){ var o = {}; for(var k in x) o[k]=x[k]; return o; });
+    fees = seedFees.map(function(x){ var o = {}; for(var k in x) o[k]=x[k]; return o; });
+    feeSeq = 1;
+    seq = 1;
+  }
+  resetData();
+
+  /* 免登：设备即身份，绑定哪个仓就只能录哪个仓的单 */
+  var DEV = {bound:true, no:"DEV-0031", wh:"D2", code:"482913", bindWh:"D2", bindNo:"DEV-0031", offline:false, pending:0};
+  var S = {
+    page:"home", custId:null, product:null, ctns:"", cbm:"", field:"ctns",
+    pwd:"", pwdErr:false, focusItem:null, toast:"", bindInput:"", bindErr:"",
+    mark:null, slot:null, outCtns:null, lastOut:null,
+    outCust:null, outRateId:null, outPayNow:false, editId:null, pendingVoid:null,
+    feesIn:[], feesOut:[], lastFeeIn:null,
+    stStatus:{}, lastSt:null, stTask:null, stBadId:null,
+    stQty:{}, stSlot:{}, stCbm:{}, stQtyId:null, stQtyStr:"", stCbmStr:"", stQtyField:"ctns", stSlotId:null,
+    backfill:false, inDate:null
+  };
+
+  function cust(id){ for(var i=0;i<CUSTOMERS.length;i++){ if(CUSTOMERS[i].id===id) return CUSTOMERS[i]; } }
+  function activeRates(c){ return (c && c.rates ? c.rates : []).filter(function(r){ return r.active; }); }
+  function defRate(c){
+    var list = activeRates(c);
+    return list.filter(function(r){ return r.def; })[0] || list[0] || {id:null,name:"—",price:0,free:0};
+  }
+  function rateOf(c, id){
+    var all = c && c.rates ? c.rates : [];
+    return all.filter(function(r){ return r.id === id; })[0] || defRate(c);
+  }
+  function whOf(code){ for(var i=0;i<WH.length;i++){ if(WH[i].code===code) return WH[i]; } }
+  function whName(code){ var w = whOf(code); return w ? w.name : "—"; }
+  function days(a,b){ return Math.round((new Date(a) - new Date(b))/86400000); }
+  function money(n){ return "¥" + n.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function num(n){ return n.toLocaleString("zh-CN",{maximumFractionDigits:1}); }
+  function calc(item, rate){
+    var c = cust(item.custId), r = rate || defRate(c), d = Math.max(0, days(TODAY, item.inDate));
+    var b = Math.max(0, d - r.free);
+    return {c:c, r:r, d:d, b:b, rent:Math.round(b*item.cbm*r.price*100)/100};
+  }
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  var screen = document.getElementById("screen");
+  var notesEl = document.getElementById("kNotes");
+
+  function statusBar(){
+    var left = DEV.bound ? TODAY + " 09:41" : "未绑定";
+    var mid = DEV.bound ? '<span class="wh">' + whName(DEV.wh) + '</span>' : '<span class="wh" style="color:#ff9b8a">未绑定设备</span>';
+    var right = DEV.bound ? '设备 <b class="who">' + DEV.no + '</b>' : '未绑定';
+    return '<div class="k-status"><span>' + left + '</span>' + mid + '<span>' + right + '</span></div>';
+  }
+  function back(to){ return '<button class="k-back" data-act="go:' + to + '">← 返回</button>'; }
+  function custCards(){
+    return '<div class="k-grid2">' + CUSTOMERS.map(function(c){
+      return '<button class="k-card" style="min-height:104px" data-act="cust:' + c.id + '">' +
+        c.name + '<span class="al">' + c.alias + '</span></button>';
+    }).join("") + '</div>';
+  }
+  function okPage(mark, title, sub, color){
+    return '<div class="k-body" style="padding:20px 24px"><div class="k-ok" style="background:' + (color||"#137a4b") + '">' +
+      '<div class="mark">' + mark + '</div><div class="t">' + title + '</div><div class="s">' + sub + '</div>' +
+      '<div style="font-size:13px;opacity:.75;margin-top:6px">稍后自动返回首页</div></div></div>';
+  }
+
+  /* ---------- 唛头 / 库位 ---------- */
+  /* no = 仓库内部短码（仅索引与现场点选）；text = 客户提供的唛头原文，照录不改写 */
+  var MARKS = {
+    1:[{no:"AG-01",use:"迪拜单 · 整柜",text:"ALI MEI TRADING LLC\nDUBAI / U.A.E.\nP/O NO. 2410-01\nC/NO. 1-25"},
+       {no:"AG-02",use:"阿布扎比单",text:"ALI MEI TRADING LLC\nABU DHABI / U.A.E.\nP/O NO. 2410-07\nC/NO. 1-18"},
+       {no:"AG-03",use:"沙迦单",text:"ALI MEI TRADING LLC\nSHARJAH / U.A.E.\nP/O NO. 2411-03\nC/NO. 1-14"}],
+    2:[{no:"HX-01",use:"五金 · 常规",text:"HUA XIN HARDWARE\nORDER HX-0928\nC/NO. 1-80"}],
+    3:[{no:"JL-01",use:"塑料粒 · 月度",text:"JIN LONG PLASTIC\nPP RESIN · MONTHLY\nC/NO. 1-60"},
+       {no:"JL-02",use:"塑料粒 · 加急",text:"JIN LONG PLASTIC\nPP RESIN · URGENT\nC/NO. 1-30"}],
+    4:[{no:"SLD-01",use:"瓷砖 · 工程单",text:"SHENG LI DECO\nTILES · PROJECT\nC/NO. 1-40"}]
+  };
+  function markOf(custId, no){
+    return (MARKS[custId] || []).filter(function(m){ return m.no === no; })[0] || null;
+  }
+  var SLOTS = [
+    {code:"A-03",wh:"D2",cap:12,used:8.4,wcap:4000,wused:1512,rack:"R1",level:2,cust:1,mark:"AG-01"},
+    {code:"A-05",wh:"D2",cap:12,used:5.5,wcap:4000,wused:990,rack:"R1",level:2,cust:1,mark:"AG-02"},
+    {code:"A-06",wh:"D2",cap:24,used:22.0,wcap:16000,wused:12100,rack:"R1",level:3,cust:2,mark:"HX-01"},
+    {code:"B-02",wh:"D2",cap:45,used:38.5,wcap:12000,wused:6930,rack:"R1",level:1,cust:1,mark:"AG-02"},
+    {code:"B-05",wh:"D2",cap:48,used:41.2,wcap:9000,wused:3708,rack:"R1",level:3,cust:1,mark:"AG-03"},
+    {code:"C-01",wh:"D3",cap:40,used:18.6,wcap:14000,wused:7812,rack:"R3",level:1,cust:3,mark:"JL-01"},
+    {code:"E-01",wh:"D4",cap:30,used:12.8,wcap:16000,wused:10880,rack:"R4",level:1,cust:4,mark:"SLD-01"},
+    {code:"F-01",wh:"D4",cap:20,used:9.8,wcap:6000,wused:2450,rack:"",level:0,cust:2,mark:"HX-01"}
+  ];
+  function shelfOf(s){ return s.rack ? s.rack + " · " + s.level + " 层" : "地堆"; }
+  function slotCells(i){
+    var codes = (i.slot || "").split(",").filter(Boolean);
+    if(!codes.length){ var s0 = slotOf(i); codes = [s0 ? s0.code : "待落位"]; }
+    var n = codes.length, usedC = 0, usedV = 0;
+    return codes.map(function(code, idx){
+      var c = idx === n - 1 ? Math.round(i.ctns - usedC) : Math.round(i.ctns / n);
+      var v = idx === n - 1 ? Math.round((i.cbm - usedV) * 100) / 100 : Math.round(i.cbm / n * 100) / 100;
+      usedC += c; usedV = Math.round((usedV + v) * 100) / 100;
+      return {i:i, code:code, ctns:c, cbm:v, key:i.id + "|" + code};
+    });
+  }
+  function slotOf(item){
+    var s = SLOTS.filter(function(x){ return x.wh === item.wh && x.cust === item.custId && x.mark === item.mark; })[0];
+    return s ? s.code : "—";
+  }
+  /* 体积与承重双上限：任一维度放不下就不推荐 */
+  function slotSuggest(wh, cbm, wt, mark){
+    var list = SLOTS.filter(function(s){ return s.wh === wh; });
+    var fit = list.filter(function(s){ return s.cap - s.used > 0 && s.wcap - s.wused > 0; });
+    var same = fit.filter(function(s){ return s.mark === mark; });
+    if(same.length){ var first=same[0]; var group=same.filter(function(s){return s.cap-s.used>=cbm&&s.wcap-s.wused>=wt;}); return {s:first, same:true, all:fit, capacityGroup:group}; }
+    var empty = fit.filter(function(s){ return !s.used; });
+    var ordered=empty.concat(fit.filter(function(s){return empty.indexOf(s)<0;}));
+    var capGroup=[], remCbm=cbm, remWt=wt;
+    for(var i=0;i<ordered.length&&remCbm>0&&remWt>0;i++){
+      var sl=ordered[i], availCbm=Math.max(0,sl.cap-sl.used), availWt=Math.max(0,sl.wcap-sl.wused);
+      if(!availCbm||!availWt) continue;
+      var takeCbm=Math.min(remCbm,availCbm), takeWt=Math.min(remWt,availWt);
+      capGroup.push(sl); remCbm-=takeCbm; remWt-=takeWt;
+    }
+    return {s:fit.filter(function(s){return s.cap-s.used>=cbm&&s.wcap-s.wused>=wt;})[0]||ordered[0]||null, same:false, all:fit, capacityGroup:capGroup};
+  }
+
+  /* ---------- 现场杂费 ---------- */
+  function feeSum(list){ return list.reduce(function(a,f){ return a + (parseFloat(f.amt)||0); },0); }
+  function feeUnpaidSum(list){ return list.filter(function(f){ return !f.paid; }).reduce(function(a,f){ return a + (parseFloat(f.amt)||0); },0); }
+  /* 客户名下所有未付杂费 + 本页刚录的未付项 */
+  function unpaidOfCust(custId, extra){
+    var list = fees.filter(function(f){ return f.custId === custId && !f.paid; })
+      .concat((extra || []).filter(function(f){ return !f.paid; }));
+    return {list:list, amt:list.reduce(function(a,f){ return a + (parseFloat(f.amt)||0); },0)};
+  }
+  function feeBlock(scope, list){
+    var chips = FEE_CATS[scope].map(function(c, idx){
+      var on = list.some(function(f){ return f.item === c.k; });
+      return '<button data-act="fee:add:' + scope + ':' + idx + '" style="border:1px solid ' + (on ? '#137a4b' : '#dde3ea') +
+        ';background:' + (on ? '#e8f5ee' : '#fff') + ';color:' + (on ? '#0f6b4f' : '#2b3644') +
+        ';border-radius:20px;padding:3px 9px;font-size:11.5px;font-family:inherit;cursor:pointer;font-weight:600">' +
+        (on ? '✓ ' : '+ ') + c.k + '</button>';
+    }).join("");
+    var rows = list.map(function(f, i){
+      return '<div style="display:flex;align-items:center;gap:5px">' +
+        '<span style="flex:1 1 auto;min-width:0;font-size:12.5px;color:#2b3644;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + f.item + '</span>' +
+        '<span style="font-size:12px;color:#6b7684">¥</span>' +
+        '<input data-feeamt="' + scope + ':' + i + '" inputmode="decimal" value="' + f.amt + '" style="width:56px;border:1px solid #dde3ea;border-radius:6px;padding:2px 5px;font-family:inherit;font-size:13px;font-weight:700;text-align:right;color:#12161c;outline:none">' +
+        '<button data-act="fee:paid:' + scope + ':' + i + '" style="border:1px solid ' + (f.paid ? '#137a4b' : '#e0b07a') +
+          ';background:' + (f.paid ? '#e8f5ee' : '#fdf3e0') + ';color:' + (f.paid ? '#0f6b4f' : '#a56800') +
+          ';border-radius:6px;padding:2px 6px;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer">' + (f.paid ? '已付' : '未付') + '</button>' +
+        '<button data-act="fee:del:' + scope + ':' + i + '" style="border:none;background:none;color:#a0aab6;font-size:15px;cursor:pointer;padding:0 2px">×</button>' +
+      '</div>';
+    }).join("");
+    return '<div style="background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:8px 12px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px">' +
+        '<span style="font-size:12px;color:#5f7183;font-weight:700">现场杂费<span style="font-weight:500;color:#8a94a2"> · 可不填</span></span>' +
+        '<span style="font-size:11px;color:#8a94a2">未付随仓租结算</span></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">' + chips + '</div>' +
+      (list.length ? '<div style="display:flex;flex-direction:column;gap:3px;margin-top:6px;border-top:1px dashed #e6ebf1;padding-top:6px">' + rows + '</div>' +
+        '<div id="feeSum-' + scope + '" style="font-size:12px;color:#5f7183;margin-top:4px">' + feeSumText(list) + '</div>' : '') +
+    '</div>';
+  }
+  function feeSumText(list){
+    var up = feeUnpaidSum(list);
+    return '杂费合计 <b style="color:#12161c">' + money(feeSum(list)) + '</b>' +
+      (up ? ' · 未付 <b style="color:#b06b00">' + money(up) + '</b>' : ' · 全部已付');
+  }
+  /* 把本页录入的杂费落库；返回本次录入的明细（出库要用它算应收） */
+  function pushFees(scope, custId, wh, ref, src){
+    var list = scope === "in" ? S.feesIn : S.feesOut;
+    list.forEach(function(f){
+      fees.push({id:"FEE-" + (100 + feeSeq++), custId:custId, item:f.item,
+        amt:Math.round((parseFloat(f.amt)||0)*100)/100, paid:!!f.paid,
+        date:TODAY, wh:wh, src:src, ref:ref, by:DEV.no});
+    });
+    if(scope === "in") S.feesIn = []; else S.feesOut = [];
+    return list;
+  }
+
+  /* 补录：进仓日期选择，只在补录入口出现；正常入库固定当天 */
+  function addDays(base, n){
+    var d = new Date(base + "T00:00:00");
+    d.setDate(d.getDate() + n);
+    var m = ("0" + (d.getMonth() + 1)).slice(-2), dd = ("0" + d.getDate()).slice(-2);
+    return d.getFullYear() + "-" + m + "-" + dd;
+  }
+  function dateRow(){
+    var cur = S.inDate || TODAY;
+    var opts = [{d:TODAY,t:"今天"},{d:addDays(TODAY,-1),t:"昨天"},{d:addDays(TODAY,-2),t:"前天"}];
+    var btns = opts.map(function(o){
+      var on = o.d === cur;
+      return '<button data-act="inDate:' + o.d + '" style="flex:1;font-family:inherit;cursor:pointer;border:2px solid ' + (on ? '#1d5fbf' : '#dde3ea') + ';background:' + (on ? '#e9f0fc' : '#fff') + ';border-radius:10px;padding:8px 4px;font-size:14.5px;font-weight:800;color:' + (on ? '#1d5fbf' : '#3c4553') + '">' + o.t +
+        '<span style="display:block;font-size:11px;font-weight:500;color:#8a94a2">' + o.d.slice(5) + '</span></button>';
+    }).join("");
+    return '<div><span class="k-label">进仓日期（补录可选）</span>' +
+      '<div style="display:flex;gap:8px">' + btns + '</div>' +
+      '<input type="date" data-indate value="' + cur + '" min="' + addDays(TODAY, -30) + '" max="' + TODAY + '" style="margin-top:8px;width:100%;font-family:inherit;font-size:14px;padding:8px 12px;border:2px solid #dde3ea;border-radius:10px;color:#12161c">' +
+      '</div>';
+  }
+
+  var K = {};
+  K.bind = function(){
+    return '<div class="k-bind">' +
+      '<div class="icon">🔒</div>' +
+      '<h2>这台设备还没绑定仓库</h2>' +
+      '<p>请输入办公室提供的 6 位绑定码<br>绑定码 24 小时内有效，只能用一次</p>' +
+      '<div class="k-input' + (S.bindErr ? '' : ' active') + '" style="width:250px;text-align:center;justify-content:center;letter-spacing:.35em;font-size:28px">' +
+        (S.bindInput || "······") + '</div>' +
+      (S.bindErr ? '<div style="color:#ff9b8a;font-size:14px;font-weight:700">' + S.bindErr + '</div>' : '') +
+      '<p style="font-size:12.5px;color:#5f7183">演示提示：办公室当前有效绑定码 ' + DEV.code + '</p>' +
+      '<div class="keypad" style="width:100%;max-width:340px">' +
+        ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(function(k){
+          return k === "" ? '<span class="sp"></span>' : '<button data-bind="' + k + '">' + k + '</button>';
+        }).join("") +
+      '</div></div>';
+  };
+
+  K.home = function(){
+    var mine = inv.filter(function(i){ return i.wh === DEV.wh; });
+    var inToday = mine.filter(function(i){ return i.inDate === TODAY && i.status !== "void"; }).length;
+    var outToday = outs.filter(function(o){ return o.wh === DEV.wh && o.date === TODAY && !o.voided; }).length;
+    var net = DEV.offline
+      ? '<div class="k-offline">离线中 · ' + DEV.pending + ' 笔待上传，联网后自动上传</div>'
+      : '<div class="k-hint">● 已连接云端 · 今天已录 ' + inToday + ' 入库 / ' + outToday + ' 出库</div>';
+    return '<div class="k-body">' +
+      '<div><h2 class="k-title">今天要做什么？</h2><p class="k-sub">' + TODAY + ' 星期六 · ' + whName(DEV.wh) + '</p></div>' + net +
+      '<div class="k-grid2" style="flex:1;align-items:stretch;margin-top:4px">' +
+        '<button class="k-big green" style="min-height:300px" data-act="go:inCust"><span style="font-size:76px;line-height:1">📦</span><small style="font-size:24px">入库</small></button>' +
+        '<button class="k-big blue" style="min-height:300px" data-act="go:outCust"><span style="font-size:76px;line-height:1">🚚</span><small style="font-size:24px">出库</small></button>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">' +
+        '<button class="k-btn ghost" data-act="toggleOffline">' + (DEV.offline ? '模拟恢复联网' : '模拟断网') + '</button>' +
+        '<div style="display:flex;align-items:center;gap:10px">' +
+          '<button class="k-btn" style="background:#e7ecf2;font-size:15px;padding:9px 15px" data-act="go:recent">最近录入 <b>' + mine.filter(function(i){ return i.inDate === TODAY && i.status !== "void"; }).length + '</b></button>' +
+          '<button class="k-btn" style="background:#e7ecf2;font-size:15px;padding:9px 15px" data-act="goBackfill">补录</button>' +
+          '<button class="k-btn" style="background:#e7ecf2;font-size:14.5px;padding:9px 13px" data-act="go:slotView">库位</button>' +
+          '<button class="k-btn" style="background:#e7ecf2;font-size:14.5px;padding:9px 13px" data-act="go:stocktake">盘点</button>' +
+          '<button class="k-void-link" data-act="go:voidPwd">作废</button>' +
+        '</div>' +
+      '</div></div>';
+  };
+
+  /* ---------- 库位查询：只读，不参与录单 ---------- */
+  K.slotView = function(){
+    var list = SLOTS.filter(function(x){ return x.wh === DEV.wh; });
+    var live = list.filter(function(x){ return !x.off; });
+    var free = live.filter(function(x){ return (x.cap ? x.used / x.cap : 0) < 0.9 && (x.wcap ? x.wused / x.wcap : 0) < 0.9; }).length;
+    var rows = list.map(function(s){
+      var vr = s.cap ? Math.round(s.used / s.cap * 100) : 0;
+      var wr = s.wcap ? Math.round(s.wused / s.wcap * 100) : 0;
+      var st = !s.used && !s.wused ? "空置" : (vr > 100 || wr > 100 ? "超限" : (Math.max(vr, wr) >= 90 ? "满载" : "部分"));
+      var color = st === "超限" ? "#c0392b" : (st === "满载" ? "#a56800" : (st === "空置" ? "#8a94a2" : "#137a4b"));
+      return '<div class="k-item" style="cursor:default">' +
+        '<div class="l1"><span>' + s.code + ' 位</span><span style="color:' + color + '">' + st + ' · ' + Math.max(vr, wr) + '%</span></div>' +
+        '<div class="l2"><span>' + shelfOf(s) + '</span><span>' + s.used.toFixed(1) + ' / ' + s.cap.toFixed(1) + ' 方</span></div>' +
+        '<div class="l2"><span>' + (s.cust ? cust(s.cust).name + ' · ' + (s.mark || "无唛头") : '空位，可整批入') + '</span><span>承重 ' + (s.wused / 1000).toFixed(2) + ' / ' + (s.wcap / 1000).toFixed(1) + ' 吨</span></div>' +
+      '</div>';
+    }).join("");
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">库位情况</h2><p class="k-sub">' + whName(DEV.wh) + ' · 剩余 ' + free + ' / ' + live.length + ' 位可用 · 只读</p></div>' +
+      (list.length ? '<div class="k-list">' + rows + '</div>' : '<div class="k-hint">本仓暂无库位档案</div>') +
+      '</div>';
+  };
+
+  /* ---------- 盘点：本仓在库单逐个核对数量与位置，不改库存 ---------- */
+  K.stStart = function(){
+    var cnt = inv.filter(function(i){ return i.status === "in" && i.wh === DEV.wh; }).length;
+    var nextNo = "ST-" + TODAY.slice(5, 7) + TODAY.slice(8, 10) + "-" + String((S.stSeq || 0) + 1).padStart(2, "0");
+    var last = S.lastSt;
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">盘点</h2><p class="k-sub">' + whName(DEV.wh) + ' · 账实核对</p></div>' +
+      '<div class="k-summary">' +
+      '<div><span>盘点单号</span><b>' + nextNo + '</b></div>' +
+      '<div><span>盘点范围</span><b>本仓全部在库单 · ' + cnt + ' 单</b></div>' +
+      '<div><span>盘点人</span><b>' + DEV.no + ' · 仓管</b></div></div>' +
+      '<p class="k-hint">开始后本仓<b>锁定出库</b>，提交盘点自动解锁。现场只录实盘差异，提交后办公室可在后台查看盘点记录。</p>' +
+      (last ? '<div class="k-offline">上次盘点 ' + last.no + ' · ' + last.date + ' · ' + last.n + ' 单，' +
+        (last.bad ? last.bad + ' 单差异已交办公室' : '全部正常') + '</div>' : '') +
+      (cnt ? '<button class="k-btn primary" data-act="stBegin">开始盘点 · ' + cnt + ' 单</button>'
+        : '<div class="k-hint">本仓当前没有在库单，无需盘点。</div>') +
+      '</div>';
+  };
+
+  K.stocktake = function(){
+    if(!S.stTask || !S.stTask.active){ return K.stStart(); }
+    var list = inv.filter(function(i){ return i.status === "in" && i.wh === DEV.wh; });
+    var cells = [];
+    list.forEach(function(i){ cells = cells.concat(slotCells(i)); });
+    cells.sort(function(a,b){
+      return a.code === b.code ? (a.i.inDate < b.i.inDate ? -1 : 1) : (a.code < b.code ? -1 : 1);
+    });
+    var done = cells.filter(function(c){ return !!S.stStatus[c.key]; }).length;
+    var bad = cells.filter(function(c){ return S.stStatus[c.key] && S.stStatus[c.key] !== "ok"; }).length;
+
+    function card(c){
+      var i = c.i, st = S.stStatus[c.key];
+      var badge = !st ? '<span class="k-badge">未盘</span>'
+        : (st === "ok" ? '<span class="k-badge" style="background:#e8f5ee;color:#137a4b">正常</span>'
+        : '<span class="k-badge" style="background:#fdecea;color:#c0392b">' + (st === "qty" ? "数量不符" : "位置不符") + '</span>');
+      var info = "";
+      if(st === "qty"){
+        info = '<div class="l2" style="color:#c0392b;font-weight:600"><span>本库位 ' + c.ctns + ' 箱 → 实盘 ' +
+          (S.stQty[c.key] == null ? "待录入" : S.stQty[c.key] + " 箱") + '</span></div>';
+      } else if(st === "slot"){
+        info = '<div class="l2" style="color:#c0392b;font-weight:600"><span>实际库位 ' +
+          (S.stSlot[c.key] || "待选择") + '</span></div>';
+      }
+      return '<div class="k-item" style="cursor:default' + (st && st !== "ok" ? ";border-color:#efc9c4" : "") + '">' +
+        '<div class="l1"><span>' + i.id + ' · ' + cust(i.custId).name + '</span>' + badge + '</div>' +
+        '<div class="l2"><span>' + esc(i.product) + ' · 本库位 <b>' + c.ctns + ' 箱</b> / ' + c.cbm.toFixed(1) + ' 方</span>' +
+        '<span>批次共 ' + i.ctns + ' 箱</span></div>' +
+        info +
+        '<div style="display:flex;gap:6px;margin-top:9px">' +
+        '<button data-act="stSet:ok:' + c.key + '" style="flex:1;font-family:inherit;font-size:13.5px;padding:8px 4px;border-radius:8px;' +
+        'border:2px solid ' + (st === "ok" ? "#137a4b" : "#dde3ea") + ';background:' + (st === "ok" ? "#e8f5ee" : "#fff") +
+        ';color:' + (st === "ok" ? "#137a4b" : "#3c4553") + ';font-weight:700">正常</button>' +
+        '<button data-act="stSet:bad:' + c.key + '" style="flex:1;font-family:inherit;font-size:13.5px;padding:8px 4px;border-radius:8px;' +
+        'border:2px solid ' + (st && st !== "ok" ? "#c0392b" : "#dde3ea") + ';background:' + (st && st !== "ok" ? "#fdecea" : "#fff") +
+        ';color:' + (st && st !== "ok" ? "#c0392b" : "#3c4553") + ';font-weight:700">不符</button></div></div>';
+    }
+
+    var groups = {};
+    cells.forEach(function(c){ (groups[c.code] = groups[c.code] || []).push(c); });
+    var blocks = Object.keys(groups).sort().map(function(g){
+      var arr = groups[g];
+      var dn = arr.filter(function(c){ return !!S.stStatus[c.key]; }).length;
+      return '<div style="margin-bottom:14px">' +
+        '<div style="display:flex;align-items:center;gap:8px;margin:0 2px 7px">' +
+        '<span class="k-badge" style="background:#e7edf6;color:#2b4a6f;font-weight:800">库位 ' + g + '</span>' +
+        '<span style="font-size:12.5px;color:#6b7684">' + dn + ' / ' + arr.length + ' 项已盘 · ' + arr.length + ' 个批次</span></div>' +
+        '<div class="k-list">' + arr.map(card).join("") + '</div></div>';
+    }).join("");
+
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">盘点中 · ' + whName(DEV.wh) + '</h2>' +
+      '<p class="k-sub">按库位逐个核对；同一库位多个批次、同一批次占多个库位都单独盘</p></div>' +
+      '<div class="k-summary"><div><span>盘点单</span><b>' + S.stTask.no + '</b></div>' +
+      '<div><span>进度</span><b>' + done + ' / ' + cells.length + ' 项已盘 · 异常 ' + bad + ' 项</b></div></div>' +
+      blocks +
+      '<button class="k-btn" style="font-size:15px" data-act="stAllOk">其余全部正常</button>' +
+      '<div style="height:84px"></div>' +
+      '<div style="position:sticky;bottom:0;background:#f7f9fb;padding-top:10px;margin-top:auto">' +
+      '<button class="k-btn primary" data-act="submitSt">' + (bad ? '提交盘点（' + bad + ' 项差异）' : '提交盘点') + '</button></div>' +
+      '</div>';
+  };
+
+  K.stType = function(){
+    var parts = (S.stBadId || "").split("|");
+    var i = inv.filter(function(x){ return x.id === parts[0]; })[0];
+    if(!i){ return K.stocktake(); }
+    var code = parts[1];
+    var cell = slotCells(i).filter(function(c){ return c.code === code; })[0] || {ctns:i.ctns, cbm:i.cbm};
+    return '<div class="k-body">' + back("stocktake") +
+      '<div><h2 class="k-title">哪里不符？</h2><p class="k-sub">' + i.id + ' · ' + cust(i.custId).name + ' · 库位 ' + code + '</p></div>' +
+      '<div class="k-summary"><div><span>本库位系统数量</span><b>' + cell.ctns + ' 箱 / ' + cell.cbm.toFixed(1) + ' 方</b></div>' +
+      '<div><span>批次合计</span><b>' + i.ctns + ' 箱 / ' + i.cbm.toFixed(1) + ' 方</b></div></div>' +
+      '<button class="k-big blue" data-act="stSet:qty:' + S.stBadId + '" style="min-height:110px">数量不符<small>录入本库位实盘箱数</small></button>' +
+      '<button class="k-big" data-act="stSet:slot:' + S.stBadId + '" style="min-height:110px;background:#1d5fbf">位置不符<small>这批货实际在哪个库位</small></button>' +
+      '</div>';
+  };
+
+  K.stQty = function(){
+    var parts = (S.stQtyId || "").split("|");
+    var i = inv.filter(function(x){ return x.id === parts[0]; })[0];
+    if(!i){ return K.stocktake(); }
+    var code = parts[1];
+    var cell = slotCells(i).filter(function(c){ return c.code === code; })[0] || {ctns:i.ctns, cbm:i.cbm};
+    var f = S.stQtyField || "ctns";
+    var keys = ["1","2","3","4","5","6","7","8","9","⌫","0"];
+    var pad = keys.map(function(k){ return '<button data-key="' + k + '">' + k + '</button>'; }).join("");
+    if(f === "cbm"){
+      pad = pad.replace('<button data-key="⌫">⌫</button>', '<button data-key=".">.</button><button data-key="⌫">⌫</button>');
+    }
+    pad += '<button class="wide" data-act="stQtyOk">确认 ' + (S.stQtyStr || "0") + ' 箱 / ' + (S.stCbmStr || "0") + ' 方</button>';
+    return '<div class="k-body">' + back("stocktake") +
+      '<div><h2 class="k-title">录入实盘数</h2><p class="k-sub">' + i.id + ' · ' + cust(i.custId).name + ' · 库位 ' + code + '</p></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 300px;gap:18px;align-items:start">' +
+      '<div><div class="k-summary"><div><span>本库位系统</span><b>' + cell.ctns + ' 箱 / ' + cell.cbm.toFixed(1) + ' 方</b></div>' +
+      '<div><span>批次合计</span><b>' + i.ctns + ' 箱 / ' + i.cbm.toFixed(1) + ' 方</b></div></div>' +
+      '<div style="display:flex;gap:10px;margin-top:14px">' +
+      '<div style="flex:1"><span class="k-label">实盘箱数</span>' +
+      '<div class="k-input' + (f === "ctns" ? " active" : "") + '" data-act="stQtyField:ctns">' + (S.stQtyStr === "" ? "0" : S.stQtyStr) + '</div></div>' +
+      '<div style="flex:1"><span class="k-label">实盘方数</span>' +
+      '<div class="k-input' + (f === "cbm" ? " active" : "") + '" data-act="stQtyField:cbm">' + (S.stCbmStr === "" ? "0" : S.stCbmStr) + '</div></div>' +
+      '</div><p class="k-hint" style="margin-top:10px">箱数与方数分别录入、互不换算，点输入框切换键盘。</p></div>' +
+      '<div class="keypad">' + pad + '</div></div></div>';
+  };
+
+  K.stSlotPick = function(){
+    var parts = (S.stSlotId || "").split("|");
+    var i = inv.filter(function(x){ return x.id === parts[0]; })[0];
+    if(!i){ return K.stocktake(); }
+    var cur = parts[1];
+    var cell = slotCells(i).filter(function(c){ return c.code === cur; })[0] || {ctns:i.ctns, cbm:i.cbm};
+    var list = SLOTS.filter(function(x){ return x.wh === DEV.wh && !x.off; });
+    var btns = list.map(function(sl){
+      return '<button class="k-card prod" data-act="stPick:' + S.stSlotId + ':' + sl.code + '" style="display:flex;flex-direction:column;gap:2px' +
+        (sl.code === cur ? ';border-color:#137a4b;background:#f2fbf6' : '') + '">' + sl.code +
+        '<span class="al">' + (sl.code === cur ? "当前库位 · " : "") + shelfOf(sl) + '</span></button>';
+    }).join("");
+    return '<div class="k-body">' + back("stocktake") +
+      '<div><h2 class="k-title">选择实际库位</h2><p class="k-sub">' + i.id + ' · ' + cust(i.custId).name + ' · 系统记 ' + cur + ' 的 ' + cell.ctns + ' 箱实际在哪</p></div>' +
+      (list.length ? '<div class="k-list">' + btns + '</div>' : '<div class="k-hint">本仓暂无可用库位</div>') +
+      '<p class="k-hint">只转移这 ' + cell.ctns + ' 箱的库位占用，同批次其他库位不受影响。</p></div>';
+  };
+
+  K.stOk = function(){
+    var r = S.lastSt || {n:0, bad:0, wh:DEV.wh};
+    return '<div class="k-body"><div class="k-ok" style="min-height:430px;background:' + (r.bad ? "#a56800" : "#137a4b") + '">' +
+      '<div class="mark">' + (r.bad ? "!" : "✓") + '</div>' +
+      '<div class="t">盘点已提交</div>' +
+      '<div class="s">' + whName(r.wh) + ' · 共 ' + r.n + ' 项' +
+      (r.bad ? '，<b>' + r.bad + ' 项差异</b>已提交' : '，全部正常') +
+      '<br>本仓已解锁出库，办公室可在后台查看盘点记录</div></div></div>';
+  };
+
+  /* ---------- 最近录入：仓管自查，改错/删错 ---------- */
+  function inIdNum(i){ return parseInt(String(i.id).split("-")[1], 10) || 0; }
+  function outRefs(id){ return outs.filter(function(o){ return o.invId === id && !o.voided; }).length; }
+  function inStatus(i){
+    if(i.status === "void") return '<span class="k-badge" style="background:#f0f1f3;color:#8a94a2">已作废</span>';
+    if(i.status === "out") return '<span class="k-badge" style="background:#e9f0fc;color:#1d5fbf">已出库</span>';
+    if(outRefs(i.id)) return '<span class="k-badge" style="background:#fdf3e0;color:#a56800">部分出库</span>';
+    return '<span class="k-badge" style="background:#e8f5ee;color:#137a4b">在库</span>';
+  }
+  K.recent = function(){
+    var rows = inv.filter(function(i){ return i.wh === DEV.wh; })
+      .sort(function(a,b){ return inIdNum(b) - inIdNum(a); }).slice(0,6);
+    var h = '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">最近录入</h2><p class="k-sub">' + whName(DEV.wh) + ' · 今天录错的单可当场改或删</p></div>';
+    if(!rows.length){ return h + '<p class="k-hint">这个仓库还没有入库记录。</p></div>'; }
+    rows.forEach(function(i){
+      var today = i.inDate === TODAY;
+      var canEdit = today && i.status === "in" && !outRefs(i.id);
+      var canDel = today && i.status !== "void" && !outRefs(i.id);
+      var mk = markOf(i.custId, i.mark);
+      var ops = '';
+      if(canEdit) ops += '<button class="k-btn" style="font-size:14px;padding:8px 14px;background:#e9f0fc;color:#1d5fbf" data-act="editIn:' + i.id + '">修改</button>';
+      if(canDel) ops += '<button class="k-btn" style="font-size:14px;padding:8px 14px;background:#fdecea;color:#a02b20" data-act="delIn:' + i.id + '">删除</button>';
+      if(!ops) ops = '<span style="font-size:12px;color:#8a94a2">' + (i.status === "void" ? "已作废" : "仅当日可改") + '</span>';
+      h += '<div style="background:#fff;border:2px solid #dde3ea;border-radius:13px;padding:12px 16px">' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+          '<b style="font-size:17px">' + cust(i.custId).name + ' · ' + i.product + '</b>' + inStatus(i) +
+          '<span style="margin-left:auto;font-family:var(--mono);font-size:12px;color:#8a94a2">' + i.id + '</span></div>' +
+        '<div style="font-size:14px;color:#3c4553;margin-top:4px">' + i.ctns + ' 箱 / ' + i.cbm + ' 方' +
+          ' · ' + (i.mark || "无唛头") + (mk ? '（' + mk.text.split("\n")[0] + '）' : '') + ' · 实际库位 ' + ((i.slot || "").replace(/,/g, "、") || "待定") + (i.slotOver ? '（超限）' : '') + '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;margin-top:8px">' +
+          '<span style="font-size:12px;color:#8a94a2">' + i.inDate + ' · ' + (i.by || DEV.no) + '</span>' +
+          '<span style="margin-left:auto;display:flex;gap:8px">' + ops + '</span></div></div>';
+    });
+    h += '<p class="k-hint">修改只保留原单号、不留废单；删除需管理员密码，删除后库位占用同步释放。已出库或已有出库记录的单据不能改数量，需先作出库作废。</p></div>';
+    return h;
+  };
+
+  K.editIn = function(){
+    var it = inv.filter(function(i){ return i.id === S.editId; })[0];
+    if(!it) return '<div class="k-body">' + back("recent") + '<p class="k-hint">单据不存在。</p></div>';
+    var marks = MARKS[it.custId] || [];
+    var whSlots = SLOTS.filter(function(x){ return x.wh === it.wh; });
+    var editSlots = S.editSlots || (it.slot ? it.slot.split(",").filter(Boolean) : []);
+    var editSlotOptions = whSlots.map(function(x){
+      var mark = editSlots.indexOf(x.code) >= 0 ? ' checked' : '';
+      if(!S.editSlots && it.slot && it.slot.split(",").indexOf(x.code) >= 0) mark = ' checked';
+      return '<label class="slot-choice" style="justify-content:flex-start"><input type="checkbox" data-edit-slot-option="' + x.code + '"' + mark + '> ' + x.code + ' · ' + shelfOf(x) + '</label>';
+    }).join("");
+    var marksHtml = marks.map(function(m){
+      var on = S.mark === m.no;
+      return '<button data-act="mark:' + m.no + '" style="flex:1;min-width:0;font-family:inherit;cursor:pointer;text-align:left;border:2px solid ' + (on ? '#137a4b' : '#dde3ea') + ';background:' + (on ? '#e8f5ee' : '#fff') + ';border-radius:11px;padding:8px 12px;font-size:14px;font-weight:800;color:' + (on ? '#0f6b4f' : '#12161c') + '">' + m.no + '</button>';
+    }).join("");
+    return '<div class="k-body">' + back("recent") +
+      '<div><h2 class="k-title">修改入库单</h2><p class="k-sub">' + it.id + ' · ' + cust(it.custId).name + ' · ' + it.product + '</p></div>' +
+      '<div class="k-cols"><div style="display:flex;flex-direction:column;gap:12px">' +
+        '<div><span class="k-label">箱数</span><div class="k-input' + (S.field === "ctns" ? " active" : "") + '" data-act="field:ctns">' + (S.ctns || "0") + '</div></div>' +
+        '<div><span class="k-label">体积（方）</span><div class="k-input' + (S.field === "cbm" ? " active" : "") + '" data-act="field:cbm">' + (S.cbm || "0") + '</div></div>' +
+        (marks.length ? '<div><div style="font-size:12px;color:#5f7183;font-weight:700;margin-bottom:5px">唛头</div><div style="display:flex;gap:7px">' + marksHtml + '</div></div>' : '') +
+        '<div><div style="font-size:12px;color:#5f7183;font-weight:700;margin-bottom:6px">实际库位（可多选）</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">' + editSlotOptions + '</div>' +
+        '<label class="slot-choice" style="margin-top:6px;justify-content:flex-start"><input type="checkbox" data-edit-pending' + (S.editPending ? ' checked' : '') + '> 暂不确定库位，稍后补录</label></div>' +
+        '<p class="k-hint">保存时按修改后的箱数、体积与实际库位重算占用。若容量超限，会标记并保留，不自动改到其他库位。</p>' +
+        '<button class="k-btn primary" data-act="saveEditIn">保存修改</button>' +
+      '</div><div class="keypad">' + ["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(function(k){
+        return '<button data-key="' + k + '">' + k + '</button>';
+      }).join('') + '</div></div></div>';
+  };
+
+  K.inCust = function(){
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">' + (S.backfill ? '补录 · 这批货是谁的？' : '这批货是谁的？') + '</h2>' +
+      '<p class="k-sub">' + (S.backfill ? '补录与正常入库同一条流程，只在填数量时多选一个进仓日期' : '点客户名字') + '</p></div>' + custCards() + '</div>';
+  };
+
+  K.inItem = function(){
+    var h = '<div class="k-body">' + back("inCust") +
+      '<div><h2 class="k-title">这是什么货？</h2><p class="k-sub">客户：' + cust(S.custId).name + '</p></div>';
+    if(!S.product){
+      return h + '<div class="k-grid3" style="flex:1;align-content:start">' + PRODUCTS.map(function(p){
+        return '<button class="k-card prod" style="min-height:140px" data-act="prod:' + p + '">' + p + '</button>';
+      }).join('') + '</div></div>';
+    }
+    h += '<div class="k-cols"><div style="display:flex;flex-direction:column;gap:14px">' +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+        '<span class="k-badge" style="background:#e8f5ee;color:#137a4b;font-size:15px;padding:5px 12px">' + S.product + '</span>' +
+        '<button class="k-btn ghost" data-act="prod:reset">换一个</button></div>' +
+      '<div><span class="k-label">箱数</span><div class="k-input' + (S.field==="ctns"?" active":"") + '" data-act="field:ctns">' + (S.ctns||"0") + '</div></div>' +
+      '<div><span class="k-label">体积（方）</span><div class="k-input' + (S.field==="cbm"?" active":"") + '" data-act="field:cbm">' + (S.cbm||"0") + '</div></div>' +
+      (S.backfill ? dateRow() : '') +
+      '<p class="k-hint">先点数字框选中，再用右侧键盘输入。' + (S.cbm ? '<br>按「' + S.product + '」密度 ' + (DENSITY[S.product] || 0.3) + ' 吨/方换算，本批约 <b style="color:#12161c">' + (wtOf(S.product, parseFloat(S.cbm)) / 1000).toFixed(2) + ' 吨</b>，库位承重会一并校验。' : '') + '</p>' +
+      '</div><div class="keypad">' + ["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(function(k){
+        return '<button data-key="' + k + '">' + k + '</button>';
+      }).join('') + '<button class="wide" data-act="inNext">下一步</button></div></div></div>';
+    return h;
+  };
+
+  K.inConfirm = function(){
+    var c = cust(S.custId);
+    var marks = MARKS[c.id] || [];
+    if(!S.mark) S.mark = marks.length ? marks[0].no : "";
+    var cbm = parseFloat(S.cbm) || 0;
+    var wt = wtOf(S.product, cbm);
+    var sug = slotSuggest(DEV.wh, cbm, wt, S.mark);
+    var available = SLOTS.filter(function(x){ return x.wh === DEV.wh; });
+    if(!S._recommendationReady && (!S.slots || !S.slots.length)){ S.slots = (sug.capacityGroup && sug.capacityGroup.length ? sug.capacityGroup : (sug.s ? [sug.s] : [])).map(function(x){return x.code;}); S.slotPending = !S.slots.length; }
+    var selectedSlotRecords = available.filter(function(x){ return S.slots.indexOf(x.code) >= 0; });
+    var recommendedGroup = sug.s && sug.s.same ? [sug.s] : (sug.capacityGroup || []);
+    var marksHtml = marks.map(function(m){
+      var on = S.mark === m.no;
+      return '<button data-act="mark:' + m.no + '" title="' + m.text.replace(/\n/g, " / ") + '" style="flex:1;min-width:0;font-family:inherit;cursor:pointer;text-align:left;border:2px solid ' + (on ? '#137a4b' : '#dde3ea') + ';background:' + (on ? '#e8f5ee' : '#fff') + ';border-radius:11px;padding:9px 12px;font-size:15px;font-weight:800;color:' + (on ? '#0f6b4f' : '#12161c') + '">' + m.no +
+        '<span style="display:block;font-size:11px;font-weight:500;color:#6b7684;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + m.use + '</span></button>';
+    }).join("");
+    var slotOptions = available.map(function(x){
+      var selected = S.slots && S.slots.indexOf(x.code) >= 0;
+      var divisor = Math.max(1, (S.slots || []).length);
+      var over = selected && (x.cap - x.used < cbm / divisor || x.wcap - x.wused < wt / divisor);
+      return '<label class="slot-choice" style="justify-content:flex-start;border-color:' + (selected ? (over ? '#c0392b' : '#137a4b') : '#dbe3e8') + ';background:' + (selected ? (over ? '#fff0ed' : '#f1f7f4') : '#fff') + '"><input type="checkbox" data-slot-option="' + x.code + '"' + (selected ? ' checked' : '') + '> <span><b>' + x.code + '</b> · ' + shelfOf(x) + (over ? '<span style="color:#c0392b"> · 超出容量</span>' : '') + '</span></label>';
+    }).join("");
+    var step = S.slotStep === "slot" ? "slot" : "check";
+    var summaryHtml = '<div class="k-summary">' +
+        '<div><span>唛头</span><b>' + (S.mark || "—") +
+          (markOf(S.custId, S.mark) ? '<span style="font-size:11.5px;color:#8a94a2;font-weight:500"> · ' + markOf(S.custId, S.mark).text.split("\n")[0] + '</span>' : '') + '</b></div>' +
+        '<div><span>品名 / 箱数</span><b>' + S.product + ' · ' + S.ctns + ' 箱</b></div>' +
+        '<div><span>体积 / 重量</span><b>' + S.cbm + ' 方 / ' + (wt / 1000).toFixed(2) + ' 吨</b></div>' +
+      '</div>';
+    var markPicker = '<div style="background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:11px 14px">' +
+        '<div style="font-size:12px;color:#5f7183;font-weight:700;margin-bottom:6px">这批货挂哪个唛头？<span style="font-weight:500;color:#8a94a2"> · 短码仅内部索引，标签印客户唛头原文</span></div>' +
+        '<div style="display:flex;gap:7px">' + marksHtml + '</div></div>';
+    var recommendPanel = '<div class="slot-recommend-panel">' +
+        '<div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:#5f7183;font-weight:700">系统推荐库位</span>' +
+        (sug.s && sug.same ? '<span style="font-size:10.5px;background:#137a4b;color:#fff;border-radius:20px;padding:1px 7px;font-weight:700">同唛头优先</span>' : '') + '</div>' +
+        '<div style="font-size:24px;font-weight:800;color:#12161c;margin-top:5px">' + (recommendedGroup.length ? DEV.wh + ' · ' + recommendedGroup.map(function(x){return x.code;}).join(' + ') + ' 位' : sug.s ? DEV.wh + ' · ' + sug.s.code + ' 位' : '本仓暂无可推荐库位') + '</div>' +
+        '<div style="font-size:13px;color:#5f7183;margin-top:5px">' + (sug.s && sug.same ? '优先推荐同唛头库位。' : recommendedGroup.length > 1 ? '单个位容量不足，推荐组合库位共同容纳本批。' : '已结合库位剩余体积与承重进行推荐。') + '</div>' +
+      '</div>';
+    if(step === "check"){
+      return '<div class="k-body" style="gap:10px">' + back("inItem") +
+        '<div><h2 class="k-title">核对一下' + (S.backfill ? ' · 补录' : '') + '</h2><p class="k-sub">' + c.name +
+          (S.backfill ? ' · 进仓日期 ' + (S.inDate || TODAY) + '，仓租从该日起算' : ' · 确认唛头与数量，下一步选库位') + '</p></div>' +
+        summaryHtml + markPicker + feeBlock("in", S.feesIn) +
+        '<button class="k-btn primary" style="min-height:56px;font-size:19px;padding:12px" data-act="toSlotActual">下一步：确认库位 →</button>' +
+      '</div>';
+    }
+    return '<div class="k-body" style="gap:8px;padding:16px 22px">' +
+      '<button class="k-back" data-act="backSlotInput">← 上一步：核对信息</button>' +
+      '<div><h2 class="k-title">确认库位</h2><p class="k-sub">' + c.name + ' · ' + S.product + ' · ' + S.ctns + ' 箱 / ' + S.cbm + ' 方 · 唛头 ' + (S.mark || "—") + '</p></div>' +
+      recommendPanel +
+      '<div class="slot-actual-box"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:700">实际落位（可多选）</span>' +
+        (S.slots && S.slots.length ? '<span style="font-size:12px;color:#137a4b;font-weight:700">已选 ' + S.slots.join('、') + '</span>' : '') + '</div>' +
+        '<div class="slot-list" style="margin-top:8px">' + slotOptions + '</div>' +
+        '<label class="slot-choice" style="margin-top:8px;justify-content:flex-start"><input type="checkbox" data-slot-pending' + (S.slotPending ? ' checked' : '') + '> 暂不确定库位，稍后补录</label>' +
+        (selectedSlotRecords.some(function(x){return x.cap-x.used<cbm/selectedSlotRecords.length || x.wcap-x.wused<wt/selectedSlotRecords.length;}) ? '<div class="slot-warning" style="margin-top:8px">有库位超出体积或承重容量，请确认实际落位；仍可继续入库。</div>' : '') + '</div>' +
+        '<div style="background:#eef4f7;border:1px solid #d8e3ea;border-radius:12px;padding:7px 12px;font-size:11.5px;color:#3f5c50;line-height:1.5">仓库取自设备绑定；库位待定时标签标注「待定」，补录后可补打。</div>' +
+        '<button class="k-btn primary" style="min-height:58px;font-size:20px;padding:12px" data-act="submitIn">✅ 确认入库</button>' +
+      '</div>';
+  };
+
+  K.inOk = function(){
+    var f = S.lastFeeIn;
+    return okPage("✓", S.backfill ? "补录成功" : "入库成功",
+      whName(DEV.wh) + " · " + cust(S.custId).name + " · " + S.product + " · " + S.ctns + " 箱 / " + S.cbm + " 方" +
+      " · 唛头 " + (S.mark || "—") + " · 实际库位 " + (S.slot ? S.slot + " 位" : "待定") +
+      (S.backfill ? "<br>进仓日期 " + (S.inDate || TODAY) + " · 仓租按该日起算" : "") +
+      (f && f.n ? "<br>杂费 " + money(f.amt) + (f.unpaid ? "（未付 " + money(f.unpaid) + "，出库结算仓租时一并收）" : "（已付清）") : "") +
+      (DEV.offline ? " · 标签待联网补打" : " · 标签已打印"),
+      DEV.offline ? "#b06b00" : "#137a4b");
+  };
+
+  K.outCust = function(){
+    return '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">哪家的货要出？</h2><p class="k-sub">只显示 ' + whName(DEV.wh) + ' 的在库货</p></div>' + custCards() + '</div>';
+  };
+
+  K.outList = function(){
+    var rows = inv.filter(function(i){ return i.custId===S.custId && i.status==="in" && i.wh===DEV.wh; })
+      .sort(function(a,b){ return a.inDate < b.inDate ? -1 : 1; });
+    var h = '<div class="k-body">' + back("outCust") +
+      '<div><h2 class="k-title">出哪一笔？</h2><p class="k-sub">' + cust(S.custId).name + ' · ' + whName(DEV.wh) + ' 在库 ' + rows.length + ' 笔</p></div>';
+    if(!rows.length){
+      return h + '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#6b7684">' +
+        '<div style="font-size:54px">📭</div><div style="font-size:17px;font-weight:700;color:#12161c">本仓库暂无在库货物</div>' +
+        '<p class="k-hint" style="text-align:center">货在别的仓，得去那台设备上出。</p>' +
+        '<button class="k-btn" data-act="go:home">返回首页</button></div></div>';
+    }
+    h += '<div class="k-list">' + rows.map(function(i){
+      var k = calc(i);
+      return '<button class="k-item" data-act="pick:' + i.id + '">' +
+        '<div class="l1"><span>' + i.product + '</span><span class="days">' + k.d + ' 天</span></div>' +
+        '<div class="l2"><span>进仓 ' + i.inDate + ' · ' + (i.mark || "—") + ' · ' + (i.slot ? i.slot + ' 位' : '库位—') + '</span><span>剩余 ' + i.ctns + ' 箱 / ' + i.cbm + ' 方</span></div>' +
+      '</button>';
+    }).join("") + '</div>';
+    return h;
+  };
+
+  K.outConfirm = function(){
+    var i = S.focusItem, total = i.ctns;
+    var unit = i.cbm / total;
+    if(S.outCtns == null || S.outCtns > total) S.outCtns = total;
+    if(S.outCbm == null || S.outCbm > i.cbm) S.outCbm = i.cbm;
+    var n = S.outCtns;
+    var outCbm = S.outCbm;
+    var restCtns = total - n;
+    var restCbm = Math.round((i.cbm - outCbm) * 100) / 100;
+    var c0 = cust(i.custId), rates = activeRates(c0);
+    if(!S.outRateId || !rates.some(function(r){ return r.id === S.outRateId; })) S.outRateId = defRate(c0).id;
+    var rate = rateOf(c0, S.outRateId);
+    var k = calc(i, rate);
+    var rent = Math.round(k.b * outCbm * rate.price * 100) / 100;
+    var rateBlock = rates.length > 1
+      ? '<div style="background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:12px 14px">' +
+          '<div style="font-size:12px;color:#5f7183;font-weight:700">计费方式<span style="font-weight:500;color:#8a94a2;margin-left:6px">按实际提货方式选择，选定后写入单据</span></div>' +
+          '<div style="display:flex;gap:8px;margin-top:8px">' +
+          rates.map(function(r){
+            var on = r.id === rate.id;
+            return '<button data-act="outRate:' + r.id + '" style="flex:1 1 0;text-align:left;font-family:inherit;cursor:pointer;border:2px solid ' + (on?'#1d5fbf':'#dde3ea') + ';background:' + (on?'#eef4ff':'#fff') + ';border-radius:10px;padding:9px 11px">' +
+              '<div style="font-size:14.5px;font-weight:800;color:#12161c">' + r.name + (r.def?'<span style="font-size:11px;font-weight:600;color:#6b7684;margin-left:6px">默认</span>':'') + '</div>' +
+              '<div style="font-size:12.5px;color:' + (on?'#1d5fbf':'#6b7684') + ';margin-top:2px">¥' + r.price.toFixed(2) + ' / 方 / 天 · 免租 ' + r.free + ' 天</div>' +
+              (on?'<div style="font-size:11.5px;color:#1d5fbf;font-weight:700;margin-top:3px">✓ 已选</div>':'') +
+              '</button>';
+          }).join('') + '</div></div>'
+      : '<div style="background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:10px 14px;font-size:13.5px">' +
+          '<span style="color:#5f7183;font-weight:700">计费方式</span> ' + rate.name +
+          '<span style="color:#6b7684"> · ¥' + rate.price.toFixed(2) + '/方/天 · 免租 ' + rate.free + ' 天</span></div>';
+    var part = n < total;
+    var unpaid = unpaidOfCust(i.custId, S.feesOut);
+    return '<div class="k-body">' + back("outList") +
+      '<div><h2 class="k-title">确认出库</h2><p class="k-sub">' + k.c.name + ' · ' + i.product + ' · ' + i.id + '</p></div>' +
+      '<div class="k-confirm">' +
+      '<div style="display:flex;flex-direction:column;gap:12px;min-width:0">' +
+      '<div class="k-summary">' +
+        '<div><span>唛头</span><b>' + (i.mark || "—") +
+          (markOf(i.custId, i.mark) ? '<span style="font-size:11.5px;color:#8a94a2;font-weight:500"> · ' + markOf(i.custId, i.mark).text.split("\n")[0] + '</span>' : '') + '</b></div>' +
+        '<div><span>库位</span><b>' + (i.slot ? i.slot + ' 位' : "—") + '</b></div>' +
+        '<div><span>进仓日期</span><b>' + i.inDate + '</b></div>' +
+        '<div><span>在库数量</span><b>' + total + ' 箱 / ' + i.cbm + ' 方<span style="font-size:11.5px;color:#8a94a2;font-weight:500"> · ' + unit.toFixed(3) + ' 方/箱</span></b></div>' +
+        '<div><span>计费天数</span><b>' + k.b + ' 天<span style="font-size:11.5px;color:#8a94a2;font-weight:500"> · 在库 ' + k.d + ' 天 − 免租 ' + rate.free + ' 天</span></b></div>' +
+      '</div>' +
+      rateBlock +
+      feeBlock("out", S.feesOut) +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:12px">' +
+        '<div style="background:#f7f9fb;border:1px solid #e3e8ef;border-radius:12px;padding:12px 14px">' +
+          '<div style="font-size:12px;color:#5f7183;font-weight:700">本次出库数量<span style="font-weight:500;color:#8a94a2;margin-left:6px">箱数与方数分别填写，互不换算</span></div>' +
+          '<div style="display:flex;gap:10px;margin-top:7px">' +
+            '<label style="flex:1 1 0;display:flex;align-items:center;gap:6px;background:#fff;border:2px solid #dde3ea;border-radius:10px;padding:6px 10px">' +
+              '<input id="outCtns" data-qty="ctns" inputmode="numeric" value="' + n + '" style="flex:1 1 auto;width:100%;min-width:0;border:none;outline:none;background:none;font-family:inherit;font-size:24px;font-weight:800;text-align:right;color:#12161c;font-variant-numeric:tabular-nums;padding:0">' +
+              '<span style="font-size:13px;color:#6b7684;font-weight:600">箱</span></label>' +
+            '<label style="flex:1 1 0;display:flex;align-items:center;gap:6px;background:#fff;border:2px solid #dde3ea;border-radius:10px;padding:6px 10px">' +
+              '<input id="outCbm" data-qty="cbm" inputmode="decimal" value="' + outCbm.toFixed(2) + '" style="flex:1 1 auto;width:100%;min-width:0;border:none;outline:none;background:none;font-family:inherit;font-size:24px;font-weight:800;text-align:right;color:#12161c;font-variant-numeric:tabular-nums;padding:0">' +
+              '<span style="font-size:13px;color:#6b7684;font-weight:600">方</span></label>' +
+          '</div>' +
+          '<div id="outQtyHint" style="font-size:12px;font-weight:600;line-height:1.5;margin-top:6px;' + (part ? 'color:#b06b00' : 'color:#6b7684') + '">' +
+            (part ? '剩余 ' + restCtns + ' 箱 / ' + restCbm + ' 方退回库存，按原批次继续计租' : '整批出库，出库后该批次关闭') + '</div>' +
+          '<div style="margin-top:6px"><button class="k-btn ghost" style="font-size:12.5px;padding:4px 8px" data-act="part:all">整批出库</button></div>' +
+        '</div>' +
+        '<div style="background:#eef4ff;border:1px solid #cfe0f8;border-radius:12px;padding:14px 16px">' +
+          '<div style="font-size:13px;color:#3f5b7d;font-weight:700">本次结算（预估）</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:#3f5b7d;margin-top:5px"><span>仓租</span><b id="outRent" style="font-size:14px;font-variant-numeric:tabular-nums">' + money(rent) + '</b></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:#3f5b7d;margin-top:2px"><span id="outFeeLb">未付杂费（' + unpaid.list.length + ' 笔）</span><b id="outFee" style="font-size:14px;font-variant-numeric:tabular-nums;color:' + (unpaid.amt ? '#a56800' : '#6d86a3') + '">' + money(unpaid.amt) + '</b></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #cfe0f8;margin-top:7px;padding-top:7px"><span style="font-size:13px;font-weight:700;color:#1d5fbf">应收合计</span><b id="outTotal" style="font-size:29px;font-weight:800;color:#1d5fbf;font-variant-numeric:tabular-nums">' + money(rent + unpaid.amt) + '</b></div>' +
+          '<div id="outRentSub" style="font-size:12px;color:#6d86a3;margin-top:4px">' + k.b + ' 天 × ' + outCbm + ' 方 × ¥' + rate.price.toFixed(2) + '（' + rate.name + '）' + (part ? ' · 剩余量不重新起算' : '') + '</div>' +
+          '<button data-act="outPay" style="margin-top:9px;width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;border:2px solid ' + (S.outPayNow?'#137a4b':'#cfe0f8') + ';background:' + (S.outPayNow?'#e8f5ee':'#fff') + ';border-radius:10px;padding:8px 12px;font-family:inherit;cursor:pointer">' +
+            '<span style="font-weight:700;font-size:13px;color:' + (S.outPayNow?'#137a4b':'#3f5b7d') + '">客户现场付清</span>' +
+            '<span style="font-size:12.5px;font-weight:700;color:' + (S.outPayNow?'#137a4b':'#8a94a2') + '">' + (S.outPayNow?'✓ 已收':'未收 · 办公室后收') + '</span></button>' +
+        '</div>' +
+        '<button id="outSubmit" class="k-btn primary blue" style="min-height:72px" data-act="submitOut">🚚 确认出库' + (part ? '（部分）' : '') + (S.outPayNow?' · 已收':'') + '</button>' +
+      '</div></div></div>';
+  };
+
+  /* 箱数与方数各自独立，互不换算 */
+  function refreshOutQty(){
+    var i = S.focusItem; if(!i) return;
+    var n = S.outCtns, outCbm = S.outCbm;
+    var part = n < i.ctns || outCbm < i.cbm;
+    var restCbm = Math.round((i.cbm - outCbm) * 100) / 100;
+    var rate = rateOf(cust(i.custId), S.outRateId), k = calc(i, rate);
+    var rent = Math.round(k.b * outCbm * rate.price * 100) / 100;
+    var h = document.getElementById("outQtyHint");
+    if(h){
+      h.textContent = part
+        ? "剩余 " + (i.ctns - n) + " 箱 / " + restCbm + " 方退回库存，按原批次继续计租"
+        : "整批出库，出库后该批次关闭";
+      h.style.color = part ? "#b06b00" : "#6b7684";
+    }
+    var r = document.getElementById("outRent");
+    if(r) r.textContent = money(rent);
+    var up = unpaidOfCust(i.custId, S.feesOut);
+    var fl = document.getElementById("outFeeLb");
+    if(fl) fl.textContent = "未付杂费（" + up.list.length + " 笔）";
+    var f = document.getElementById("outFee");
+    if(f){ f.textContent = money(up.amt); f.style.color = up.amt ? "#a56800" : "#6d86a3"; }
+    var tt = document.getElementById("outTotal");
+    if(tt) tt.textContent = money(rent + up.amt);
+    var s = document.getElementById("outRentSub");
+    if(s) s.textContent = k.b + " 天 × " + outCbm + " 方 × ¥" + rate.price.toFixed(2) + "（" + rate.name + "）" + (part ? " · 剩余量不重新起算" : "");
+    var b = document.getElementById("outSubmit");
+    if(b) b.textContent = "🚚 确认出库" + (part ? "（部分）" : "");
+  }
+
+  K.outOk = function(){
+    var o = S.lastOut;
+    if(!o) return okPage("✓", "出库成功", "", DEV.offline ? "#b06b00" : "#137a4b");
+    return okPage("✓", o.part ? "已部分出库" : "出库成功",
+      whName(o.wh) + " · " + cust(o.custId).name + " · " + o.product + " · 出 " + o.ctns + " 箱 / " + o.cbm + " 方" +
+      "<br>" + (o.paid ? "已收 " : "应收 ") + money(o.total) + "（仓租 " + money(o.rent) + (o.settledN ? " + 未付杂费 " + o.settledN + " 笔 " + money(o.settledAmt) : "") + "）" +
+      (o.paid ? " · 现场收款完成" : " · 待办公室收款") +
+      (o.part ? " · 余 " + o.restCtns + " 箱 / " + o.restCbm + " 方继续计租" : ""),
+      DEV.offline ? "#b06b00" : "#137a4b");
+  };
+
+  /* 作废 / 删除入库单：状态置 void 并释放库位占用 */
+  function doVoidIn(id){
+    var vi = inv.filter(function(i){ return i.id === id; })[0];
+    if(!vi || vi.status === "void") return "单据已作废";
+    var vs = SLOTS.filter(function(x){ return x.wh === vi.wh && x.code === vi.slot; })[0];
+    if(vs){
+      vs.used = Math.max(0, Math.round((vs.used - vi.cbm) * 100) / 100);
+      vs.wused = Math.max(0, vs.wused - (vi.wt || 0));
+    }
+    vi.status = "void";
+    return "入库单 " + vi.id + " 已作废，库位占用已释放";
+  }
+
+  K.voidPwd = function(){
+    var dots = "";
+    for(var i=0;i<4;i++){
+      dots += '<span style="width:14px;height:14px;border-radius:50%;display:inline-block;background:' + (i<S.pwd.length?"#12161c":"#dde3ea") + '"></span>';
+    }
+    return '<div class="k-body">' + back(S.pendingVoid ? "recent" : "home") +
+      '<div><h2 class="k-title">管理员密码</h2><p class="k-sub">' + (S.pendingVoid ? "删除入库单" : "作废单据") + '需要密码（原型密码 1234）</p></div>' +
+      '<div style="display:flex;gap:12px;justify-content:center;padding:14px 0">' + dots + '</div>' +
+      (S.pwdErr ? '<div style="color:#c0392b;text-align:center;font-size:13px;font-weight:700">密码不对，再试一次</div>' : '') +
+      '<div class="keypad" style="width:380px;align-self:center">' + ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(function(k){
+        return k === "" ? '<span class="sp"></span>' : '<button data-act="pwd:' + k + '">' + k + '</button>';
+      }).join('') + '</div></div>';
+  };
+
+  K.voidList = function(){
+    var ins = inv.filter(function(i){ return i.inDate === TODAY && i.status !== "void" && i.wh === DEV.wh; });
+    var os = outs.filter(function(o){ return o.date === TODAY && !o.voided && o.wh === DEV.wh; });
+    var h = '<div class="k-body">' + back("home") +
+      '<div><h2 class="k-title">作废哪一笔？</h2><p class="k-sub">' + whName(DEV.wh) + ' · 只能作废今天的单据</p></div>';
+    ins.forEach(function(i){
+      h += '<button class="k-item" data-act="voidpick:in:' + i.id + '">' +
+        '<div class="l1"><span>入库 · ' + i.product + '</span><span style="font-size:13px;color:#6b7684">' + cust(i.custId).name + '</span></div>' +
+        '<div class="l2"><span>' + i.ctns + ' 箱 / ' + i.cbm + ' 方</span><span>' + i.id + '</span></div></button>';
+    });
+    os.forEach(function(o){
+      var i = inv.filter(function(x){ return x.id===o.invId; })[0];
+      h += '<button class="k-item" data-act="voidpick:out:' + o.id + '" style="margin-top:8px">' +
+        '<div class="l1"><span>出库 · ' + i.product + '</span><span style="font-size:13px;color:#6b7684">' + cust(i.custId).name + '</span></div>' +
+        '<div class="l2"><span>仓租 ' + money(o.rent) + (o.rateName ? ' · ' + o.rateName : '') + ' · 批次 ' + o.invId + '</span><span>' + o.id + '</span></div></button>';
+    });
+    if(!ins.length && !os.length){ h += '<p class="k-hint">本仓库今天还没有单据。</p>'; }
+    return h + '</div>';
+  };
+
+  K.voidOk = function(){ return okPage("✓", "已作废", S.toast || "", "#5b6675"); };
+
+  function notes(){
+    var tips = [
+      '<b>设备即仓库</b>：这台机器绑定了 ' + whName(DEV.wh) + '，仓管不用选仓库。',
+      '<b>免登录</b>：开屏即可录单，设备号随单留痕，作废才要密码。',
+      '<b>出库只列本仓</b>：别的仓的货不会出现，避免走错库区。',
+      '<b>推荐不等于指定</b>：系统先推荐同唛头且容量合适的库位；仓管按货物最终摆放位置登记实际库位。容量超限会提示、标红并留痕，但不阻断入库。',
+      '<b>库位待定</b>：现场暂时无法确认时可选待定，办公室后续补录实际位；标签标注待定，补录后可补打。',
+      '<b>离线可录</b>：断网时单据进本地队列，联网后按原仓库补传。'
+    ];
+    var path = [
+      '开屏直接进首页',
+      '入库：客户 → 品名与数量（按品类密度自动折算吨位）→ 第 1 页核对唛头、数量与现场杂费 → 第 2 页看系统推荐并登记实际落位（可超限确认或先标待定）→ 成功',
+      '出库：客户 → 在库明细 → 分别填本次箱数与方数（互不换算）→ 现场杂费 → 结算仓租 → 成功',
+      '杂费：确认页点常用项，金额可改；默认<b>未付</b>，出库结算仓租时把该客户全部未付杂费并入应收合计',
+      '补录：首页右下角【补录】→ 与入库同一条流程，只在填数量时多一个<b>进仓日期</b>（今天 / 昨天 / 前天或选具体日期），仓租从该日起算',
+      '最近录入：首页右下 → 当日单据可当场改箱数/方数/唛头，或输密码删除（库位占用同步释放）',
+      '作废：首页右下角小入口 → 密码 <code>1234</code> → 选单据',
+      '断网：首页左下角「模拟断网」，再录一单看提示'
+    ];
+    return '<h3>这台设备<span>' + (DEV.bound ? DEV.no : "未绑定") + '</span></h3>' +
+      '<ul><li>仓库：<b>' + (DEV.bound ? whName(DEV.wh) : "—") + '</b></li>' +
+      '<li>身份：<b>设备免登</b></li>' +
+      '<li>状态：' + (DEV.offline ? "离线 · " + DEV.pending + " 笔待上传" : "在线") + '</li></ul>' +
+      '<h3>可以试这些</h3><ol>' + path.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ol>' +
+      '<h3>设计要点</h3><ul>' + tips.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul>';
+  }
+
+  function renderK(){
+    var body = (K[S.page] || K.home)();
+    screen.innerHTML = statusBar() + body;
+    notesEl.innerHTML = notes();
+  }
+  function go(page){
+    if(page === "home"){ S.backfill = false; S.inDate = null; }
+    S.page = page; S.pwdErr = false; renderK();
+  }
+  function toast(msg){
+    var t = document.createElement("div");
+    t.className = "k-toast on";
+    t.textContent = msg;
+    screen.appendChild(t);
+    setTimeout(function(){ t.classList.remove("on"); setTimeout(function(){ t.remove(); }, 300); }, 1600);
+  }
+
+  /* 箱数 / 方数两个输入框：以单箱体积为基准双向换算 */
+  screen.addEventListener("input", function(e){
+    var el = e.target;
+    if(!el || !el.dataset) return;
+    if(el.dataset.indate){
+      var dv = el.value;
+      if(dv && dv <= TODAY && dv >= addDays(TODAY, -30)){ S.inDate = dv; renderK(); }
+      return;
+    }
+    if(el.dataset.feeamt){
+      var fp = el.dataset.feeamt.split(":");
+      var flist = fp[0] === "in" ? S.feesIn : S.feesOut;
+      var fi = parseInt(fp[1], 10);
+      if(flist[fi]){
+        var fv = parseFloat(el.value);
+        flist[fi].amt = (isNaN(fv) || fv < 0) ? 0 : (Math.round(fv * 100) / 100);
+        var fs = document.getElementById("feeSum-" + fp[0]);
+        if(fs) fs.innerHTML = feeSumText(flist);
+        if(fp[0] === "out") refreshOutQty();
+      }
+      return;
+    }
+    if(!el.dataset.qty) return;
+    var it = S.focusItem; if(!it) return;
+    if(el.dataset.qty === "ctns"){
+      var n = Math.round(parseFloat(el.value) || 0);
+      if(n < 1) n = 1;
+      if(n > it.ctns) n = it.ctns;
+      S.outCtns = n;
+    } else {
+      var c = parseFloat(el.value) || 0;
+      if(c > it.cbm) c = it.cbm;
+      if(c < 0) c = 0;
+      S.outCbm = Math.round(c * 100) / 100;
+    }
+    refreshOutQty();
+  });
+  screen.addEventListener("change", function(e){
+    var el = e.target;
+    if(el && el.dataset && el.dataset.slotPending !== undefined){ S.slotPending = el.checked; if(el.checked) S.slots = []; else if(!S.slots.length){var suggest=slotSuggest(DEV.wh,parseFloat(S.cbm)||0,wtOf(S.product,parseFloat(S.cbm)||0),S.mark);if(suggest.s)S.slots=[suggest.s.code];} renderK(); return; }
+    if(el && el.dataset && el.dataset.editPending !== undefined){ S.editPending = el.checked; if(el.checked) S.editSlots = []; renderK(); return; }
+    if(el && el.dataset && el.dataset.editSlotOption !== undefined){
+      if(!S.editSlots) S.editSlots = [];
+      var editCode = el.dataset.editSlotOption;
+      if(el.checked){ if(S.editSlots.indexOf(editCode) < 0) S.editSlots.push(editCode); }
+      else S.editSlots = S.editSlots.filter(function(x){ return x !== editCode; });
+      renderK(); return;
+    }
+    if(!el || !el.dataset || !el.dataset.qty) return;
+    if(el.dataset.qty === "ctns" && S.outCtns != null) el.value = S.outCtns;
+    if(el.dataset.qty === "cbm" && S.outCbm != null) el.value = S.outCbm.toFixed(2);
+  });
+  screen.addEventListener("change", function(e){
+    var el = e.target;
+    if(!el || !el.dataset || el.dataset.slotOption === undefined) return;
+    if(!S.slots) S.slots = [];
+    var code = el.dataset.slotOption;
+    if(!S._slotConfirm && el.checked){ S._slotConfirm = true; S.slots = [code]; renderK(); return; }
+    S._slotConfirm = false;
+    if(el.checked){
+      if(S.slots.indexOf(code) < 0) S.slots.push(code);
+      S.slotPending = false;
+    } else {
+      S.slots = S.slots.filter(function(x){ return x !== code; });
+    }
+    renderK();
+  });
+  /* 点进输入框即全选，直接输数字就是替换，不用先删 */
+  screen.addEventListener("click", function(e){
+    var q = e.target.closest ? e.target.closest("[data-qty]") : null;
+    if(q){ q.select(); return; }
+  });
+  screen.addEventListener("click", function(e){
+    var bindBtn = e.target.closest("[data-bind]");
+    if(bindBtn){
+      var bk = bindBtn.dataset.bind;
+      if(bk === "⌫"){ S.bindInput = S.bindInput.slice(0,-1); S.bindErr = ""; renderK(); return; }
+      if(S.bindInput.length < 6){ S.bindInput += bk; }
+      if(S.bindInput.length === 6){
+        if(S.bindInput === DEV.code){
+          DEV.bound = true; DEV.wh = DEV.bindWh || "D2"; DEV.no = DEV.bindNo || "DEV-0031";
+          S.bindInput = ""; S.bindErr = "";
+          S.page = "home";
+          syncTop(0);
+          toast("绑定成功：" + whName(DEV.wh));
+        } else {
+          S.bindInput = ""; S.bindErr = "绑定码无效或已过期，请联系办公室";
+        }
+      }
+      renderK(); return;
+    }
+    var el = e.target.closest("[data-act],[data-key]");
+    if(!el) return;
+    if(el.dataset.key){
+      var k = el.dataset.key;
+      if(S.stQtyId){
+        var fld = S.stQtyField || "ctns";
+        var sv = fld === "ctns" ? (S.stQtyStr || "") : (S.stCbmStr || "");
+        if(k === "⌫"){ sv = sv.slice(0, -1); }
+        else if(k === "."){
+          if(fld === "cbm" && sv.indexOf(".") === -1){ sv = sv === "" ? "0." : sv + "."; }
+        } else if(/^\d$/.test(k)){
+          if(fld === "ctns"){
+            if(sv.length < 4){ sv = sv === "0" ? k : sv + k; }
+          } else {
+            var pp = sv.split(".");
+            if(pp.length === 1){ if(pp[0].length < 4){ sv = sv === "0" ? k : sv + k; } }
+            else if(pp[1].length < 2){ sv = sv + k; }
+          }
+        }
+        if(fld === "ctns"){ S.stQtyStr = sv; } else { S.stCbmStr = sv; }
+        renderK(); return;
+      }
+      var cur = S.field === "ctns" ? "ctns" : "cbm";
+      var v = S[cur];
+      if(k === "⌫"){ S[cur] = v.slice(0,-1); }
+      else if(k === "."){
+        if(cur === "cbm" && v.indexOf(".") === -1){ S[cur] = v === "" ? "0." : v + "."; }
+      } else if(cur === "ctns"){
+        if(v.length < 4) S[cur] = v + k;
+      } else {
+        var parts = v.split(".");
+        if(parts.length === 1){ if(parts[0].length < 4) S[cur] = v === "0" ? k : v + k; }
+        else if(parts[1].length < 2){ S[cur] = v + k; }
+      }
+      renderK(); return;
+    }
+    if(!el.dataset.act) return;
+    var act = el.dataset.act, p = act.split(":");
+    if(p[0] === "go" && p[1] === "outCust" && S.stTask && S.stTask.active){
+      toast("盘点进行中，本仓暂不能出库");
+      return;
+    }
+    switch(p[0]){
+      case "go": go(p[1]); break;
+      case "stBegin": {
+        S.stSeq = (S.stSeq || 0) + 1;
+        S.stTask = {no:"ST-" + TODAY.slice(5, 7) + TODAY.slice(8, 10) + "-" + String(S.stSeq).padStart(2, "0"),
+          active:true, start:TODAY};
+        S.stStatus = {}; S.stQty = {}; S.stSlot = {};
+        renderK();
+        toast("盘点开始，本仓已锁定出库");
+        break;
+      }
+      case "stAllOk": {
+        var allCells = [];
+        inv.filter(function(i){ return i.status === "in" && i.wh === DEV.wh; }).forEach(function(i){
+          allCells = allCells.concat(slotCells(i));
+        });
+        allCells.forEach(function(c){ if(!S.stStatus[c.key]){ S.stStatus[c.key] = "ok"; } });
+        renderK();
+        break;
+      }
+      case "stSet": {
+        var sid = p[2], stype = p[1];
+        if(stype === "ok"){
+          S.stStatus[sid] = "ok";
+          delete S.stQty[sid]; delete S.stSlot[sid];
+          renderK();
+        } else if(stype === "bad"){
+          S.stBadId = sid; S.page = "stType"; renderK();
+        } else if(stype === "qty"){
+          S.stStatus[sid] = "qty";
+          S.stQtyId = sid;
+          var qp = sid.split("|");
+          var qi0 = inv.filter(function(x){ return x.id === qp[0]; })[0];
+          var qc0 = qi0 ? slotCells(qi0).filter(function(c){ return c.code === qp[1]; })[0] : null;
+          S.stQtyStr = S.stQty[sid] != null ? String(S.stQty[sid]) : (qc0 ? String(qc0.ctns) : "");
+          S.stCbmStr = S.stCbm[sid] != null ? String(S.stCbm[sid]) : (qc0 ? qc0.cbm.toFixed(1) : "");
+          S.stQtyField = "ctns";
+          S.page = "stQty"; renderK();
+        } else if(stype === "slot"){
+          S.stStatus[sid] = "slot";
+          S.stSlotId = sid;
+          S.page = "stSlotPick"; renderK();
+        }
+        break;
+      }
+      case "stQtyField": S.stQtyField = p[1]; renderK(); break;
+      case "stQtyOk": {
+        var qid = S.stQtyId;
+        var qparts = (qid || "").split("|");
+        var qi = inv.filter(function(x){ return x.id === qparts[0]; })[0];
+        if(!qi){ go("stocktake"); break; }
+        var qcell = slotCells(qi).filter(function(c){ return c.code === qparts[1]; })[0] || {ctns:qi.ctns, cbm:qi.cbm};
+        var qv = S.stQtyStr === "" ? qcell.ctns : parseInt(S.stQtyStr, 10);
+        var qc = S.stCbmStr === "" ? qcell.cbm : parseFloat(S.stCbmStr);
+        if(!(qv >= 0) || !(qc >= 0)){ toast("请输入实盘箱数与方数"); break; }
+        if(qv > qcell.ctns * 3 || qc > qcell.cbm * 3){ toast("实盘数明显偏大，请再核对"); break; }
+        S.stQty[qid] = qv;
+        S.stCbm[qid] = Math.round(qc * 100) / 100;
+        S.stQtyId = null; S.stQtyStr = ""; S.stCbmStr = ""; S.stQtyField = "ctns";
+        go("stocktake");
+        break;
+      }
+      case "stPick": {
+        if(S.stSlotId){ S.stSlot[S.stSlotId] = p[2]; }
+        S.stSlotId = null;
+        go("stocktake");
+        break;
+      }
+      case "submitSt": {
+        if(!S.stTask || !S.stTask.active){ toast("请先开始盘点"); break; }
+        var stList = inv.filter(function(i){ return i.status === "in" && i.wh === DEV.wh; });
+        var cells = [];
+        stList.forEach(function(i){ cells = cells.concat(slotCells(i)); });
+        var undone = cells.filter(function(c){ return !S.stStatus[c.key]; });
+        if(undone.length){ toast("还有 " + undone.length + " 项未盘，请逐项确认"); break; }
+        var stBad = cells.filter(function(c){ return S.stStatus[c.key] !== "ok"; });
+        var missing = stBad.filter(function(c){
+          var t = S.stStatus[c.key];
+          return (t === "qty" && S.stQty[c.key] == null) || (t === "slot" && !S.stSlot[c.key]);
+        });
+        if(missing.length){ toast("还有 " + missing.length + " 项未填实盘数或实际库位"); break; }
+
+        S.lastSt = {no:S.stTask.no, wh:DEV.wh, date:TODAY, start:S.stTask.start,
+          n:cells.length, bad:stBad.length,
+          items:stBad.map(function(c){
+            var t = S.stStatus[c.key];
+            return {id:c.i.id, custId:c.i.custId, product:c.i.product,
+              type:t === "qty" ? "数量不符" : "位置不符",
+              sysCtns:c.ctns, realCtns:t === "qty" ? S.stQty[c.key] : null,
+              sysCbm:c.cbm, realCbm:t === "qty" ? S.stCbm[c.key] : null,
+              sysSlot:c.code, realSlot:t === "slot" ? S.stSlot[c.key] : null,
+              note:t === "qty" ? "库位 " + c.code + " 实盘 " + S.stQty[c.key] + " 箱 / " + S.stCbm[c.key] + " 方，待办公室核实"
+                               : "库位 " + c.code + " 的货实际在 " + S.stSlot[c.key] + "，待办公室核实"};
+          })};
+        S.stTask = null;
+        S.stStatus = {}; S.stQty = {}; S.stCbm = {}; S.stSlot = {};
+        S.stQtyId = null; S.stQtyStr = ""; S.stSlotId = null; S.stBadId = null;
+        S.page = "stOk"; renderK();
+        setTimeout(function(){ if(S.page === "stOk"){ go("home"); } }, 2400);
+        break;
+      }
+      case "goBackfill":
+        S.custId = null; S.product = null; S.ctns = ""; S.cbm = ""; S.field = "ctns";
+        S.mark = null; S.slot = ""; S.slots = []; S.slotPending = false; S.feesIn = [];
+        S.backfill = true; S.inDate = TODAY;
+        go("inCust");
+        break;
+      case "inDate": S.inDate = p[1]; renderK(); break;
+      case "cust":
+        S.custId = parseInt(p[1],10);
+        if(S.page === "inCust"){ S.product = null; S.ctns = ""; S.cbm = ""; S.field = "ctns"; S.feesIn = []; go("inItem"); }
+        else { S.feesOut = []; go("outList"); }
+        break;
+      case "prod":
+        S.product = p[1] === "reset" ? null : p[1];
+        if(!S.product){ S.ctns = ""; S.cbm = ""; S.field = "ctns"; }
+        renderK(); break;
+      case "field": S.field = p[1]; renderK(); break;
+      case "inNext": {
+        var c = parseInt(S.ctns,10), b = parseFloat(S.cbm);
+        if(!c || c < 1){ toast("请填箱数"); S.field = "ctns"; renderK(); return; }
+        if(!b || b <= 0){ toast("请填体积"); S.field = "cbm"; renderK(); return; }
+        S.ctns = String(c); S.cbm = String(b); S._recommendationReady=false; S.slotStep="check"; go("inConfirm"); break;
+      }
+      case "toSlotActual":
+        S._recommendationReady=true; S.slotStep="slot"; renderK(); break;
+      case "backSlotInput":
+        S.slotStep="check"; renderK(); break;
+      case "submitIn": {
+        var selectedSlots = S.slots || [];
+        if(!selectedSlots.length && !S.slotPending){ toast("请选择一个或多个实际库位，或勾选稍后补录"); return; }
+        var inWt = wtOf(S.product, parseFloat(S.cbm));
+        var newInId = "IN-" + (1110 + seq++);
+        var inDate = S.backfill ? (S.inDate || TODAY) : TODAY;
+        inv.push({id:newInId, custId:S.custId, product:S.product,
+          inDate:inDate, ctns:parseInt(S.ctns,10), cbm:parseFloat(S.cbm),
+          origCtns:parseInt(S.ctns,10), origCbm:parseFloat(S.cbm),
+          wt:inWt,
+          wh:DEV.wh, status:"in", mark:S.mark, slot:selectedSlots.length ? selectedSlots.join(",") : "", slotOver:selectedSlots.some(function(code){var x=SLOTS.filter(function(q){return q.wh===DEV.wh&&q.code===code;})[0];return x&&(x.cap-x.used<parseFloat(S.cbm)/selectedSlots.length||x.wcap-x.wused<inWt/selectedSlots.length);}), by:DEV.no, device:DEV.no,
+          backfill:!!S.backfill});
+        if(selectedSlots.length){
+          var allocCbm = parseFloat(S.cbm) / selectedSlots.length, allocWt = inWt / selectedSlots.length;
+          selectedSlots.forEach(function(code){
+            var sl = SLOTS.filter(function(x){ return x.wh === DEV.wh && x.code === code; })[0];
+            if(!sl) return;
+            sl.used = Math.round((sl.used + allocCbm) * 100) / 100;
+            sl.wused = Math.round(sl.wused + allocWt);
+            if(!sl.cust){ sl.cust = S.custId; sl.mark = S.mark; }
+          });
+        }
+        var fIn = pushFees("in", S.custId, DEV.wh, newInId, "入库");
+        S.lastFeeIn = {amt:feeSum(fIn), unpaid:feeUnpaidSum(fIn), n:fIn.length};
+        if(DEV.offline){ DEV.pending++; }
+        S._recommendationReady=false;
+        go("inOk");
+        setTimeout(function(){ if(S.page === "inOk"){ S.mark = null; S.slot = null; S.slots = []; S.slotPending = false; go("home"); } }, 2000);
+        break;
+      }
+      case "pick":
+        S.focusItem = inv.filter(function(i){ return i.id === p[1]; })[0];
+        S.outCtns = S.focusItem ? S.focusItem.ctns : null;
+        S.outCbm = S.focusItem ? S.focusItem.cbm : null;
+        S.outRateId = S.focusItem ? defRate(cust(S.focusItem.custId)).id : null;
+        S.outPayNow = false;
+        S.feesOut = [];
+        go("outConfirm"); break;
+      case "outRate":
+        S.outRateId = p[1];
+        renderK(); break;
+      case "outPay":
+        S.outPayNow = !S.outPayNow;
+        renderK(); break;
+      case "fee": {
+        var fScope = p[2], fIdx = parseInt(p[3], 10);
+        var fList = fScope === "in" ? S.feesIn : S.feesOut;
+        if(p[1] === "add"){
+          var cat = FEE_CATS[fScope][fIdx];
+          if(!cat){ return; }
+          if(fList.some(function(f){ return f.item === cat.k; })){ toast("已添加 " + cat.k); return; }
+          fList.push({item:cat.k, amt:cat.p, paid:false});
+        } else if(p[1] === "paid"){
+          if(!fList[fIdx]){ return; }
+          fList[fIdx].paid = !fList[fIdx].paid;
+        } else if(p[1] === "del"){
+          fList.splice(fIdx, 1);
+        }
+        renderK(); break;
+      }
+      case "mark":
+        S.mark = p[1];
+        S.slots = [];
+        S._recommendationReady=false;
+        if(S.page === "slotRecommend"){ renderK(); break; }
+        renderK(); break;
+      case "recMark":
+        S.mark=p[1]; S.slots=[]; S._recommendationReady=false; renderK(); break;
+      case "useRecommended":
+        S.slots = p[1] ? p[1].split(",") : []; S.slotPending = !S.slots.length;
+        renderK(); break;
+      case "part": {
+        var t2 = S.focusItem ? S.focusItem.ctns : 0;
+        S.outCtns = t2;
+        S.outCbm = S.focusItem ? S.focusItem.cbm : null;
+        renderK(); break;
+      }
+      case "submitOut": {
+        var it = S.focusItem;
+        if(!it){ toast("请重新选择批次"); go("outList"); return; }
+        var total = it.ctns;
+        var n = (S.outCtns == null) ? total : Math.round(S.outCtns);
+        if(n < 1){ n = 1; }
+        if(n > total){ n = total; }
+        var outCbm = (S.outCbm == null) ? it.cbm : Math.round(S.outCbm * 100) / 100;
+        if(outCbm < 0){ outCbm = 0; }
+        if(outCbm > it.cbm){ outCbm = it.cbm; }
+        var outWt = wtOf(it.product, outCbm);
+        var rate = rateOf(cust(it.custId), S.outRateId);
+        var kk = calc(it, rate);
+        var rent = Math.round(kk.b * outCbm * rate.price * 100) / 100;
+        var part = n < total || outCbm < it.cbm;
+        var restCtns = total - n, restCbm = Math.round((it.cbm - outCbm) * 100) / 100;
+        if(part){ it.ctns = restCtns; it.cbm = restCbm; it.wt = Math.max(0, (it.wt || 0) - outWt); }
+        else { it.status = "out"; it.ctns = 0; it.cbm = 0; it.wt = 0; }
+        var invSlots = (it.slot || "").split(",").filter(Boolean);
+        if(invSlots.length){
+          var outCbmEach = outCbm / invSlots.length, outWtEach = outWt / invSlots.length;
+          invSlots.forEach(function(code){
+            var sOut = SLOTS.filter(function(x){ return x.wh === it.wh && x.code === code; })[0];
+            if(!sOut) return;
+            sOut.used = Math.max(0, Math.round((sOut.used - outCbmEach) * 100) / 100);
+            sOut.wused = Math.max(0, Math.round(sOut.wused - outWtEach));
+          });
+        }
+        var outId = "OUT-" + (1110 + seq++);
+        outs.push({id:outId, invId:it.id, wh:it.wh, date:TODAY,
+          time:"09:44", voided:false, rent:rent, cbm:outCbm, wt:outWt, ctns:n, part:part, by:DEV.no,
+          rateId:rate.id, rateName:rate.name, ratePrice:rate.price, rateFree:rate.free,
+          paid:!!S.outPayNow, paidAt:S.outPayNow ? TODAY + " 09:44" : null, paidBy:S.outPayNow ? DEV.no : null,
+          paidNote:S.outPayNow ? "现场收款" : null});
+        var fOut = pushFees("out", it.custId, it.wh, outId, "出库");
+        /* 本次出库即结算点：把该客户名下所有未付杂费一并结清 */
+        var settled = fees.filter(function(f){ return f.custId === it.custId && !f.paid; });
+        settled.forEach(function(f){ f.paid = true; f.settleRef = outId; f.settleDate = TODAY; });
+        var settledAmt = settled.reduce(function(a,f){ return a + (parseFloat(f.amt)||0); },0);
+        S.lastOut = {wh:it.wh, custId:it.custId, product:it.product, ctns:n, cbm:outCbm,
+          rent:rent, days:kk.b, part:part, restCtns:restCtns, restCbm:restCbm,
+          feeAmt:feeSum(fOut), feeN:fOut.length, settledN:settled.length, settledAmt:settledAmt,
+          paid:!!S.outPayNow, total:Math.round((rent + settledAmt) * 100) / 100};
+        S.outPayNow = false;
+        if(DEV.offline){ DEV.pending++; }
+        go("outOk");
+        setTimeout(function(){ if(S.page === "outOk") go("home"); }, 2400);
+        break;
+      }
+      case "pwd":
+        if(p[1] === "⌫"){ S.pwd = S.pwd.slice(0,-1); renderK(); return; }
+        S.pwd += p[1];
+        if(S.pwd.length === 4){
+          if(S.pwd === "1234"){
+            S.pwd = ""; S.pwdErr = false;
+            if(S.pendingVoid){
+              var pv = S.pendingVoid; S.pendingVoid = null;
+              S.toast = doVoidIn(pv); go("voidOk");
+            } else {
+              go("voidList");
+            }
+          }
+          else { S.pwd = ""; S.pwdErr = true; renderK(); }
+          return;
+        }
+        renderK(); break;
+      case "editIn": {
+        var ei = inv.filter(function(i){ return i.id === p[1]; })[0];
+        if(!ei || ei.status !== "in" || ei.inDate !== TODAY || outRefs(ei.id)){ toast("该单已不可修改"); return; }
+        S.editId = ei.id; S.ctns = String(ei.ctns); S.cbm = String(ei.cbm);
+        S.field = "ctns"; S.mark = ei.mark; S.editSlots = ei.slot ? ei.slot.split(",").filter(Boolean) : []; S.editPending = !S.editSlots.length; go("editIn"); break;
+      }
+      case "saveEditIn": {
+        var it2 = inv.filter(function(i){ return i.id === S.editId; })[0];
+        if(!it2 || it2.status !== "in" || outRefs(it2.id)){ toast("该单已不可修改"); go("recent"); return; }
+        var nc = parseInt(S.ctns, 10), nb = parseFloat(S.cbm);
+        if(!nc || nc < 1){ toast("请填箱数"); S.field = "ctns"; renderK(); return; }
+        if(!nb || nb <= 0){ toast("请填体积"); S.field = "cbm"; renderK(); return; }
+        var oldCbm = it2.cbm, oldWt = it2.wt || 0;
+        var oldSlots = (it2.slot || "").split(",").filter(Boolean).map(function(code){ return SLOTS.filter(function(x){ return x.wh === it2.wh && x.code === code; })[0]; }).filter(Boolean);
+        var targetCodes = S.editSlots || [];
+        var targets = targetCodes.map(function(code){ return SLOTS.filter(function(x){ return x.wh === it2.wh && x.code === code; })[0]; }).filter(Boolean);
+        if(targetCodes.length !== targets.length || (!targets.length && !S.editPending)){ toast("请选择一个或多个库位，或勾选稍后补录"); return; }
+        var oldCbmEach = oldSlots.length ? oldCbm / oldSlots.length : 0, oldWtEach = oldSlots.length ? oldWt / oldSlots.length : 0;
+        oldSlots.forEach(function(oldSlot){ oldSlot.used=Math.max(0,Math.round((oldSlot.used-oldCbmEach)*100)/100); oldSlot.wused=Math.max(0,oldSlot.wused-oldWtEach); });
+        var newWt = wtOf(it2.product, nb), allocCbm = targets.length ? nb / targets.length : 0, allocWt = targets.length ? newWt / targets.length : 0;
+        targets.forEach(function(target){ target.used = Math.round((target.used + allocCbm) * 100) / 100; target.wused += allocWt; });
+        it2.ctns = nc; it2.cbm = Math.round(nb * 100) / 100; it2.wt = newWt;
+        it2.mark = S.mark; it2.slot = targets.map(function(x){return x.code;}).join(",");
+        it2.slotOver = targets.some(function(target){return target.cap-target.used<allocCbm||target.wcap-target.wused<allocWt;});
+        targets.forEach(function(target){ if(!target.cust){ target.cust = it2.custId; target.mark = S.mark; } });
+        S.editId = null; S.editSlots = []; S.editPending = false;
+        toast("已修改 " + it2.id + "：" + nc + " 箱 / " + it2.cbm + " 方 · 实际库位 " + (targets.length ? targets.map(function(x){return x.code;}).join("、") : "待定"));
+        go("recent"); break;
+      }
+      case "delIn":
+        S.pendingVoid = p[1]; S.pwd = ""; S.pwdErr = false; go("voidPwd"); break;
+      case "voidpick": {
+        if(p[1] === "in"){
+          S.toast = doVoidIn(p[2]);
+        } else {
+          var o = outs.filter(function(x){ return x.id === p[2]; })[0];
+          var back2 = inv.filter(function(i){ return i.id === o.invId; })[0];
+          back2.ctns = back2.ctns + (o.ctns || 0);
+          back2.cbm = Math.round((back2.cbm + o.cbm) * 100) / 100;
+          back2.status = back2.ctns > 0 ? "in" : "out";
+        var backSlots = (back2.slot || "").split(",").filter(Boolean).map(function(code){ return SLOTS.filter(function(x){ return x.wh === back2.wh && x.code === code; })[0]; }).filter(Boolean);
+          var backWt = o.wt != null ? o.wt : wtOf(back2.product, o.cbm);
+        if(backSlots.length){ var backCbmEach=o.cbm/backSlots.length, backWtEach=backWt/backSlots.length; backSlots.forEach(function(sBack){sBack.used=Math.round((sBack.used+backCbmEach)*100)/100;sBack.wused=Math.round(sBack.wused+backWtEach);}); }
+          back2.wt = Math.round((back2.wt || 0) + backWt);
+          o.voided = true;
+          S.toast = "出库单 " + o.id + " 已作废，货物回到在库" + (o.paid ? "；该单已现场收款，请与办公室核对退款" : "");
+        }
+        go("voidOk");
+        setTimeout(function(){ if(S.page === "voidOk") go("home"); }, 2000);
+        break;
+      }
+      case "toggleOffline":
+        DEV.offline = !DEV.offline;
+        if(!DEV.offline){ DEV.pending = 0; toast("已恢复联网，待上传单据已补传"); }
+        renderK(); break;
+    }
+  });
+
+  function setDevice(which){
+    if(which === "2"){
+      DEV.bound = true; DEV.wh = "D2"; DEV.no = "DEV-0031";
+      if(S.page === "bind") S.page = "home";
+    } else if(which === "1"){
+      DEV.bound = false; DEV.wh = null; DEV.no = "DEV-0040";
+      S.page = "bind";
+    }
+    renderK();
+  }
+
+  document.getElementById("switch").addEventListener("click", function(e){
+    var b = e.target.closest(".swb");
+    if(!b) return;
+    [].forEach.call(document.querySelectorAll(".swb"), function(x){ x.classList.toggle("on", x === b); });
+    setDevice(b.dataset.dev);
+  });
+
+  document.getElementById("reset").addEventListener("click", function(){
+    resetData();
+    DEV.bound = true; DEV.wh = "D2"; DEV.no = "DEV-0031";
+    DEV.offline = false; DEV.pending = 0;
+    S.page = "home"; S.custId = null; S.product = null; S.ctns = ""; S.cbm = "";
+    S.field = "ctns"; S.pwd = ""; S.pwdErr = false; S.bindInput = ""; S.bindErr = "";
+    [].forEach.call(document.querySelectorAll(".swb"), function(x, i){ x.classList.toggle("on", i === 0); });
+    renderK();
+  });
+
+  renderK();
+})();
+</script>
+</body>
+</html>
