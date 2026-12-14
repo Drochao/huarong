@@ -17,3 +17,9 @@ android-app/.gradle/
 android-app/local.properties
 .idea/
 *.iml
+
+# 管理后台 MVP
+admin-server/target/
+admin-server/data/
+admin-web/node_modules/
+admin-web/dist/
