@@ -38,15 +38,17 @@ cargo build
 BIND_ADDR=127.0.0.1:8080 \
 DATABASE_URL=sqlite://data/huarong.db \
 COOKIE_SECURE=false \
-ADMIN_PASSWORD=admin12345 \
+ADMIN_PASSWORD='请替换为生产强口令' \
 cargo run
 ```
 
 首次启动会：
 
 1. 创建 `admin-server/data/huarong.db`；
-2. 执行 `migrations/0001_init.sql`；
-3. 如果 `sys_user` 为空，创建管理员 `admin / admin12345`（Argon2id 哈希）。
+2. 执行 `migrations/` 下的全部迁移；
+3. **仅当 `sys_user` 为空**时，创建管理员 `admin`，口令取 `ADMIN_PASSWORD`（Argon2id 哈希）。
+
+> 生产环境必须显式设置 `ADMIN_PASSWORD`。默认口令只在本地空库首次启动时兜底，不会覆盖已有账号，也不应在生产沿用。
 
 默认地址：`http://127.0.0.1:8080`
 
@@ -72,7 +74,7 @@ rm -rf admin-server/data
 | `BIND_ADDR` | `127.0.0.1:8080` | 后端监听地址 |
 | `DATABASE_URL` | `sqlite://data/huarong.db` | SQLite 文件 |
 | `COOKIE_SECURE` | `false` | 本地 HTTP 用 false；生产 HTTPS 必须 true |
-| `ADMIN_PASSWORD` | `admin12345` | 仅在空库首次启动时使用 |
+| `ADMIN_PASSWORD` | `admin12345`（仅本地兜底） | 仅在空库首次启动时用于创建 `admin`；生产必须显式覆盖 |
 | `SESSION_HOURS` | `8` | 会话有效期 |
 
 ## 4. 启动前端
@@ -85,7 +87,11 @@ npm run dev
 
 打开：`http://127.0.0.1:5173/login`
 
-默认账号：`admin` / `admin12345`
+登录账号：本地空库首次启动时由你设置的 `ADMIN_PASSWORD` 决定；生产环境口令同样只由该环境变量决定。
+
+### 演示库种子账号（仅演示库）
+
+`admin-server/src/bin/seed.rs` 会写入 `admin`（口令取 `ADMIN_PASSWORD`，未设置时兜底 `admin12345`）和 `clerk / clerk12345`。这些账号**仅用于演示库**，不要在真实生产库执行 seed，也不要把演示口令带到生产。
 
 Vite 把 `/api`、`/health`、`/ready` 代理到 `127.0.0.1:8080`，所以浏览器同源，不需要 CORS。
 
@@ -116,7 +122,7 @@ curl 验证 CSRF：
 
 ```bash
 curl -c /tmp/cj.txt -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"admin12345"}' \
+  -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PASSWORD}\"}" \
   http://127.0.0.1:8080/api/v1/auth/login
 
 CSRF=$(awk '$6=="huarong_csrf"{print $7}' /tmp/cj.txt)
@@ -149,7 +155,8 @@ curl -b /tmp/cj.txt -H "X-CSRF-Token: $CSRF" -X POST \
 
 ## 8. 本地安全注意
 
-- 默认密码只用于本地骨架验证；上线前必须改 `ADMIN_PASSWORD` 或删除默认账号。
+- 首次空库才会创建默认管理员，生产口令由 `ADMIN_PASSWORD` 决定；上线前必须显式设置强口令或删除默认账号。
+- `seed` 脚本中的演示账号与口令仅用于演示库，禁止在真实生产库执行。
 - `COOKIE_SECURE=false` 只适用于本地 HTTP；生产 HTTPS 必须设 `true`。
 - SQLite 文件在 `admin-server/data/`，已加入 `.gitignore`，不要提交。
 - 登录失败暂无频率限制；不要暴露到公网做长期使用。

@@ -41,8 +41,13 @@
         </el-button>
       </el-form>
 
-      <div class="login-hint">
-        演示账号：<code>admin / admin12345</code> · <code>clerk / clerk12345</code>
+      <p class="login-note">
+        首次空库启动时才会创建默认管理员；生产环境的口令由服务端
+        <code>ADMIN_PASSWORD</code> 决定。
+      </p>
+      <div v-if="isDev" class="login-hint">
+        开发环境演示账号见 <code>seed</code> 输出与
+        <code>docs/管理后台MVP启动说明.md</code>，仅用于演示库。
       </div>
     </div>
 
@@ -71,8 +76,9 @@ const REMEMBER_DAYS = 7
 const router = useRouter()
 const route = useRoute()
 
-const username = ref('admin')
-const password = ref('admin12345')
+const isDev = import.meta.env.DEV
+const username = ref('')
+const password = ref('')
 const remember = ref(false)
 const error = ref('')
 const errorTone = ref<'error' | 'warning'>('error')
@@ -140,5 +146,14 @@ async function onSubmit() {
 
 .link:hover {
   text-decoration: underline;
+}
+
+.login-note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>
