@@ -252,7 +252,7 @@ import {
   type StocktakeDetail,
   type Warehouse
 } from '../api/business'
-import { dateTime, errorMessage, measure } from '../utils/format'
+import { dateTime, errorMessage, measure, newRequestId } from '../utils/format'
 
 const rows = ref<Stocktake[]>([])
 const total = ref(0)
@@ -266,6 +266,7 @@ const warehouses = ref<Warehouse[]>([])
 
 const createVisible = ref(false)
 const creating = ref(false)
+const createRequestId = ref(newRequestId())
 const createFormRef = ref<FormInstance>()
 const createForm = reactive<{ warehouseId: number | undefined; note: string }>({
   warehouseId: undefined,
@@ -355,6 +356,7 @@ function onPageChange(value: number) {
 function openCreate() {
   createForm.warehouseId = undefined
   createForm.note = ''
+  createRequestId.value = newRequestId()
   createFormRef.value?.clearValidate()
   createVisible.value = true
 }
@@ -368,7 +370,8 @@ async function submitCreate() {
   try {
     const result = await createStocktake({
       warehouseId: createForm.warehouseId,
-      note: createForm.note
+      note: createForm.note,
+      clientRequestId: createRequestId.value
     })
     ElMessage.success(`盘点单 ${result.stocktakeNo} 已创建并锁定仓库`)
     createVisible.value = false

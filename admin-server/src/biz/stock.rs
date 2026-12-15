@@ -11,6 +11,7 @@ use super::{next_doc_no, now, optional_text, today, Page};
 use crate::app::AppState;
 use crate::domain;
 use crate::error::AppError;
+use crate::idempotency;
 
 #[derive(Debug, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -168,7 +169,7 @@ pub async fn list_stock(
 
 // ---------- 盘点 ----------
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Stocktake {
     pub id: i64,
@@ -183,7 +184,7 @@ pub struct Stocktake {
     pub item_count: i64,
 }
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct StocktakeItem {
     pub id: i64,
@@ -199,7 +200,7 @@ pub struct StocktakeItem {
     pub diff_cbm: f64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StocktakeDetail {
     #[serde(flatten)]
@@ -212,6 +213,7 @@ pub struct StocktakeDetail {
 pub struct CreateStocktakeRequest {
     pub warehouse_id: i64,
     pub note: Option<String>,
+    pub client_request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -262,6 +264,15 @@ pub async fn create_stocktake(
     State(state): State<AppState>,
     Json(payload): Json<CreateStocktakeRequest>,
 ) -> Result<(StatusCode, Json<StocktakeDetail>), AppError> {
+    if let Some(existing) = idempotency::replay::<StocktakeDetail>(
+        &state,
+        payload.client_request_id.as_deref(),
+        "stocktake",
+    )
+    .await?
+    {
+        return Ok((StatusCode::CREATED, Json(existing)));
+    }
     let warehouse: Option<String> =
         sqlx::query_scalar("SELECT name FROM biz_warehouse WHERE id = ?")
             .bind(payload.warehouse_id)
@@ -320,7 +331,15 @@ pub async fn create_stocktake(
     }
     tx.commit().await?;
 
-    Ok((StatusCode::CREATED, Json(fetch_stocktake(&state, id).await?)))
+    let detail = fetch_stocktake(&state, id).await?;
+    idempotency::save(
+        &state,
+        payload.client_request_id.as_deref(),
+        "stocktake",
+        &detail,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(detail)))
 }
 
 pub async fn get_stocktake(

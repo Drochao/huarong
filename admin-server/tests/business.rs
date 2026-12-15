@@ -1,4 +1,5 @@
-//! 业务闭环集成测试：仓租边界、整单/部分出库、超发与超容拒绝、盘点锁定、作废密码。
+//! 业务闭环集成测试：仓租边界、整单/部分出库、超发拒绝、超限允许并标记、
+//! 出库作废重算、设备自动解绑、盘点锁定、作废密码与写接口幂等。
 
 use std::sync::Arc;
 
@@ -305,11 +306,11 @@ async fn over_issue_is_rejected() {
 }
 
 #[tokio::test]
-async fn over_capacity_inbound_is_rejected() {
+async fn over_capacity_inbound_is_allowed_and_marked() {
     let ctx = setup().await;
     let (customer_id, product_id, warehouse_id, slot_id) = fixtures(&ctx, 0, 1.0).await;
 
-    // 先放 60 cbm，再放 50 cbm：超出 100 cbm 容量
+    // 先放 60 cbm，再手工放 50 cbm：超出 100 cbm 容量，但允许提交并标记超限。
     let _ = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 60.0, "2026-06-01").await;
     let (status, body) = ctx
         .post(
@@ -325,8 +326,119 @@ async fn over_capacity_inbound_is_rejected() {
             }),
         )
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(body["message"].as_str().unwrap_or_default().contains("超容"));
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["slotOver"], 1, "超限批次必须标记: {body}");
+
+    // 占用照常累加，不做截断。
+    let (_, slots) = ctx
+        .get(&format!("/api/v1/warehouses/{warehouse_id}/slots"))
+        .await;
+    assert!((slots[0]["usedCbm"].as_f64().unwrap() - 110.0).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn void_outbound_recalculates_remaining_from_other_outbounds() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-10-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, first) = outbound(&ctx, batch_id, Some(4), None, "2026-10-02").await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let first_id = first["id"].as_i64().expect("outbound id");
+    let (status, second) = outbound(&ctx, batch_id, Some(2), None, "2026-10-03").await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+
+    // 作废第一张出库单：剩余量应为 10 - 2 = 8，而不是恢复成 10。
+    let (status, _) = ctx
+        .post(
+            &format!("/api/v1/outbound/{first_id}/void"),
+            json!({ "password": ADMIN_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["items"][0]["remainingBoxes"], 8, "{stock}");
+    assert!((stock["items"][0]["remainingCbm"].as_f64().unwrap() - 8.0).abs() < 0.001);
+
+    let (_, slots) = ctx.get(&format!("/api/v1/warehouses/{warehouse_id}/slots")).await;
+    assert!((slots[0]["usedCbm"].as_f64().unwrap() - 8.0).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn disabling_warehouse_unbinds_devices() {
+    let ctx = setup().await;
+    let (_customer, _product, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+
+    let (status, device) = ctx
+        .post(
+            "/api/v1/devices",
+            json!({ "deviceNo": "DEV-001", "warehouseId": warehouse_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{device}");
+    assert_eq!(device["status"], "bound");
+
+    let (status, _) = ctx
+        .patch(
+            &format!("/api/v1/warehouses/{warehouse_id}"),
+            json!({ "status": "disabled" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, list) = ctx.get("/api/v1/devices").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["items"][0]["status"], "unbound", "{list}");
+    assert!(list["items"][0]["warehouseId"].is_null());
+}
+
+#[tokio::test]
+async fn idempotent_inbound_returns_first_result_once() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let payload = json!({
+        "customerId": customer_id,
+        "productId": product_id,
+        "warehouseId": warehouse_id,
+        "boxes": 5,
+        "volumeCbm": 5.0,
+        "inboundAt": "2026-11-01",
+        "clientRequestId": "req-inbound-001"
+    });
+
+    let (status, first) = ctx.post("/api/v1/inbound", payload.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, second) = ctx.post("/api/v1/inbound", payload).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(first["id"], second["id"]);
+    assert_eq!(first["batchNo"], second["batchNo"]);
+
+    let (_, stock) = ctx.get("/api/v1/stock").await;
+    assert_eq!(stock["total"], 1, "重复提交不能产生两笔批次: {stock}");
+}
+
+#[tokio::test]
+async fn idempotent_outbound_deducts_stock_only_once() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-12-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let payload = json!({
+        "batchId": batch_id,
+        "boxes": 3,
+        "clientRequestId": "req-outbound-001"
+    });
+
+    let (status, first) = ctx.post("/api/v1/outbound", payload.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, second) = ctx.post("/api/v1/outbound", payload).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(first["id"], second["id"]);
+
+    let (_, stock) = ctx.get("/api/v1/stock").await;
+    assert_eq!(stock["items"][0]["remainingBoxes"], 7, "{stock}");
 }
 
 #[tokio::test]

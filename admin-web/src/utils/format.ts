@@ -38,6 +38,14 @@ export function errorMessage(error: unknown, fallback = '请求失败，请稍�
   return fallback
 }
 
+/** 写接口幂等键：同一表单在成功前重复提交复用同一个 id。 */
+export function newRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
 export function dateTime(value: string | null | undefined): string {
   if (!value) return '-'
   return value.replace('T', ' ').slice(0, 19)

@@ -232,7 +232,7 @@ import {
   type Outbound,
   type StockRow
 } from '../api/business'
-import { errorMessage, measure, money, todayText } from '../utils/format'
+import { errorMessage, measure, money, newRequestId, todayText } from '../utils/format'
 
 const formRef = ref<FormInstance>()
 const form = reactive<{
@@ -272,6 +272,7 @@ const rules: FormRules = {
 const batchOptions = ref<StockRow[]>([])
 const batchLoading = ref(false)
 const submitting = ref(false)
+const requestId = ref(newRequestId())
 const result = ref<Outbound | null>(null)
 
 const rows = ref<Outbound[]>([])
@@ -340,6 +341,7 @@ function resetForm() {
   form.boxes = 1
   form.volumeCbm = undefined
   form.outAt = todayText()
+  requestId.value = newRequestId()
   result.value = null
   formRef.value?.clearValidate()
 }
@@ -360,10 +362,12 @@ async function submit() {
       batchId: form.batchId,
       boxes: form.boxes,
       volumeCbm: form.volumeCbm ?? undefined,
-      outAt: form.outAt || undefined
+      outAt: form.outAt || undefined,
+      clientRequestId: requestId.value
     })
     result.value = outbound
     ElMessage.success(`出库成功：单号 ${outbound.outNo}，仓租 ${money(outbound.rent)} 元`)
+    requestId.value = newRequestId()
     form.batchId = undefined
     form.boxes = 1
     form.volumeCbm = undefined

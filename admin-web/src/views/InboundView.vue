@@ -100,6 +100,9 @@
                 />
               </el-select>
               <span class="form-tip">不选择库位时，系统按「可容纳且剩余容量最小」自动推荐。</span>
+              <div v-if="slotOverflow" class="form-tip" style="color: var(--danger)">
+                {{ slotOverflow }}；仍可提交，单据将标记「超限」。
+              </div>
             </el-form-item>
             <el-form-item label="柜号">
               <el-input v-model="form.containerNo" placeholder="选填" maxlength="64" />
@@ -214,6 +217,7 @@
               >
                 {{ statusLabel(row.status) }}
               </span>
+              <span v-if="row.slotOver === 1" class="pill bad" style="margin-left: 4px">超限</span>
             </template>
           </el-table-column>
           <el-table-column label="入库日期" width="120">
@@ -257,10 +261,11 @@ import {
   type Slot,
   type Warehouse
 } from '../api/business'
-import { errorMessage, measure, todayText } from '../utils/format'
+import { errorMessage, measure, newRequestId, todayText } from '../utils/format'
 
 const step = ref(0)
 const submitting = ref(false)
+const requestId = ref(newRequestId())
 const optionsLoading = ref(false)
 const slotLoading = ref(false)
 
@@ -347,6 +352,16 @@ const selectedSlotLabel = computed(() => {
   if (!form.slotId) return '自动推荐'
   const item = slots.value.find((entry) => entry.id === form.slotId)
   return item ? item.code : '自动推荐'
+})
+
+const slotOverflow = computed(() => {
+  const slot = slots.value.find((entry) => entry.id === form.slotId)
+  if (!slot || !form.volumeCbm) return ''
+  const weight = form.weightTon ?? autoWeight.value ?? 0
+  const reasons: string[] = []
+  if (slot.usedCbm + Number(form.volumeCbm) > slot.capacityCbm) reasons.push('体积超出库位容量')
+  if (weight > 0 && slot.usedWeightTon + weight > slot.maxWeightTon) reasons.push('重量超出库位承重')
+  return reasons.join('，')
 })
 
 function billingLabel(unit: string): string {
@@ -461,6 +476,7 @@ function resetForm() {
   form.volumeCbm = 1
   form.weightTon = undefined
   form.inboundAt = todayText()
+  requestId.value = newRequestId()
   slots.value = []
   step.value = 0
   formRef.value?.clearValidate()
@@ -483,7 +499,8 @@ async function submit() {
       boxes: form.boxes,
       volumeCbm: form.volumeCbm,
       weightTon: form.weightTon ?? undefined,
-      inboundAt: form.inboundAt || undefined
+      inboundAt: form.inboundAt || undefined,
+      clientRequestId: requestId.value
     })
     ElMessage.success(`入库成功：批次号 ${batch.batchNo}，库位 ${batch.slotCode}`)
     resetForm()

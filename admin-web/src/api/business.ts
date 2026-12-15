@@ -290,6 +290,7 @@ export interface Batch {
   remainingCbm: number
   remainingWeightTon: number
   status: string
+  slotOver: number
   inboundAt: string
   createdAt: string
   updatedAt: string
@@ -307,6 +308,7 @@ export interface InboundInput {
   volumeCbm?: number
   weightTon?: number
   inboundAt?: string
+  clientRequestId?: string
 }
 
 export interface InboundListParams {
@@ -349,6 +351,7 @@ export interface OutboundInput {
   boxes?: number
   volumeCbm?: number
   outAt?: string
+  clientRequestId?: string
 }
 
 export interface OutboundListParams {
@@ -478,7 +481,11 @@ export function listStocktakes(params: { page?: number; pageSize?: number; keywo
   return api<Page<Stocktake>>(`/api/v1/stocktakes${query({ ...params })}`)
 }
 
-export function createStocktake(payload: { warehouseId: number; note?: string }): Promise<StocktakeDetail> {
+export function createStocktake(payload: {
+  warehouseId: number
+  note?: string
+  clientRequestId?: string
+}): Promise<StocktakeDetail> {
   return send<StocktakeDetail>('/api/v1/stocktakes', 'POST', payload)
 }
 
@@ -520,6 +527,7 @@ export interface FeeInput {
   amount: number
   feeDate: string
   note?: string
+  clientRequestId?: string
 }
 
 export interface FeePatch {

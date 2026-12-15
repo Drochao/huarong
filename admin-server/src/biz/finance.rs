@@ -11,10 +11,11 @@ use super::{month_end, next_doc_no, now, optional_text, parse_date, today, Page}
 use crate::app::AppState;
 use crate::domain;
 use crate::error::AppError;
+use crate::idempotency;
 
 // ---------- 杂费 ----------
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Fee {
     pub id: i64,
@@ -53,6 +54,7 @@ pub struct CreateFeeRequest {
     pub amount: f64,
     pub fee_date: String,
     pub note: Option<String>,
+    pub client_request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -123,6 +125,11 @@ pub async fn create_fee(
     State(state): State<AppState>,
     Json(payload): Json<CreateFeeRequest>,
 ) -> Result<(StatusCode, Json<Fee>), AppError> {
+    if let Some(existing) =
+        idempotency::replay::<Fee>(&state, payload.client_request_id.as_deref(), "fee").await?
+    {
+        return Ok((StatusCode::CREATED, Json(existing)));
+    }
     if !matches!(payload.category.as_str(), "in" | "out" | "other") {
         return Err(AppError::BadRequest(
             "杂费类别只能是 in、out 或 other".to_string(),
@@ -155,7 +162,9 @@ pub async fn create_fee(
     .bind(now())
     .fetch_one(&state.pool)
     .await?;
-    Ok((StatusCode::CREATED, Json(fetch_fee(&state, id).await?)))
+    let fee = fetch_fee(&state, id).await?;
+    idempotency::save(&state, payload.client_request_id.as_deref(), "fee", &fee).await?;
+    Ok((StatusCode::CREATED, Json(fee)))
 }
 
 pub async fn update_fee(

@@ -289,6 +289,7 @@ async fn clerk_cannot_access_admin_endpoints() {
         .map(|p| p.as_str().unwrap_or_default().to_string())
         .collect();
     assert!(permissions.contains(&"customer:view".to_string()));
+    assert!(permissions.contains(&"slot:write".to_string()));
     assert!(!permissions.contains(&"customer:write".to_string()));
     assert!(!permissions.contains(&"stocktake:view".to_string()));
     assert!(!permissions.contains(&"user:view".to_string()));
@@ -304,6 +305,62 @@ async fn clerk_cannot_access_admin_endpoints() {
         .await;
     assert_eq!(users.status(), StatusCode::FORBIDDEN);
     assert_eq!(json_body(users).await["code"], "FORBIDDEN");
+}
+
+#[tokio::test]
+async fn clerk_can_manage_slots_but_not_warehouses() {
+    let ctx = TestCtx::new().await;
+    let admin = login_ok(&ctx, "admin", ADMIN_PASSWORD).await;
+    let clerk = login_ok(&ctx, "clerk", CLERK_PASSWORD).await;
+
+    // 仓库由管理员建档。
+    let create = ctx
+        .call(build_request(
+            Method::POST,
+            "/api/v1/warehouses",
+            Some(&admin),
+            true,
+            Some(json!({ "code": "WH-C", "name": "三号仓", "address": "苏州" })),
+        ))
+        .await;
+    assert_eq!(create.status(), StatusCode::CREATED);
+    let warehouse_id = json_body(create).await["id"].as_i64().expect("warehouse id");
+
+    // PRD v2.0 权限矩阵：文员可新增/编辑库位。
+    let slot = ctx
+        .call(build_request(
+            Method::POST,
+            &format!("/api/v1/warehouses/{warehouse_id}/slots"),
+            Some(&clerk),
+            true,
+            Some(json!({ "code": "C-01", "capacityCbm": 50, "maxWeightTon": 50 })),
+        ))
+        .await;
+    assert_eq!(slot.status(), StatusCode::CREATED, "clerk should manage slots");
+    let slot_id = json_body(slot).await["id"].as_i64().expect("slot id");
+
+    let patch_slot = ctx
+        .call(build_request(
+            Method::PATCH,
+            &format!("/api/v1/slots/{slot_id}"),
+            Some(&clerk),
+            true,
+            Some(json!({ "capacityCbm": 80 })),
+        ))
+        .await;
+    assert_eq!(patch_slot.status(), StatusCode::OK);
+
+    // 仓库本身仍仅管理员可写。
+    let patch_warehouse = ctx
+        .call(build_request(
+            Method::PATCH,
+            &format!("/api/v1/warehouses/{warehouse_id}"),
+            Some(&clerk),
+            true,
+            Some(json!({ "name": "改名" })),
+        ))
+        .await;
+    assert_eq!(patch_warehouse.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

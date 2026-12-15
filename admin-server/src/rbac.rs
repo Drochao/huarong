@@ -62,10 +62,10 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
             Requirement::Permission("slot:view")
         }
         ("POST", ["api", "v1", "warehouses", _, "slots"]) => {
-            Requirement::Permission("warehouse:write")
+            Requirement::Permission("slot:write")
         }
         ("GET", ["api", "v1", "slots"]) => Requirement::Permission("slot:view"),
-        ("PATCH", ["api", "v1", "slots", _]) => Requirement::Permission("warehouse:write"),
+        ("PATCH", ["api", "v1", "slots", _]) => Requirement::Permission("slot:write"),
         // 出入库
         ("GET", ["api", "v1", "inbound"]) => Requirement::Permission("record:view"),
         ("POST", ["api", "v1", "inbound"]) => Requirement::Permission("movement:create"),
@@ -173,6 +173,18 @@ mod tests {
         assert_eq!(
             required_permission(&Method::POST, "/api/v1/users/7/password"),
             Requirement::Permission("user:write")
+        );
+        assert_eq!(
+            required_permission(&Method::POST, "/api/v1/warehouses/3/slots"),
+            Requirement::Permission("slot:write")
+        );
+        assert_eq!(
+            required_permission(&Method::PATCH, "/api/v1/slots/9"),
+            Requirement::Permission("slot:write")
+        );
+        assert_eq!(
+            required_permission(&Method::PATCH, "/api/v1/warehouses/3"),
+            Requirement::Permission("warehouse:write")
         );
     }
 

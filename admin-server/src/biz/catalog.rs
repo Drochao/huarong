@@ -629,13 +629,25 @@ pub async fn update_warehouse(
         Some(_) => return Err(AppError::BadRequest("状态只能是 active 或 disabled".to_string())),
         None => current.status,
     };
+    let mut tx = state.pool.begin().await?;
     sqlx::query("UPDATE biz_warehouse SET name = ?, address = ?, status = ? WHERE id = ?")
-        .bind(name)
-        .bind(address)
-        .bind(status)
+        .bind(&name)
+        .bind(&address)
+        .bind(&status)
         .bind(id)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
+    // PRD v2.0：停用仓库时自动解绑该仓设备，避免设备继续指向不可用仓库。
+    if status == "disabled" {
+        sqlx::query(
+            "UPDATE biz_device SET warehouse_id = NULL, status = 'unbound', bound_at = NULL \
+             WHERE warehouse_id = ?",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
     Ok(Json(fetch_warehouse(&state, id).await?))
 }
 

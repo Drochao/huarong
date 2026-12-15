@@ -281,7 +281,7 @@ import {
   type ReconCustomer
 } from '../api/business'
 import { hasPermission } from '../stores/auth'
-import { errorMessage, money, monthText, todayText } from '../utils/format'
+import { errorMessage, money, monthText, newRequestId, todayText } from '../utils/format'
 
 const canWrite = computed(() => hasPermission('recon:write'))
 
@@ -326,6 +326,7 @@ const feeFilters = reactive<{
 
 const createVisible = ref(false)
 const submitting = ref(false)
+const createRequestId = ref(newRequestId())
 const createFormRef = ref<FormInstance>()
 const createForm = reactive<FeeInput>({
   customerId: 0,
@@ -466,6 +467,7 @@ function openCreate() {
   createForm.amount = 0
   createForm.feeDate = todayText()
   createForm.note = ''
+  createRequestId.value = newRequestId()
   createFormRef.value?.clearValidate()
   createVisible.value = true
 }
@@ -476,7 +478,7 @@ async function submitCreate() {
   if (!valid) return
   submitting.value = true
   try {
-    const fee = await createFee({ ...createForm })
+    const fee = await createFee({ ...createForm, clientRequestId: createRequestId.value })
     ElMessage.success(`杂费 ${fee.feeNo} 已创建`)
     createVisible.value = false
     await Promise.all([loadFees(), loadRecon()])

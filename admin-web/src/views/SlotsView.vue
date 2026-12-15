@@ -35,7 +35,7 @@
       <el-button @click="onWarehouseSearch">搜索</el-button>
       <span class="grow" />
       <span class="note">共 {{ warehouseTotal }} 个仓库</span>
-      <el-button v-if="canWrite" type="primary" @click="openWarehouseCreate">新建仓库</el-button>
+      <el-button v-if="canWriteWarehouse" type="primary" @click="openWarehouseCreate">新建仓库</el-button>
     </div>
 
     <div class="card">
@@ -64,7 +64,7 @@
               <div><b>{{ item.slotCount }}</b>库位数</div>
             </div>
             <div class="act">
-              <el-button v-if="canWrite" size="small" @click.stop="openWarehouseEdit(item)">编辑</el-button>
+              <el-button v-if="canWriteWarehouse" size="small" @click.stop="openWarehouseEdit(item)">编辑</el-button>
             </div>
           </div>
         </div>
@@ -86,7 +86,7 @@
       <span class="grow" />
       <span v-if="selectedWarehouse" class="note">共 {{ slots.length }} 个库位</span>
       <el-button
-        v-if="canWrite && selectedWarehouse"
+        v-if="canWriteSlot && selectedWarehouse"
         type="primary"
         @click="openSlotCreate"
       >
@@ -142,7 +142,7 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column v-if="canWrite" label="操作" width="90" fixed="right">
+          <el-table-column v-if="canWriteSlot" label="操作" width="90" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openSlotEdit(row)">编辑</el-button>
             </template>
@@ -243,7 +243,8 @@ import {
 import { hasPermission } from '../stores/auth'
 import { errorMessage, measure, usagePercent } from '../utils/format'
 
-const canWrite = computed(() => hasPermission('warehouse:write'))
+const canWriteWarehouse = computed(() => hasPermission('warehouse:write'))
+const canWriteSlot = computed(() => hasPermission('slot:write'))
 
 const warehouses = ref<Warehouse[]>([])
 const warehouseTotal = ref(0)

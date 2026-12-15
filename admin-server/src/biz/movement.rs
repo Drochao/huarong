@@ -12,8 +12,9 @@ use crate::app::AppState;
 use crate::auth::{verify_password, AuthUser};
 use crate::domain::{self, OutboundError};
 use crate::error::AppError;
+use crate::idempotency;
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Batch {
     pub id: i64,
@@ -39,12 +40,13 @@ pub struct Batch {
     pub remaining_cbm: f64,
     pub remaining_weight_ton: f64,
     pub status: String,
+    pub slot_over: i64,
     pub inbound_at: String,
     pub created_at: String,
     pub updated_at: String,
 }
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Outbound {
     pub id: i64,
@@ -76,7 +78,7 @@ const BATCH_SELECT: &str = "SELECT b.id, b.batch_no, b.customer_id, c.name AS cu
      b.product_id, p.name AS product_name, b.warehouse_id, w.code AS warehouse_code, \
      b.slot_id, s.code AS slot_code, b.container_no, b.mark_no, b.rate_id, b.billing_unit, \
      b.unit_price, b.free_days, b.boxes, b.volume_cbm, b.weight_ton, b.remaining_boxes, \
-     b.remaining_cbm, b.remaining_weight_ton, b.status, b.inbound_at, b.created_at, b.updated_at \
+     b.remaining_cbm, b.remaining_weight_ton, b.status, b.slot_over, b.inbound_at, b.created_at, b.updated_at \
      FROM biz_batch b \
      JOIN biz_customer c ON c.id = b.customer_id \
      JOIN biz_product p ON p.id = b.product_id \
@@ -112,6 +114,7 @@ pub struct InboundRequest {
     pub weight_ton: Option<f64>,
     pub inbound_at: Option<String>,
     pub status: Option<String>,
+    pub client_request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,6 +132,11 @@ pub async fn create_inbound(
     State(state): State<AppState>,
     Json(payload): Json<InboundRequest>,
 ) -> Result<(StatusCode, Json<Batch>), AppError> {
+    if let Some(existing) =
+        idempotency::replay::<Batch>(&state, payload.client_request_id.as_deref(), "inbound").await?
+    {
+        return Ok((StatusCode::CREATED, Json(existing)));
+    }
     if payload.boxes <= 0 {
         return Err(AppError::BadRequest("箱数必须大于 0".to_string()));
     }
@@ -182,7 +190,7 @@ pub async fn create_inbound(
         return Err(AppError::BadRequest("重量必须大于 0".to_string()));
     }
 
-    let slot_id = match payload.slot_id {
+    let (slot_id, slot_over) = match payload.slot_id {
         Some(id) => {
             let slot: Option<(i64, f64, f64, f64, f64)> = sqlx::query_as(
                 "SELECT warehouse_id, capacity_cbm, max_weight_ton, used_cbm, used_weight_ton \
@@ -191,14 +199,20 @@ pub async fn create_inbound(
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;
-            let (slot_warehouse, _, _, _, _) =
+            let (slot_warehouse, capacity, max_weight, used_cbm, used_weight) =
                 slot.ok_or_else(|| AppError::NotFound("库位不存在".to_string()))?;
             if slot_warehouse != payload.warehouse_id {
                 return Err(AppError::BadRequest("库位不属于该仓库".to_string()));
             }
-            id
+            // PRD v2.0：手工选择超限库位不再拒绝，仅标记单据超限并由前端红字提示。
+            let over = !domain::fits_capacity(used_cbm, volume, capacity)
+                || !domain::fits_weight(used_weight, weight, max_weight);
+            (id, i64::from(over))
         }
-        None => recommend_slot(&state, payload.warehouse_id, volume, weight).await?,
+        None => (
+            recommend_slot(&state, payload.warehouse_id, volume, weight).await?,
+            0,
+        ),
     };
 
     let doc_status = match payload.status.as_deref() {
@@ -226,9 +240,9 @@ pub async fn create_inbound(
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO biz_batch (batch_no, customer_id, product_id, warehouse_id, slot_id, \
          container_no, mark_no, rate_id, billing_unit, unit_price, free_days, boxes, volume_cbm, \
-         weight_ton, remaining_boxes, remaining_cbm, remaining_weight_ton, status, inbound_at, \
+         weight_ton, remaining_boxes, remaining_cbm, remaining_weight_ton, status, slot_over, inbound_at, \
          created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(&batch_no)
     .bind(payload.customer_id)
@@ -248,6 +262,7 @@ pub async fn create_inbound(
     .bind(volume)
     .bind(weight)
     .bind(doc_status)
+    .bind(slot_over)
     .bind(&inbound_at_text)
     .bind(&ts)
     .bind(&ts)
@@ -255,7 +270,15 @@ pub async fn create_inbound(
     .await?;
     tx.commit().await?;
 
-    Ok((StatusCode::CREATED, Json(fetch_batch(&state, id).await?)))
+    let batch = fetch_batch(&state, id).await?;
+    idempotency::save(
+        &state,
+        payload.client_request_id.as_deref(),
+        "inbound",
+        &batch,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(batch)))
 }
 
 async fn resolve_rate(
@@ -323,7 +346,11 @@ async fn recommend_slot(
     .bind(weight)
     .fetch_optional(&state.pool)
     .await?;
-    slot.ok_or_else(|| AppError::BadRequest("无可用库位：容量或承重不足".to_string()))
+    slot.ok_or_else(|| {
+        AppError::BadRequest(
+            "无满足容量与承重的库位；可手工指定库位，允许超限并标记".to_string(),
+        )
+    })
 }
 
 async fn occupy_slot(
@@ -332,27 +359,20 @@ async fn occupy_slot(
     volume: f64,
     weight: f64,
 ) -> Result<(), AppError> {
-    let row: Option<(f64, f64, f64, f64)> = sqlx::query_as(
-        "SELECT capacity_cbm, max_weight_ton, used_cbm, used_weight_ton FROM biz_slot WHERE id = ?",
+    // PRD v2.0：不再硬拒绝超容/超重，占用照常累加，超限由批次 slot_over 标记。
+    let affected = sqlx::query(
+        "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+         used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
     )
+    .bind(volume)
+    .bind(weight)
     .bind(slot_id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    let (capacity, max_weight, used_cbm, used_weight) =
-        row.ok_or_else(|| AppError::NotFound("库位不存在".to_string()))?;
-    if !domain::fits_capacity(used_cbm, volume, capacity) {
-        return Err(AppError::BadRequest("库位容量不足，已超容".to_string()));
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if affected == 0 {
+        return Err(AppError::NotFound("库位不存在".to_string()));
     }
-    if !domain::fits_weight(used_weight, weight, max_weight) {
-        return Err(AppError::BadRequest("库位承重不足，已超重".to_string()));
-    }
-    sqlx::query("UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
-                 used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?")
-        .bind(volume)
-        .bind(weight)
-        .bind(slot_id)
-        .execute(&mut **tx)
-        .await?;
     Ok(())
 }
 
@@ -420,6 +440,7 @@ pub struct OutboundRequest {
     pub boxes: Option<i64>,
     pub volume_cbm: Option<f64>,
     pub out_at: Option<String>,
+    pub client_request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -437,6 +458,12 @@ pub async fn create_outbound(
     State(state): State<AppState>,
     Json(payload): Json<OutboundRequest>,
 ) -> Result<(StatusCode, Json<Outbound>), AppError> {
+    if let Some(existing) =
+        idempotency::replay::<Outbound>(&state, payload.client_request_id.as_deref(), "outbound")
+            .await?
+    {
+        return Ok((StatusCode::CREATED, Json(existing)));
+    }
     let row: Option<BatchRow> = sqlx::query_as(
         "SELECT customer_id, product_id, warehouse_id, slot_id, remaining_boxes, remaining_cbm, \
          remaining_weight_ton, unit_price, free_days, billing_unit, status, inbound_at \
@@ -547,7 +574,15 @@ pub async fn create_outbound(
     .await?;
 
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(fetch_outbound(&state, id).await?)))
+    let outbound = fetch_outbound(&state, id).await?;
+    idempotency::save(
+        &state,
+        payload.client_request_id.as_deref(),
+        "outbound",
+        &outbound,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(outbound)))
 }
 
 #[derive(Debug, FromRow)]
@@ -655,15 +690,27 @@ pub async fn update_batch(
             "confirmed" if current.status == "draft" => {
                 let weight = current.remaining_weight_ton;
                 let volume = current.remaining_cbm;
+                let slot: (f64, f64, f64, f64) = sqlx::query_as(
+                    "SELECT capacity_cbm, max_weight_ton, used_cbm, used_weight_ton \
+                     FROM biz_slot WHERE id = ?",
+                )
+                .bind(current.slot_id)
+                .fetch_one(&state.pool)
+                .await?;
+                let slot_over = i64::from(
+                    !domain::fits_capacity(slot.2, volume, slot.0)
+                        || !domain::fits_weight(slot.3, weight, slot.1),
+                );
                 let mut tx = state.pool.begin().await?;
                 occupy_slot(&mut tx, current.slot_id, volume, weight).await?;
                 tx.commit().await?;
                 sqlx::query(
                     "UPDATE biz_batch SET container_no = ?, mark_no = ?, status = 'confirmed', \
-                     updated_at = ? WHERE id = ?",
+                     slot_over = ?, updated_at = ? WHERE id = ?",
                 )
                 .bind(&container_no)
                 .bind(&mark_no)
+                .bind(slot_over)
                 .bind(now())
                 .bind(id)
                 .execute(&state.pool)
@@ -750,15 +797,23 @@ pub async fn void_outbound(
 
     let ts = now();
     let mut tx = state.pool.begin().await?;
+    sqlx::query("UPDATE biz_outbound SET status = 'void', voided_at = ?, updated_at = ? WHERE id = ?")
+        .bind(&ts)
+        .bind(&ts)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    // 按该批次其它有效出库重算剩余量，不能直接恢复成全在库。
     sqlx::query(
-        "UPDATE biz_batch SET remaining_boxes = remaining_boxes + ?, \
-         remaining_cbm = ROUND(remaining_cbm + ?, 3), \
-         remaining_weight_ton = ROUND(remaining_weight_ton + ?, 3), \
+        "UPDATE biz_batch SET \
+         remaining_boxes = MAX(0, boxes - COALESCE((SELECT SUM(o.boxes) FROM biz_outbound o \
+             WHERE o.batch_id = biz_batch.id AND o.status = 'confirmed'), 0)), \
+         remaining_cbm = ROUND(MAX(0, volume_cbm - COALESCE((SELECT SUM(o.volume_cbm) FROM biz_outbound o \
+             WHERE o.batch_id = biz_batch.id AND o.status = 'confirmed'), 0)), 3), \
+         remaining_weight_ton = ROUND(MAX(0, weight_ton - COALESCE((SELECT SUM(o.weight_ton) FROM biz_outbound o \
+             WHERE o.batch_id = biz_batch.id AND o.status = 'confirmed'), 0)), 3), \
          status = 'confirmed', updated_at = ? WHERE id = ?",
     )
-    .bind(current.boxes)
-    .bind(current.volume_cbm)
-    .bind(current.weight_ton)
     .bind(&ts)
     .bind(current.batch_id)
     .execute(&mut *tx)
@@ -772,12 +827,6 @@ pub async fn void_outbound(
     .bind(current.slot_id)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE biz_outbound SET status = 'void', voided_at = ?, updated_at = ? WHERE id = ?")
-        .bind(&ts)
-        .bind(&ts)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
     tx.commit().await?;
     Ok(Json(fetch_outbound(&state, id).await?))
 }
