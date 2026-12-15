@@ -1,34 +1,77 @@
 <template>
   <div class="app">
-    <aside class="side">
+    <aside class="side" :class="{ collapsed }">
       <div class="logo">
-        <b>华荣仓储</b>
-        <small>WAREHOUSE CONSOLE</small>
+        <span class="logo-mark">华</span>
+        <div class="logo-text">
+          <b>华荣仓储</b>
+          <small>WAREHOUSE CONSOLE</small>
+        </div>
       </div>
 
+      <button
+        class="side-toggle"
+        type="button"
+        :title="collapsed ? '展开菜单' : '收起菜单'"
+        :aria-expanded="!collapsed"
+        @click="toggleSidebar"
+      >
+        <span class="side-toggle-ico">{{ collapsed ? '»' : '«' }}</span>
+        <span class="side-toggle-txt">{{ collapsed ? '展开' : '收起菜单' }}</span>
+      </button>
+
       <nav class="nav">
-        <button
+        <el-tooltip
           v-for="item in visibleMenus"
           :key="item.path"
-          type="button"
-          :class="{ on: activePath === item.path }"
-          @click="onSelect(item.path)"
+          :content="item.label"
+          placement="right"
+          :disabled="!collapsed"
+          :show-after="120"
         >
-          <span class="ico">{{ item.icon }}</span>
-          <span>{{ item.label }}</span>
-        </button>
+          <button
+            type="button"
+            :class="{ on: activePath === item.path }"
+            :aria-label="item.label"
+            @click="onSelect(item.path)"
+          >
+            <span class="ico">{{ item.icon }}</span>
+            <span class="nav-label">{{ item.label }}</span>
+          </button>
+        </el-tooltip>
       </nav>
 
       <div class="side-foot">
         <div class="who">
           <div class="avatar">{{ avatarText }}</div>
-          <div>
+          <div class="who-text">
             <b>{{ displayName }}</b>
             <span>{{ roleDetail }}</span>
           </div>
         </div>
         <div class="side-links">
-          <button type="button" :disabled="signingOut" @click="onLogout">退出登录</button>
+          <button
+            type="button"
+            :disabled="signingOut"
+            :title="collapsed ? '退出登录' : undefined"
+            @click="onLogout"
+          >
+            <svg
+              class="logout-ico"
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M18.4 6.6a9 9 0 1 1-12.8 0" />
+              <path d="M12 2v8" />
+            </svg>
+            <span class="logout-label">退出登录</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -103,6 +146,23 @@ const NAV_ITEMS: NavItem[] = [
 const route = useRoute()
 const router = useRouter()
 const signingOut = ref(false)
+
+/* 侧栏收起状态：显式选择优先，否则 ≤1100px 默认收起 */
+const SIDEBAR_COLLAPSED_KEY = 'huarong.sidebar.collapsed'
+
+function readSidebarCollapsed(): boolean {
+  const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+  if (stored === '1') return true
+  if (stored === '0') return false
+  return window.innerWidth <= 1100
+}
+
+const collapsed = ref(readSidebarCollapsed())
+
+function toggleSidebar() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed.value ? '1' : '0')
+}
 
 const visibleMenus = computed(() => NAV_ITEMS.filter((item) => hasPermission(item.permission)))
 const activePath = computed(() => route.path)
