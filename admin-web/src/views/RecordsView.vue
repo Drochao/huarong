@@ -84,54 +84,56 @@
         <span class="hint">可改柜号 / 唛头，作废需登录密码确认</span>
       </div>
       <div class="card-b flush">
-        <el-table v-loading="inboundLoading" :data="inboundRows" size="small">
-          <el-table-column label="批次号" width="170">
-            <template #default="{ row }">
-              <span class="mono">{{ row.batchNo }}</span>
+        <div class="table-scroll">
+          <el-table v-loading="inboundLoading" :data="inboundRows" size="small" scrollbar-always-on>
+            <el-table-column label="批次号" width="150">
+              <template #default="{ row }">
+                <span class="mono nowrap">{{ row.batchNo }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="customerName" label="客户" min-width="92" show-overflow-tooltip />
+            <el-table-column prop="productName" label="品名" min-width="84" show-overflow-tooltip />
+            <el-table-column label="仓库/库位" width="106">
+              <template #default="{ row }">
+                <span class="wh-tag">{{ row.warehouseCode }}</span>
+                <span class="mono nowrap">{{ row.slotCode }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="containerNo" label="柜号" min-width="100" class-name="mono nowrap" show-overflow-tooltip />
+            <el-table-column prop="markNo" label="唛头" min-width="76" show-overflow-tooltip />
+            <el-table-column label="箱数" width="80" align="right" class-name="num">
+              <template #default="{ row }">{{ row.remainingBoxes }} / {{ row.boxes }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="72">
+              <template #default="{ row }">
+                <span
+                  class="pill"
+                  :class="row.status === 'void' ? 'mute' : row.status === 'draft' ? 'wait' : 'ok'"
+                >
+                  {{ batchLabel(row.status) }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="入库日期" width="100" class-name="mono nowrap">
+              <template #default="{ row }">
+                <span class="mono">{{ row.inboundAt }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="canWrite" label="操作" width="108" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" :disabled="row.status === 'void'" @click="openEdit(row)">
+                  改单
+                </el-button>
+                <el-button link type="danger" :disabled="row.status === 'void'" @click="openVoid('batch', row)">
+                  作废
+                </el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty"><b>暂无入库批次</b>调整筛选条件后查看</div>
             </template>
-          </el-table-column>
-          <el-table-column prop="customerName" label="客户" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
-          <el-table-column label="仓库/库位" width="130">
-            <template #default="{ row }">
-              <span class="wh-tag">{{ row.warehouseCode }}</span>
-              <span class="mono">{{ row.slotCode }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="containerNo" label="柜号" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="markNo" label="唛头" min-width="110" show-overflow-tooltip />
-          <el-table-column label="箱数" width="100" align="right">
-            <template #default="{ row }">{{ row.remainingBoxes }} / {{ row.boxes }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }">
-              <span
-                class="pill"
-                :class="row.status === 'void' ? 'mute' : row.status === 'draft' ? 'wait' : 'ok'"
-              >
-                {{ batchLabel(row.status) }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="入库日期" width="115">
-            <template #default="{ row }">
-              <span class="mono">{{ row.inboundAt }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="canWrite" label="操作" width="130" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" :disabled="row.status === 'void'" @click="openEdit(row)">
-                改单
-              </el-button>
-              <el-button link type="danger" :disabled="row.status === 'void'" @click="openVoid('batch', row)">
-                作废
-              </el-button>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <div class="empty"><b>暂无入库批次</b>调整筛选条件后查看</div>
-          </template>
-        </el-table>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination
@@ -152,59 +154,61 @@
         <span class="hint">已确认出库单可查看仓租，作废需登录密码确认</span>
       </div>
       <div class="card-b flush">
-        <el-table v-loading="outboundLoading" :data="outboundRows" size="small">
-          <el-table-column label="出库单号" width="170">
-            <template #default="{ row }">
-              <span class="mono">{{ row.outNo }}</span>
+        <div class="table-scroll">
+          <el-table v-loading="outboundLoading" :data="outboundRows" size="small" scrollbar-always-on>
+            <el-table-column label="出库单号" width="144" class-name="mono nowrap">
+              <template #default="{ row }">
+                <span class="mono">{{ row.outNo }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="批次号" width="144" class-name="mono nowrap">
+              <template #default="{ row }">
+                <span class="mono">{{ row.batchNo }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="customerName" label="客户" min-width="88" show-overflow-tooltip />
+            <el-table-column prop="productName" label="品名" min-width="80" show-overflow-tooltip />
+            <el-table-column label="箱数" width="62" align="right" class-name="num">
+              <template #default="{ row }">{{ row.boxes }}</template>
+            </el-table-column>
+            <el-table-column label="体积" width="72" align="right" class-name="num">
+              <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+            </el-table-column>
+            <el-table-column label="天数/计费" width="84" align="right" class-name="num">
+              <template #default="{ row }">{{ row.days }} / {{ row.chargeDays }}</template>
+            </el-table-column>
+            <el-table-column label="仓租" width="84" align="right" class-name="num">
+              <template #default="{ row }">{{ money(row.rent) }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="68">
+              <template #default="{ row }">
+                <span class="pill" :class="row.status === 'confirmed' ? 'ok' : 'mute'">
+                  {{ row.status === 'confirmed' ? '已确认' : '已作废' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="出库日期" width="96" class-name="mono nowrap">
+              <template #default="{ row }">
+                <span class="mono">{{ row.outAt }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="canWrite" label="操作" width="72" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="danger"
+                  :disabled="row.status === 'void'"
+                  @click="openVoid('outbound', row)"
+                >
+                  作废
+                </el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty"><b>暂无出库单</b>调整日期范围后查看</div>
             </template>
-          </el-table-column>
-          <el-table-column label="批次号" width="170">
-            <template #default="{ row }">
-              <span class="mono">{{ row.batchNo }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="customerName" label="客户" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
-          <el-table-column label="箱数" width="80" align="right">
-            <template #default="{ row }">{{ row.boxes }}</template>
-          </el-table-column>
-          <el-table-column label="体积" width="100" align="right">
-            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-          </el-table-column>
-          <el-table-column label="天数/计费" width="105" align="right">
-            <template #default="{ row }">{{ row.days }} / {{ row.chargeDays }}</template>
-          </el-table-column>
-          <el-table-column label="仓租" width="110" align="right">
-            <template #default="{ row }">{{ money(row.rent) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }">
-              <span class="pill" :class="row.status === 'confirmed' ? 'ok' : 'mute'">
-                {{ row.status === 'confirmed' ? '已确认' : '已作废' }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="出库日期" width="115">
-            <template #default="{ row }">
-              <span class="mono">{{ row.outAt }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="canWrite" label="操作" width="90" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="danger"
-                :disabled="row.status === 'void'"
-                @click="openVoid('outbound', row)"
-              >
-                作废
-              </el-button>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <div class="empty"><b>暂无出库单</b>调整日期范围后查看</div>
-          </template>
-        </el-table>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination

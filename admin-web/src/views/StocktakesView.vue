@@ -58,14 +58,15 @@
         <span class="hint">共 {{ total }} 条</span>
       </div>
       <div class="card-b flush">
-        <el-table v-loading="loading" :data="rows">
-          <el-table-column label="盘点单号" width="175">
+        <div class="table-scroll">
+          <el-table v-loading="loading" :data="rows" scrollbar-always-on>
+          <el-table-column label="盘点单号" width="160">
             <template #default="{ row }">
               <span class="mono">{{ row.stocktakeNo }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="warehouseName" label="仓库" min-width="150" show-overflow-tooltip />
-          <el-table-column label="状态" width="100">
+          <el-table-column prop="warehouseName" label="仓库" min-width="120" show-overflow-tooltip />
+          <el-table-column label="状态" width="80">
             <template #default="{ row }">
               <span
                 class="pill"
@@ -75,19 +76,19 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="itemCount" label="明细数" width="90" align="right" />
-          <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-          <el-table-column label="锁定时间" width="170">
+          <el-table-column prop="itemCount" label="明细数" width="76" align="right" class-name="num" />
+          <el-table-column prop="note" label="备注" min-width="130" show-overflow-tooltip />
+          <el-table-column label="锁定时间" width="150" class-name="mono nowrap">
             <template #default="{ row }">
               <span class="mono">{{ dateTime(row.lockedAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="完成时间" width="170">
+          <el-table-column label="完成时间" width="150" class-name="mono nowrap">
             <template #default="{ row }">
               <span class="mono">{{ dateTime(row.finishedAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
+          <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetail(row.id)">详情</el-button>
               <el-button
@@ -103,7 +104,8 @@
           <template #empty>
             <div class="empty"><b>暂无盘点单</b>新建盘点后在此查看进度</div>
           </template>
-        </el-table>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination

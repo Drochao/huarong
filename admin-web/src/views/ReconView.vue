@@ -153,7 +153,8 @@
         </div>
       </div>
       <div class="card-b flush">
-        <el-table v-loading="lineLoading" :data="lineRows" size="small">
+        <div class="table-scroll">
+          <el-table v-loading="lineLoading" :data="lineRows" size="small" scrollbar-always-on>
           <el-table-column label="出库单" width="172">
             <template #default="{ row }">
               <span class="mono">{{ row.outNo }}</span>
@@ -169,7 +170,7 @@
           <el-table-column label="计费方式" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">{{ row.rateName || '—' }}</template>
           </el-table-column>
-          <el-table-column prop="outAt" label="出库日期" width="104" class-name="mono" />
+          <el-table-column prop="outAt" label="出库日期" width="108" class-name="mono nowrap" />
           <el-table-column label="体积" width="90" align="right">
             <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
           </el-table-column>
@@ -260,7 +261,8 @@
               <b>该月没有出库明细</b>换个月份或客户筛选再看看
             </div>
           </template>
-        </el-table>
+          </el-table>
+        </div>
       </div>
       <div v-if="lineRows.length" class="line-totals">
         <span>合计（不含作废）</span>

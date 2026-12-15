@@ -23,7 +23,8 @@
 
     <div class="card">
       <div class="card-b flush">
-        <el-table v-loading="loading" :data="pagedRows">
+        <div class="table-scroll">
+          <el-table v-loading="loading" :data="pagedRows" scrollbar-always-on>
           <el-table-column prop="username" label="用户名" width="170" class-name="mono" />
           <el-table-column prop="displayName" label="姓名" min-width="150" show-overflow-tooltip />
           <el-table-column label="角色" width="190">
@@ -50,7 +51,7 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="创建时间" width="170">
+          <el-table-column label="创建时间" width="170" class-name="nowrap">
             <template #default="{ row }"><span class="muted">{{ dateTime(row.createdAt) }}</span></template>
           </el-table-column>
           <el-table-column v-if="canWrite" label="操作" width="220" fixed="right">
@@ -69,7 +70,8 @@
           <template #empty>
             <div class="empty"><b>暂无账号数据</b>调整关键词后再看</div>
           </template>
-        </el-table>
+          </el-table>
+        </div>
       </div>
 
       <div class="pager">

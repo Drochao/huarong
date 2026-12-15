@@ -77,45 +77,48 @@
         <span class="hint">点击表头排序：升序 → 降序 → 取消</span>
       </div>
       <div class="card-b flush">
-        <el-table
-          v-loading="loading"
-          :data="rows"
-          size="small"
-          @sort-change="onSortChange"
-        >
-          <el-table-column label="类型" width="72">
-            <template #default="{ row }">
-              <span class="pill" :class="row.type === 'in' ? 'info' : 'ok'">
-                {{ row.type === 'in' ? '入库' : '出库' }}
-              </span>
+        <div class="table-scroll">
+          <el-table
+            v-loading="loading"
+            :data="rows"
+            size="small"
+            scrollbar-always-on
+            @sort-change="onSortChange"
+          >
+            <el-table-column label="类型" width="68">
+              <template #default="{ row }">
+                <span class="pill" :class="row.type === 'in' ? 'info' : 'ok'">
+                  {{ row.type === 'in' ? '入库' : '出库' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="no" label="单号" width="150" sortable="custom" class-name="mono nowrap" />
+            <el-table-column prop="date" label="日期" width="100" sortable="custom" class-name="mono nowrap" />
+            <el-table-column prop="customerName" label="客户" min-width="100" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="productName" label="品名" min-width="92" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="containerNo" label="柜号" min-width="100" show-overflow-tooltip />
+            <el-table-column prop="boxes" label="箱数" width="70" align="right" sortable="custom" class-name="num" />
+            <el-table-column prop="volumeCbm" label="体积" width="80" align="right" sortable="custom" class-name="num">
+              <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+            </el-table-column>
+            <el-table-column label="重量" width="80" align="right" class-name="num">
+              <template #default="{ row }">{{ measure(row.weightTon) }}</template>
+            </el-table-column>
+            <el-table-column prop="amount" label="金额" width="92" align="right" sortable="custom" class-name="num">
+              <template #default="{ row }"><span class="amount">{{ money(row.amount) }}</span></template>
+            </el-table-column>
+            <el-table-column label="状态" width="76">
+              <template #default="{ row }">
+                <span class="pill" :class="row.status === 'void' ? 'mute' : 'ok'">
+                  {{ row.status === 'void' ? '已作废' : '已确认' }}
+                </span>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty"><b>暂无数据</b>调整筛选后再看</div>
             </template>
-          </el-table-column>
-          <el-table-column prop="no" label="单号" width="158" sortable="custom" class-name="mono" />
-          <el-table-column prop="date" label="日期" width="106" sortable="custom" class-name="mono" />
-          <el-table-column prop="customerName" label="客户" min-width="112" sortable="custom" show-overflow-tooltip />
-          <el-table-column prop="productName" label="品名" min-width="100" sortable="custom" show-overflow-tooltip />
-          <el-table-column prop="containerNo" label="柜号" min-width="110" show-overflow-tooltip />
-          <el-table-column prop="boxes" label="箱数" width="78" align="right" sortable="custom" />
-          <el-table-column prop="volumeCbm" label="体积" width="88" align="right" sortable="custom">
-            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-          </el-table-column>
-          <el-table-column label="重量" width="88" align="right">
-            <template #default="{ row }">{{ measure(row.weightTon) }}</template>
-          </el-table-column>
-          <el-table-column prop="amount" label="金额" width="102" align="right" sortable="custom">
-            <template #default="{ row }"><span class="amount">{{ money(row.amount) }}</span></template>
-          </el-table-column>
-          <el-table-column label="状态" width="82">
-            <template #default="{ row }">
-              <span class="pill" :class="row.status === 'void' ? 'mute' : 'ok'">
-                {{ row.status === 'void' ? '已作废' : '已确认' }}
-              </span>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <div class="empty"><b>暂无数据</b>调整筛选后再看</div>
-          </template>
-        </el-table>
+          </el-table>
+        </div>
       </div>
       <div class="pager">
         <el-pagination

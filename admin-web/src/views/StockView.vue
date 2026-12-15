@@ -98,38 +98,40 @@
 
     <div class="card">
       <div class="card-b flush">
-        <el-table v-loading="loading" :data="rows">
-          <el-table-column prop="batchNo" label="批次" width="134" class-name="mono" />
-          <el-table-column label="仓库" width="116">
-            <template #default="{ row }">
-              <span style="white-space: nowrap">
-                <span class="wh-tag">{{ row.warehouseCode }}</span>
-                <span class="muted"> {{ row.slotCode }}</span>
-              </span>
+        <div class="table-scroll">
+          <el-table v-loading="loading" :data="rows" scrollbar-always-on>
+            <el-table-column prop="batchNo" label="批次" width="136" class-name="mono nowrap" />
+            <el-table-column label="仓库" width="108">
+              <template #default="{ row }">
+                <span style="white-space: nowrap">
+                  <span class="wh-tag">{{ row.warehouseCode }}</span>
+                  <span class="muted"> {{ row.slotCode }}</span>
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="customerName" label="客户" min-width="88" show-overflow-tooltip />
+            <el-table-column prop="productName" label="品名" min-width="80" show-overflow-tooltip />
+            <el-table-column prop="containerNo" label="柜号" min-width="96" class-name="mono nowrap" show-overflow-tooltip />
+            <el-table-column prop="markNo" label="唛头" min-width="64" show-overflow-tooltip />
+            <el-table-column label="剩余箱数" width="66" align="right" class-name="num">
+              <template #default="{ row }">{{ row.remainingBoxes }}</template>
+            </el-table-column>
+            <el-table-column label="剩余体积" width="74" align="right" class-name="num">
+              <template #default="{ row }">{{ measure(row.remainingCbm) }}</template>
+            </el-table-column>
+            <el-table-column label="剩余重量" width="74" align="right" class-name="num">
+              <template #default="{ row }">{{ measure(row.remainingWeightTon) }}</template>
+            </el-table-column>
+            <el-table-column label="单价" width="60" align="right" class-name="num">
+              <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+            </el-table-column>
+            <el-table-column prop="freeDays" label="免租天数" width="68" align="right" class-name="num" />
+            <el-table-column prop="inboundAt" label="入库日期" width="96" class-name="mono nowrap" />
+            <template #empty>
+              <div class="empty"><b>暂无数据</b>换个筛选条件试试</div>
             </template>
-          </el-table-column>
-          <el-table-column prop="customerName" label="客户" min-width="100" show-overflow-tooltip />
-          <el-table-column prop="productName" label="品名" min-width="88" show-overflow-tooltip />
-          <el-table-column prop="containerNo" label="柜号" min-width="100" class-name="mono" show-overflow-tooltip />
-          <el-table-column prop="markNo" label="唛头" min-width="74" show-overflow-tooltip />
-          <el-table-column label="剩余箱数" width="76" align="right">
-            <template #default="{ row }">{{ row.remainingBoxes }}</template>
-          </el-table-column>
-          <el-table-column label="剩余体积" width="82" align="right">
-            <template #default="{ row }">{{ measure(row.remainingCbm) }}</template>
-          </el-table-column>
-          <el-table-column label="剩余重量" width="82" align="right">
-            <template #default="{ row }">{{ measure(row.remainingWeightTon) }}</template>
-          </el-table-column>
-          <el-table-column label="单价" width="70" align="right">
-            <template #default="{ row }">{{ money(row.unitPrice) }}</template>
-          </el-table-column>
-          <el-table-column prop="freeDays" label="免租天数" width="74" align="right" />
-          <el-table-column prop="inboundAt" label="入库日期" width="96" class-name="mono" />
-          <template #empty>
-            <div class="empty"><b>暂无数据</b>换个筛选条件试试</div>
-          </template>
-        </el-table>
+          </el-table>
+        </div>
         <div class="pager">
           <el-pagination
             layout="total, sizes, prev, pager, next"

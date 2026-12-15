@@ -682,19 +682,18 @@ code {
   padding: 20px 24px 40px;
 }
 
-.content > * {
-  max-width: 1240px;
-}
-
 /* ================= 通用组件 ================= */
+/* KPI 卡：flex 折行，窄屏不再压扁 */
 .kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 12px;
 }
 
 .kpi {
+  flex: 1 1 200px;
+  min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -796,6 +795,16 @@ code {
   overflow-x: auto;
 }
 
+/* 列表页统一表格容器：占满宽度，窄屏由表格自身横向滚动 */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll > .el-table {
+  width: 100%;
+}
+
 /* 工具栏 */
 .toolbar {
   display: flex;
@@ -805,16 +814,19 @@ code {
   margin-bottom: 12px;
 }
 
-.toolbar .grow,
-.grow {
-  flex: 1 1 auto;
-}
-
 .toolbar > .el-input,
 .toolbar > .el-select,
 .toolbar > .el-date-editor,
-.toolbar > .search {
+.toolbar > .search,
+.toolbar > .seg {
   flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.toolbar .grow,
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .toolbar .search .el-input {
@@ -1279,8 +1291,38 @@ code {
   --el-table-text-color: var(--ink);
   --el-table-row-hover-bg-color: #fbfcfe;
   --el-table-tr-bg-color: #fff;
+  width: 100%;
   background: #fff;
   font-size: 12.5px;
+}
+
+/* 表头一律单行；日期/编号列用 .nowrap 保持单行 */
+.el-table th.el-table__cell .cell {
+  white-space: nowrap;
+}
+
+.el-table .nowrap .cell {
+  white-space: nowrap;
+}
+
+.el-table .num .cell,
+.el-table .el-table__cell.is-right .cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 列超出容器时始终露出横向滚动条，窄屏可发现 */
+.table-scroll .el-table .el-scrollbar__bar.is-horizontal {
+  height: 6px;
+  opacity: 1;
+}
+
+.table-scroll .el-table .el-scrollbar__bar.is-vertical {
+  display: none !important;
+}
+
+.table-scroll .el-table .el-scrollbar__thumb {
+  background-color: #8e9db1;
 }
 
 .el-table th.el-table__cell {
@@ -1299,7 +1341,7 @@ code {
 }
 
 .el-table .cell {
-  padding: 0 12px;
+  padding: 0 8px;
   line-height: 1.6;
 }
 
@@ -2309,10 +2351,6 @@ code {
 
 /* ================= 响应式 ================= */
 @media (max-width: 1100px) {
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .grid2 {
     grid-template-columns: 1fr;
   }
