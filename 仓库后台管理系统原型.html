@@ -57,6 +57,12 @@
   .avatar{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;}
   .who b{display:block;color:#e8eef5;font-size:12.5px;font-weight:600;}
   .who span{display:block;font-size:10.5px;color:#66778a;}
+  .side-links{display:flex;gap:6px;margin-top:10px;}
+  .side-links a,.side-links button{
+    flex:1 1 0;text-align:center;font-size:11px;color:#7c8b9d;text-decoration:none;background:none;
+    border:1px solid #22303d;border-radius:6px;padding:4px 0;cursor:pointer;transition:.14s;
+  }
+  .side-links a:hover,.side-links button:hover{color:#e6edf5;border-color:#354657;}
 
   /* ================= 主区 ================= */
   .main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);}
@@ -75,6 +81,12 @@
   .wh-tabs button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.12);}
   .bell{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer;position:relative;color:var(--ink-2);font-size:13px;}
   .bell i{position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--danger);}
+  .role-pill{
+    font-size:11.5px;font-weight:600;color:var(--brand);background:var(--brand-soft);
+    border:1px solid #cfe9dd;border-radius:20px;padding:3px 10px;cursor:pointer;white-space:nowrap;
+  }
+  .role-pill:hover{filter:brightness(.98);}
+  .role-pill.clerk{color:var(--accent);background:var(--accent-soft);border-color:#d5e2f8;}
 
   .content{flex:1 1 auto;overflow-y:auto;padding:20px 24px 40px;}
   .content > *{max-width:1240px;}
@@ -352,6 +364,8 @@
     .side{flex:0 0 62px;padding:16px 8px;}
     .logo b,.logo small,.nav button span:not(.ico),.side-foot .who div{display:none;}
     .nav button{justify-content:center;padding:10px 0;}
+    .side-links{display:none;}
+    .role-pill{display:none;}
     .content{padding:14px;}
   }
 </style>
@@ -378,8 +392,12 @@
     </nav>
     <div class="side-foot">
       <div class="who">
-        <div class="avatar">张</div>
-        <div><b>张敏</b><span>仓管主管 · 全仓权限</span></div>
+        <div class="avatar" id="whoAvatar">张</div>
+        <div><b id="whoName">张敏</b><span id="whoRole">管理员 · 全仓权限</span></div>
+      </div>
+      <div class="side-links">
+        <button type="button" id="switchRole">切换角色</button>
+        <a href="后台登录.html?logout=1">退出登录</a>
       </div>
     </div>
   </aside>
@@ -389,6 +407,7 @@
       <h1 id="pageTitle">实时看板</h1>
       <span class="crumb" id="pageCrumb">全仓 / 今日</span>
       <div class="right">
+        <button class="role-pill" id="rolePill" type="button" title="点击切换管理员 / 文员视图">管理员视图</button>
         <div class="wh-tabs" id="whTabs">
           <button class="on" data-w="ALL">全部仓</button>
           <button data-w="D2">D2</button>
@@ -499,6 +518,20 @@
             qs:{no:"", prod:"", ctn:"", mark:""},
             rq:{no:"", inv:"", cust:"", prod:"", ctn:"", mark:""},
             repSort:{k:"inDate",dir:-1}, pendingMove:null};
+
+  /* ---------- 角色（由登录页 ?role= 带入，默认管理员） ---------- */
+  var ROLE_DEF = {
+    admin:{name:"张敏", avatar:"张", label:"管理员 · 全仓权限", pill:"管理员视图", deny:[]},
+    /* 盘点记录归属待确认，按最小权限先对文员关闭；业务员管理、仓库管理、设备绑定为管理员专属 */
+    clerk:{name:"李倩", avatar:"李", label:"办公室文员 · 业务权限", pill:"文员视图",
+           deny:["stocktake","sales","whs","dev"]}
+  };
+  var ROLE = (function(){
+    try{ return new URLSearchParams(location.search).get("role") === "clerk" ? "clerk" : "admin"; }
+    catch(e){ return "admin"; }
+  })();
+  function isClerk(){ return ROLE === "clerk"; }
+  function canView(v){ return !isClerk() || ROLE_DEF.clerk.deny.indexOf(v) === -1; }
 
   /* ---------- 工具 ---------- */
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
@@ -1236,6 +1269,8 @@
   /* ---------- 客户与费率 ---------- */
   V.cust = function(){
     setTitle("客户与费率", "全仓 / 计费规则");
+    var ro = isClerk();
+    if(ro){ ST.editCust = null; ST.rateCust = null; }
     function rateTags(c){
       var list = c.rates || [];
       if(!list.length) return '<span class="pill bad">未配置</span>';
@@ -1266,8 +1301,11 @@
         '<span style="font-size:11.5px;color:#8b95a3">出库时仓管可选择启用中的方案；停用后不再出现在一体机，历史单据不受影响。</span></div></td></tr>';
     }
     var h = '<div class="toolbar">' +
-      '<p style="margin:0;font-size:12.5px;color:#5b6572">同一客户可配置多套计费方案（如计费方案A、计费方案B），出库时由仓管选择并锁定；改价只对新出库单生效。</p>' +
-      '<span class="grow"></span><button class="btn primary" data-act="newCust">＋ 新增客户</button></div>';
+      '<p style="margin:0;font-size:12.5px;color:#5b6572">' +
+        (ro ? "文员只读：客户资料、计费方案与费率由管理员维护，调整请联系管理员。"
+            : "同一客户可配置多套计费方案（如计费方案A、计费方案B），出库时由仓管选择并锁定；改价只对新出库单生效。") + '</p>' +
+      '<span class="grow"></span>' +
+      (ro ? '<span class="pill mute">只读视图</span>' : '<button class="btn primary" data-act="newCust">＋ 新增客户</button>') + '</div>';
     h += '<div class="card"><div class="card-b flush"><table><thead><tr>' +
       '<th>客户</th><th>别名</th><th>联系人</th><th>电话</th><th>计费方案</th>' +
       '<th class="num">在库笔数</th><th style="width:170px">操作</th></tr></thead><tbody>';
@@ -1286,10 +1324,11 @@
           '<td>' + esc(c.contact || "—") + '</td><td class="mono">' + esc(c.phone || "—") + '</td>' +
           '<td>' + rateTags(c) + '</td>' +
           '<td class="num">' + n + '</td>' +
-          '<td style="white-space:nowrap"><button class="btn sm" data-act="editCust" data-id="' + c.id + '">编辑资料</button> ' +
-          '<button class="btn sm primary" data-act="rateOpen" data-id="' + c.id + '">' + (ST.rateCust === c.id ? '收起方案' : '管理费率') + '</button></td></tr>';
+          '<td style="white-space:nowrap">' + (ro ? '<span style="color:#8b95a3">只读</span>'
+            : '<button class="btn sm" data-act="editCust" data-id="' + c.id + '">编辑资料</button> ' +
+              '<button class="btn sm primary" data-act="rateOpen" data-id="' + c.id + '">' + (ST.rateCust === c.id ? '收起方案' : '管理费率') + '</button>') + '</td></tr>';
       }
-      if(ST.rateCust === c.id) h += ratePanel(c);
+      if(!ro && ST.rateCust === c.id) h += ratePanel(c);
     });
     h += '</tbody></table></div></div>';
     h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">仓租公式：max(0, 出库日期 − 进仓日期 − 所选方案免租天数) × 体积 × 所选方案单价，结果保留两位小数；出库单保存方案快照，后续改价不影响。</p>';
@@ -1299,12 +1338,14 @@
   /* ---------- 品名管理 ---------- */
   V.prod = function(){
     setTitle("品名管理", "全仓 / 常用品");
+    var ro = isClerk();
     var list = PRODUCTS.filter(function(p){ return !ST.prodQ || p.name.indexOf(ST.prodQ) > -1; });
     var h = '<div class="toolbar">' +
       '<div class="search"><input type="text" placeholder="搜品名" data-act="prodQ" value="' + esc(ST.prodQ) + '"></div>' +
       '<span class="grow"></span>' +
-      '<input type="text" id="newProd" placeholder="新增品名" style="width:140px">' +
-      '<button class="btn" data-act="addProd">添加</button></div>';
+      (ro ? '<span class="pill mute">只读 · 常用品由管理员维护</span>'
+          : '<input type="text" id="newProd" placeholder="新增品名" style="width:140px">' +
+            '<button class="btn" data-act="addProd">添加</button>') + '</div>';
     h += '<div class="card"><div class="card-b flush"><table><thead><tr>' +
       '<th>品名</th><th class="num">累计入库单</th><th class="num">在库单</th><th style="width:140px">仓管端常用</th></tr></thead><tbody>';
     if(!list.length) h += '<tr><td colspan="4"><div class="empty"><b>没有匹配的品名</b></div></td></tr>';
@@ -1312,8 +1353,11 @@
       var all = inv.filter(function(i){ return i.product === p.name; }).length;
       var now = inv.filter(function(i){ return i.product === p.name && inStock(i); }).length;
       h += '<tr><td><b>' + esc(p.name) + '</b></td><td class="num">' + all + '</td><td class="num">' + now + '</td>' +
-        '<td><button class="switch ' + (p.hot ? "on" : "") + '" data-act="toggleHot" data-k="' + esc(p.name) + '"></button>' +
-        '<span style="font-size:11.5px;color:#8b95a3;margin-left:8px">' + (p.hot ? "显示在首屏" : "收在更多里") + '</span></td></tr>';
+        '<td>' + (ro
+          ? '<span class="pill ' + (p.hot ? "ok" : "mute") + '">' + (p.hot ? "首屏显示" : "收在更多") + '</span>'
+          : '<button class="switch ' + (p.hot ? "on" : "") + '" data-act="toggleHot" data-k="' + esc(p.name) + '"></button>' +
+            '<span style="font-size:11.5px;color:#8b95a3;margin-left:8px">' + (p.hot ? "显示在首屏" : "收在更多里") + '</span>') +
+        '</td></tr>';
     });
     h += '</tbody></table></div></div>';
     h += '<p style="font-size:11.5px;color:#8b95a3;margin-top:10px">常用的品名会直接显示在仓管一体机首屏，减少滚动查找。</p>';
@@ -1642,7 +1686,21 @@
 
   /* ---------- 渲染与事件 ---------- */
   var view = document.getElementById("view");
+  function applyRole(){
+    var r = ROLE_DEF[ROLE];
+    document.getElementById("whoAvatar").textContent = r.avatar;
+    document.getElementById("whoName").textContent = r.name;
+    document.getElementById("whoRole").textContent = r.label;
+    var pill = document.getElementById("rolePill");
+    pill.textContent = r.pill;
+    pill.classList.toggle("clerk", isClerk());
+    document.querySelectorAll("#nav button").forEach(function(b){
+      b.style.display = canView(b.dataset.v) ? "" : "none";
+    });
+    if(!canView(ST.view)) ST.view = "dash";
+  }
   function render(focusSel){
+    if(!canView(ST.view)) ST.view = "dash";
     view.innerHTML = V[ST.view]();
     document.querySelectorAll("#nav button").forEach(function(b){
       b.classList.toggle("on", b.dataset.v === ST.view);
@@ -1669,9 +1727,20 @@
   document.getElementById("nav").addEventListener("click", function(e){
     var b = e.target.closest("button[data-v]");
     if(!b) return;
+    if(!canView(b.dataset.v)){ toast("当前角色无权访问该页，请联系管理员"); return; }
     ST.view = b.dataset.v; ST.editCust = null; render();
     view.scrollTop = 0;
   });
+
+  function switchRoleView(){
+    ROLE = isClerk() ? "admin" : "clerk";
+    try{ history.replaceState(null, "", "?role=" + ROLE); }catch(err){}
+    ST.editCust = null; ST.rateCust = null;
+    applyRole(); render(); view.scrollTop = 0;
+    toast("已切换到" + ROLE_DEF[ROLE].pill + "（原型演示）");
+  }
+  document.getElementById("switchRole").addEventListener("click", switchRoleView);
+  document.getElementById("rolePill").addEventListener("click", switchRoleView);
 
   document.getElementById("whTabs").addEventListener("click", function(e){
     var b = e.target.closest("button[data-w]");
@@ -1691,7 +1760,10 @@
     var t = e.target.closest("[data-act]");
     if(!t) return;
     var a = t.dataset.act, k = t.dataset.k, id = t.dataset.id;
-    if(a === "go"){ ST.view = t.dataset.v; ST.editCust = null; render(); view.scrollTop = 0; return; }
+    if(a === "go"){
+      if(!canView(t.dataset.v)){ toast("当前角色无权访问该页，请联系管理员"); return; }
+      ST.view = t.dataset.v; ST.editCust = null; render(); view.scrollTop = 0; return;
+    }
     if(a === "recType"){ ST.recType = k; render(); return; }
     if(a === "feePaid"){
       var f = FEES.filter(function(x){ return x.no === k; })[0];
@@ -2420,6 +2492,7 @@
     }
   });
 
+  applyRole();
   render();
 })();
 </script>
