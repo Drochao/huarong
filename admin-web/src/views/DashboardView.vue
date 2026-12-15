@@ -1,161 +1,115 @@
 <template>
-  <div class="app-shell admin-layout">
-    <aside class="sidebar">
-      <div class="sidebar-brand">
-        <strong>华荣仓储</strong>
-        <span>管理后台</span>
+  <div>
+    <div class="page-head">
+      <div>
+        <h1>实时看板</h1>
+        <p class="muted">
+          {{ lastUpdated ? `数据更新于 ${lastUpdated}` : '数据来自后端汇总接口' }}
+        </p>
       </div>
-      <el-menu :default-active="activeKey" class="sidebar-menu" @select="onSelect">
-        <el-menu-item v-for="item in visibleMenus" :key="item.key" :index="item.key">
-          <span>{{ item.label }}</span>
-          <el-tag
-            v-if="isReadOnly(item)"
-            size="small"
-            type="info"
-            effect="plain"
-            class="menu-readonly"
-          >
-            只读
-          </el-tag>
-        </el-menu-item>
-      </el-menu>
-    </aside>
-
-    <div class="main-column">
-      <header class="topbar">
-        <div class="topbar-title">
-          <strong>华荣仓储</strong>
-          <span>管理后台 MVP</span>
-        </div>
-        <div class="topbar-user">
-          <el-tag size="small" effect="plain">{{ roleLabel }}</el-tag>
-          <span class="user-name">{{ authState.user?.displayName ?? '未登录' }}</span>
-          <el-button link type="primary" @click="onLogout">退出登录</el-button>
-        </div>
-      </header>
-
-      <main class="dashboard">
-        <template v-if="activeKey === 'dashboard'">
-          <div class="page-head">
-            <div>
-              <h1>库存看板</h1>
-              <p class="muted">占位页：真实库存接口尚未接入，本轮只验证登录链路与页面骨架。</p>
-            </div>
-            <el-tag type="warning" effect="plain">MVP 占位</el-tag>
-          </div>
-
-          <div class="stat-grid">
-            <div class="stat-card">
-              <span class="stat-label">在库 SKU</span>
-              <strong>--</strong>
-              <span class="stat-note">待接库存接口</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">在库箱数</span>
-              <strong>--</strong>
-              <span class="stat-note">待接库存接口</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">今日出库</span>
-              <strong>--</strong>
-              <span class="stat-note">待接单据接口</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">待处理异常</span>
-              <strong>--</strong>
-              <span class="stat-note">待接盘点/对账</span>
-            </div>
-          </div>
-
-          <el-card shadow="never" class="empty-card">
-            <el-empty description="库存看板数据待接入">
-              <span class="muted">下一阶段接入基础资料、库存余额和出入库记录。</span>
-            </el-empty>
-          </el-card>
-        </template>
-
-        <template v-else>
-          <div class="page-head">
-            <div>
-              <h1>{{ activeMenu?.label }}</h1>
-              <p class="muted">该页面待实现</p>
-            </div>
-            <el-tag type="info" effect="plain">待实现</el-tag>
-          </div>
-
-          <el-card shadow="never" class="empty-card">
-            <el-empty :description="`${activeMenu?.label} · 该页面待实现`">
-              <span class="muted">菜单已按权限收敛，页面内容将在后续版本接入。</span>
-            </el-empty>
-          </el-card>
-        </template>
-      </main>
+      <el-button :loading="loading" @click="load">刷新</el-button>
     </div>
+
+    <el-alert
+      v-if="error"
+      :title="error"
+      type="error"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    >
+      <el-button size="small" type="primary" plain class="retry-button" @click="load">重试</el-button>
+    </el-alert>
+
+    <div v-if="loading && !summary" class="stat-grid">
+      <div v-for="n in 6" :key="n" class="stat-card">
+        <el-skeleton :rows="2" animated />
+      </div>
+    </div>
+
+    <template v-else>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <span class="stat-label">在库批次</span>
+          <strong>{{ summary?.inStockBatches ?? 0 }}</strong>
+          <span class="stat-note">状态已确认且仍有库存</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">在库箱数</span>
+          <strong>{{ summary?.inStockBoxes ?? 0 }}</strong>
+          <span class="stat-note">所有在库批次剩余箱数合计</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">今日出库</span>
+          <strong>{{ summary?.todayOutbound ?? 0 }}</strong>
+          <span class="stat-note">今日已确认出库单</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">盘点锁定</span>
+          <strong>{{ summary?.lockedStocktakes ?? 0 }}</strong>
+          <span class="stat-note">进行中的盘点单</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">未收杂费</span>
+          <strong>{{ summary?.unpaidFees ?? 0 }}</strong>
+          <span class="stat-note">未收杂费笔数</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">客户数</span>
+          <strong>{{ summary?.totalCustomers ?? 0 }}</strong>
+          <span class="stat-note">已建档客户总数</span>
+        </div>
+      </div>
+
+      <el-card shadow="never" class="panel-card">
+        <template #header>
+          <span>常用入口</span>
+        </template>
+        <div class="quick-links">
+          <el-button v-for="link in quickLinks" :key="link.path" plain @click="router.push(link.path)">
+            {{ link.label }}
+          </el-button>
+        </div>
+      </el-card>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { authState, hasPermission, signOut } from '../stores/auth'
-
-interface NavItem {
-  key: string
-  label: string
-  permission: string
-  writePermission?: string
-}
-
-const NAV_ITEMS: NavItem[] = [
-  { key: 'dashboard', label: '实时看板', permission: 'dashboard:view' },
-  { key: 'stock', label: '在库明细', permission: 'stock:view' },
-  { key: 'slot', label: '库位管理', permission: 'slot:view' },
-  { key: 'mark', label: '唛头管理', permission: 'mark:view' },
-  { key: 'record', label: '出入库记录', permission: 'record:view' },
-  { key: 'stocktake', label: '盘点记录', permission: 'stocktake:view' },
-  { key: 'movement', label: '转仓单', permission: 'movement:view' },
-  { key: 'recon', label: '对账与杂费', permission: 'recon:view' },
-  { key: 'report', label: '明细报表', permission: 'report:view' },
-  { key: 'customer', label: '客户与费率', permission: 'customer:view', writePermission: 'customer:write' },
-  { key: 'salesperson', label: '业务员管理', permission: 'salesperson:view' },
-  { key: 'product', label: '品名管理', permission: 'product:view', writePermission: 'product:write' },
-  { key: 'warehouse', label: '仓库管理', permission: 'warehouse:view' },
-  { key: 'device', label: '设备绑定', permission: 'device:view' },
-  { key: 'user', label: '账号与权限', permission: 'user:view' }
-]
+import { getDashboardSummary, type DashboardSummary } from '../api/business'
+import { hasPermission } from '../stores/auth'
+import { errorMessage } from '../utils/format'
 
 const router = useRouter()
-const activeKey = ref('dashboard')
+const summary = ref<DashboardSummary | null>(null)
+const loading = ref(false)
+const error = ref('')
+const lastUpdated = ref('')
 
-const visibleMenus = computed(() => NAV_ITEMS.filter((item) => hasPermission(item.permission)))
-const activeMenu = computed(() => NAV_ITEMS.find((item) => item.key === activeKey.value) ?? null)
+const quickLinks = computed(() =>
+  [
+    { path: '/inbound', label: '新建入库', permission: 'movement:create' },
+    { path: '/outbound', label: '新建出库', permission: 'movement:create' },
+    { path: '/stock', label: '库存查询', permission: 'stock:view' },
+    { path: '/recon', label: '对账与杂费', permission: 'recon:view' },
+    { path: '/stocktakes', label: '盘点记录', permission: 'stocktake:view' }
+  ].filter((link) => hasPermission(link.permission))
+)
 
-const roleLabel = computed(() => {
-  switch (authState.user?.role) {
-    case 'admin':
-      return '管理员'
-    case 'clerk':
-      return '文员'
-    default:
-      return '未知角色'
-  }
-})
-
-function isReadOnly(item: NavItem): boolean {
-  return !!item.writePermission && !hasPermission(item.writePermission)
-}
-
-function onSelect(index: string) {
-  activeKey.value = index
-}
-
-async function onLogout() {
+async function load() {
+  loading.value = true
+  error.value = ''
   try {
-    await signOut()
-    await router.replace('/login')
+    summary.value = await getDashboardSummary()
+    lastUpdated.value = new Date().toLocaleString('zh-CN', { hour12: false })
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '退出失败')
+    error.value = errorMessage(e, '看板数据加载失败')
+  } finally {
+    loading.value = false
   }
 }
+
+onMounted(load)
 </script>

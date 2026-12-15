@@ -1,0 +1,685 @@
+import { api } from './http'
+
+// ---------- 通用 ----------
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+type QueryValue = string | number | boolean | null | undefined
+
+function query(params: Record<string, QueryValue>): string {
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue
+    parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+  }
+  return parts.length > 0 ? `?${parts.join('&')}` : ''
+}
+
+function send<T>(path: string, method: 'POST' | 'PATCH', body: unknown): Promise<T> {
+  return api<T>(path, { method, body: JSON.stringify(body) })
+}
+
+// ---------- 看板 ----------
+
+export interface DashboardSummary {
+  inStockBatches: number
+  inStockBoxes: number
+  todayOutbound: number
+  lockedStocktakes: number
+  unpaidFees: number
+  totalCustomers: number
+}
+
+export function getDashboardSummary(): Promise<DashboardSummary> {
+  return api<DashboardSummary>('/api/v1/dashboard/summary')
+}
+
+// ---------- 客户与费率 ----------
+
+export interface Customer {
+  id: number
+  code: string
+  name: string
+  alias: string
+  contact: string
+  phone: string
+  status: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CustomerInput {
+  code: string
+  name: string
+  alias?: string
+  contact?: string
+  phone?: string
+}
+
+export interface CustomerPatch {
+  name?: string
+  alias?: string
+  contact?: string
+  phone?: string
+  status?: string
+}
+
+export interface CustomerRate {
+  id: number
+  customerId: number
+  name: string
+  unitPrice: number
+  freeDays: number
+  billingUnit: string
+  isDefault: number
+  status: string
+  createdAt: string
+}
+
+export interface RateInput {
+  name: string
+  unitPrice: number
+  freeDays: number
+  billingUnit: string
+  isDefault?: boolean
+}
+
+export type RatePatch = Partial<RateInput> & { status?: string }
+
+export function listCustomers(params: { page?: number; pageSize?: number; keyword?: string }): Promise<Page<Customer>> {
+  return api<Page<Customer>>(`/api/v1/customers${query({ ...params })}`)
+}
+
+export function createCustomer(payload: CustomerInput): Promise<Customer> {
+  return send<Customer>('/api/v1/customers', 'POST', payload)
+}
+
+export function updateCustomer(id: number, payload: CustomerPatch): Promise<Customer> {
+  return send<Customer>(`/api/v1/customers/${id}`, 'PATCH', payload)
+}
+
+export function listCustomerRates(customerId: number): Promise<CustomerRate[]> {
+  return api<CustomerRate[]>(`/api/v1/customers/${customerId}/rates`)
+}
+
+export function createCustomerRate(customerId: number, payload: RateInput): Promise<CustomerRate> {
+  return send<CustomerRate>(`/api/v1/customers/${customerId}/rates`, 'POST', payload)
+}
+
+export function updateCustomerRate(
+  customerId: number,
+  rateId: number,
+  payload: RatePatch
+): Promise<CustomerRate> {
+  return send<CustomerRate>(`/api/v1/customers/${customerId}/rates/${rateId}`, 'PATCH', payload)
+}
+
+// ---------- 品名 ----------
+
+export interface Product {
+  id: number
+  code: string
+  name: string
+  spec: string
+  density: number
+  billingUnit: string
+  status: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProductInput {
+  code: string
+  name: string
+  spec?: string
+  density?: number
+  billingUnit?: string
+}
+
+export interface ProductPatch {
+  name?: string
+  spec?: string
+  density?: number
+  billingUnit?: string
+  status?: string
+}
+
+export function listProducts(params: { page?: number; pageSize?: number; keyword?: string }): Promise<Page<Product>> {
+  return api<Page<Product>>(`/api/v1/products${query({ ...params })}`)
+}
+
+export function createProduct(payload: ProductInput): Promise<Product> {
+  return send<Product>('/api/v1/products', 'POST', payload)
+}
+
+export function updateProduct(id: number, payload: ProductPatch): Promise<Product> {
+  return send<Product>(`/api/v1/products/${id}`, 'PATCH', payload)
+}
+
+// ---------- 仓库与库位 ----------
+
+export interface Warehouse {
+  id: number
+  code: string
+  name: string
+  address: string
+  status: string
+  createdAt: string
+  slotCount: number
+}
+
+export interface WarehouseInput {
+  code: string
+  name: string
+  address?: string
+}
+
+export type WarehousePatch = Partial<WarehouseInput> & { status?: string }
+
+export interface Slot {
+  id: number
+  warehouseId: number
+  warehouseCode: string
+  warehouseName: string
+  code: string
+  capacityCbm: number
+  maxWeightTon: number
+  usedCbm: number
+  usedWeightTon: number
+  status: string
+}
+
+export interface SlotInput {
+  code: string
+  capacityCbm: number
+  maxWeightTon: number
+}
+
+export interface SlotPatch {
+  capacityCbm?: number
+  maxWeightTon?: number
+  status?: string
+}
+
+export function listWarehouses(params: { page?: number; pageSize?: number; keyword?: string } = {}): Promise<Page<Warehouse>> {
+  return api<Page<Warehouse>>(`/api/v1/warehouses${query({ ...params })}`)
+}
+
+export function createWarehouse(payload: WarehouseInput): Promise<Warehouse> {
+  return send<Warehouse>('/api/v1/warehouses', 'POST', payload)
+}
+
+export function updateWarehouse(id: number, payload: WarehousePatch): Promise<Warehouse> {
+  return send<Warehouse>(`/api/v1/warehouses/${id}`, 'PATCH', payload)
+}
+
+export function listWarehouseSlots(warehouseId: number): Promise<Slot[]> {
+  return api<Slot[]>(`/api/v1/warehouses/${warehouseId}/slots`)
+}
+
+export function createSlot(warehouseId: number, payload: SlotInput): Promise<Slot> {
+  return send<Slot>(`/api/v1/warehouses/${warehouseId}/slots`, 'POST', payload)
+}
+
+export function updateSlot(id: number, payload: SlotPatch): Promise<Slot> {
+  return send<Slot>(`/api/v1/slots/${id}`, 'PATCH', payload)
+}
+
+// ---------- 设备绑定 ----------
+
+export interface Device {
+  id: number
+  deviceNo: string
+  warehouseId: number | null
+  warehouseName: string | null
+  status: string
+  boundAt: string | null
+  createdAt: string
+}
+
+export interface DeviceInput {
+  deviceNo: string
+  warehouseId?: number | null
+}
+
+export interface DevicePatch {
+  warehouseId?: number | null
+  status?: string
+}
+
+export function listDevices(params: { page?: number; pageSize?: number; keyword?: string }): Promise<Page<Device>> {
+  return api<Page<Device>>(`/api/v1/devices${query({ ...params })}`)
+}
+
+export function createDevice(payload: DeviceInput): Promise<Device> {
+  return send<Device>('/api/v1/devices', 'POST', payload)
+}
+
+export function updateDevice(id: number, payload: DevicePatch): Promise<Device> {
+  return send<Device>(`/api/v1/devices/${id}`, 'PATCH', payload)
+}
+
+// ---------- 出入库 ----------
+
+export interface Batch {
+  id: number
+  batchNo: string
+  customerId: number
+  customerName: string
+  productId: number
+  productName: string
+  warehouseId: number
+  warehouseCode: string
+  slotId: number
+  slotCode: string
+  containerNo: string
+  markNo: string
+  rateId: number | null
+  billingUnit: string
+  unitPrice: number
+  freeDays: number
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  remainingBoxes: number
+  remainingCbm: number
+  remainingWeightTon: number
+  status: string
+  inboundAt: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface InboundInput {
+  customerId: number
+  productId: number
+  warehouseId: number
+  slotId?: number | null
+  containerNo?: string
+  markNo?: string
+  rateId?: number | null
+  boxes: number
+  volumeCbm?: number
+  weightTon?: number
+  inboundAt?: string
+}
+
+export interface InboundListParams {
+  page?: number
+  pageSize?: number
+  customerId?: number
+  warehouseId?: number
+  keyword?: string
+  status?: string
+}
+
+export interface Outbound {
+  id: number
+  outNo: string
+  batchId: number
+  batchNo: string
+  customerId: number
+  customerName: string
+  productId: number
+  productName: string
+  warehouseId: number
+  warehouseCode: string
+  slotId: number
+  slotCode: string
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  rent: number
+  isPartial: number
+  chargeDays: number
+  days: number
+  status: string
+  outAt: string
+  createdAt: string
+  voidedAt: string | null
+}
+
+export interface OutboundInput {
+  batchId: number
+  boxes?: number
+  volumeCbm?: number
+  outAt?: string
+}
+
+export interface OutboundListParams {
+  page?: number
+  pageSize?: number
+  customerId?: number
+  batchId?: number
+  from?: string
+  to?: string
+}
+
+export function listInbound(params: InboundListParams): Promise<Page<Batch>> {
+  return api<Page<Batch>>(`/api/v1/inbound${query({ ...params })}`)
+}
+
+export function createInbound(payload: InboundInput): Promise<Batch> {
+  return send<Batch>('/api/v1/inbound', 'POST', payload)
+}
+
+export function listOutbound(params: OutboundListParams): Promise<Page<Outbound>> {
+  return api<Page<Outbound>>(`/api/v1/outbound${query({ ...params })}`)
+}
+
+export function createOutbound(payload: OutboundInput): Promise<Outbound> {
+  return send<Outbound>('/api/v1/outbound', 'POST', payload)
+}
+
+export function updateBatch(id: number, payload: { containerNo?: string; markNo?: string }): Promise<Batch> {
+  return send<Batch>(`/api/v1/batches/${id}`, 'PATCH', payload)
+}
+
+export function voidBatch(id: number, password: string): Promise<Batch> {
+  return send<Batch>(`/api/v1/batches/${id}/void`, 'POST', { password })
+}
+
+export function voidOutbound(id: number, password: string): Promise<Outbound> {
+  return send<Outbound>(`/api/v1/outbound/${id}/void`, 'POST', { password })
+}
+
+// ---------- 库存与盘点 ----------
+
+export interface StockRow {
+  id: number
+  batchNo: string
+  customerId: number
+  customerName: string
+  productId: number
+  productName: string
+  warehouseId: number
+  warehouseCode: string
+  slotId: number
+  slotCode: string
+  containerNo: string
+  markNo: string
+  remainingBoxes: number
+  remainingCbm: number
+  remainingWeightTon: number
+  unitPrice: number
+  freeDays: number
+  billingUnit: string
+  inboundAt: string
+}
+
+export interface StockSummary {
+  totalBoxes: number
+  totalCbm: number
+  totalWeightTon: number
+  batches: number
+}
+
+export interface StockResponse extends Page<StockRow> {
+  summary: StockSummary
+}
+
+export interface StockParams {
+  page?: number
+  pageSize?: number
+  customerId?: number
+  productId?: number
+  warehouseId?: number
+  slotId?: number
+  keyword?: string
+}
+
+export function listStock(params: StockParams): Promise<StockResponse> {
+  return api<StockResponse>(`/api/v1/stock${query({ ...params })}`)
+}
+
+export interface Stocktake {
+  id: number
+  stocktakeNo: string
+  warehouseId: number
+  warehouseName: string
+  status: string
+  note: string
+  lockedAt: string
+  finishedAt: string | null
+  createdAt: string
+  itemCount: number
+}
+
+export interface StocktakeItem {
+  id: number
+  batchId: number
+  batchNo: string
+  productName: string
+  containerNo: string
+  bookBoxes: number
+  actualBoxes: number
+  diffBoxes: number
+  bookCbm: number
+  actualCbm: number
+  diffCbm: number
+}
+
+export interface StocktakeDetail extends Stocktake {
+  items: StocktakeItem[]
+}
+
+export interface StocktakeCount {
+  batchId: number
+  actualBoxes: number
+  actualCbm?: number
+}
+
+export function listStocktakes(params: { page?: number; pageSize?: number; keyword?: string }): Promise<Page<Stocktake>> {
+  return api<Page<Stocktake>>(`/api/v1/stocktakes${query({ ...params })}`)
+}
+
+export function createStocktake(payload: { warehouseId: number; note?: string }): Promise<StocktakeDetail> {
+  return send<StocktakeDetail>('/api/v1/stocktakes', 'POST', payload)
+}
+
+export function getStocktake(id: number): Promise<StocktakeDetail> {
+  return api<StocktakeDetail>(`/api/v1/stocktakes/${id}`)
+}
+
+export function finishStocktake(id: number, items: StocktakeCount[]): Promise<StocktakeDetail> {
+  return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/finish`, 'POST', { items })
+}
+
+export function voidStocktake(id: number): Promise<StocktakeDetail> {
+  return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/void`, 'POST', {})
+}
+
+// ---------- 对账与杂费 ----------
+
+export interface Fee {
+  id: number
+  feeNo: string
+  customerId: number
+  customerName: string
+  category: string
+  item: string
+  amount: number
+  paid: number
+  feeDate: string
+  refNo: string
+  note: string
+  createdAt: string
+  settleRef: string | null
+  settleDate: string | null
+}
+
+export interface FeeInput {
+  customerId: number
+  category: string
+  item: string
+  amount: number
+  feeDate: string
+  note?: string
+}
+
+export interface FeePatch {
+  item?: string
+  amount?: number
+  paid?: boolean
+  note?: string
+}
+
+export interface ReconCustomer {
+  customerId: number
+  customerName: string
+  outboundRent: number
+  feeTotal: number
+  feeUnpaid: number
+  pendingRent: number
+  total: number
+}
+
+export interface ReconSummary {
+  month: string
+  customers: ReconCustomer[]
+}
+
+export interface FeeListParams {
+  page?: number
+  pageSize?: number
+  customerId?: number
+  month?: string
+  paid?: number
+  keyword?: string
+}
+
+export function getReconSummary(month: string): Promise<ReconSummary> {
+  return api<ReconSummary>(`/api/v1/recon/summary${query({ month })}`)
+}
+
+export function listFees(params: FeeListParams): Promise<Page<Fee>> {
+  return api<Page<Fee>>(`/api/v1/fees${query({ ...params })}`)
+}
+
+export function createFee(payload: FeeInput): Promise<Fee> {
+  return send<Fee>('/api/v1/fees', 'POST', payload)
+}
+
+export function updateFee(id: number, payload: FeePatch): Promise<Fee> {
+  return send<Fee>(`/api/v1/fees/${id}`, 'PATCH', payload)
+}
+
+export function adjustFee(id: number, payload: { amount: number; reason: string }): Promise<Fee> {
+  return send<Fee>(`/api/v1/fees/${id}/adjust`, 'POST', payload)
+}
+
+// ---------- 报表与结算单 ----------
+
+export interface ReportRow {
+  type: string
+  no: string
+  date: string
+  customerId: number
+  customerName: string
+  productId: number
+  productName: string
+  containerNo: string
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  amount: number
+  status: string
+}
+
+export interface ReportParams {
+  page?: number
+  pageSize?: number
+  from?: string
+  to?: string
+  customerId?: number
+  productId?: number
+  type?: string
+  sort?: string
+  order?: string
+}
+
+export interface SettlementLine {
+  outNo: string
+  outAt: string
+  batchNo: string
+  productName: string
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  days: number
+  chargeDays: number
+  rent: number
+}
+
+export interface SettlementFee {
+  feeNo: string
+  feeDate: string
+  item: string
+  category: string
+  amount: number
+  paid: number
+}
+
+export interface Settlement {
+  customerId: number
+  customerName: string
+  month: string
+  rentTotal: number
+  feeTotal: number
+  total: number
+  outbounds: SettlementLine[]
+  fees: SettlementFee[]
+}
+
+export function getReportDetail(params: ReportParams): Promise<Page<ReportRow>> {
+  return api<Page<ReportRow>>(`/api/v1/reports/detail${query({ ...params })}`)
+}
+
+export function getSettlement(customerId: number, month: string): Promise<Settlement> {
+  return api<Settlement>(`/api/v1/reports/settlement${query({ customerId, month })}`)
+}
+
+// ---------- 账号管理 ----------
+
+export interface Account {
+  id: number
+  username: string
+  displayName: string
+  role: string
+  status: string
+  createdAt: string
+}
+
+export interface AccountInput {
+  username: string
+  displayName: string
+  password: string
+  role: string
+}
+
+export interface AccountPatch {
+  displayName?: string
+  role?: string
+  status?: string
+}
+
+export function listAccounts(): Promise<Account[]> {
+  return api<Account[]>('/api/v1/users')
+}
+
+export function createAccount(payload: AccountInput): Promise<Account> {
+  return send<Account>('/api/v1/users', 'POST', payload)
+}
+
+export function updateAccount(id: number, payload: AccountPatch): Promise<Account> {
+  return send<Account>(`/api/v1/users/${id}`, 'PATCH', payload)
+}
+
+export function resetAccountPassword(id: number, password: string): Promise<{ ok: boolean }> {
+  return send<{ ok: boolean }>(`/api/v1/users/${id}/password`, 'POST', { password })
+}

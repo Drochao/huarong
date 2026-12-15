@@ -1,28 +1,105 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { authState, hasPermission, loadMe } from '../stores/auth'
-import LoginView from '../views/LoginView.vue'
-import DashboardView from '../views/DashboardView.vue'
-import ForbiddenView from '../views/ForbiddenView.vue'
 
 declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     permission?: string
+    title?: string
   }
 }
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/dashboard' },
-    { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
-    { path: '/403', name: 'forbidden', component: ForbiddenView, meta: { public: true } },
+    { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
+    { path: '/403', name: 'forbidden', component: () => import('../views/ForbiddenView.vue'), meta: { public: true } },
     {
-      path: '/dashboard',
-      name: 'dashboard',
-      component: DashboardView,
-      meta: { permission: 'dashboard:view' }
-    }
+      path: '/',
+      component: () => import('../views/LayoutView.vue'),
+      children: [
+        { path: '', redirect: '/dashboard' },
+        {
+          path: 'dashboard',
+          name: 'dashboard',
+          component: () => import('../views/DashboardView.vue'),
+          meta: { permission: 'dashboard:view', title: '实时看板' }
+        },
+        {
+          path: 'stock',
+          name: 'stock',
+          component: () => import('../views/StockView.vue'),
+          meta: { permission: 'stock:view', title: '库存查询' }
+        },
+        {
+          path: 'slots',
+          name: 'slots',
+          component: () => import('../views/SlotsView.vue'),
+          meta: { permission: 'slot:view', title: '仓库与库位' }
+        },
+        {
+          path: 'inbound',
+          name: 'inbound',
+          component: () => import('../views/InboundView.vue'),
+          meta: { permission: 'movement:create', title: '入库' }
+        },
+        {
+          path: 'outbound',
+          name: 'outbound',
+          component: () => import('../views/OutboundView.vue'),
+          meta: { permission: 'movement:create', title: '出库' }
+        },
+        {
+          path: 'records',
+          name: 'records',
+          component: () => import('../views/RecordsView.vue'),
+          meta: { permission: 'record:view', title: '出入库记录' }
+        },
+        {
+          path: 'stocktakes',
+          name: 'stocktakes',
+          component: () => import('../views/StocktakesView.vue'),
+          meta: { permission: 'stocktake:view', title: '盘点记录' }
+        },
+        {
+          path: 'recon',
+          name: 'recon',
+          component: () => import('../views/ReconView.vue'),
+          meta: { permission: 'recon:view', title: '对账与杂费' }
+        },
+        {
+          path: 'reports',
+          name: 'reports',
+          component: () => import('../views/ReportsView.vue'),
+          meta: { permission: 'report:view', title: '报表与结算单' }
+        },
+        {
+          path: 'customers',
+          name: 'customers',
+          component: () => import('../views/CustomersView.vue'),
+          meta: { permission: 'customer:view', title: '客户与费率' }
+        },
+        {
+          path: 'products',
+          name: 'products',
+          component: () => import('../views/ProductsView.vue'),
+          meta: { permission: 'product:view', title: '品名管理' }
+        },
+        {
+          path: 'devices',
+          name: 'devices',
+          component: () => import('../views/DevicesView.vue'),
+          meta: { permission: 'device:view', title: '设备绑定' }
+        },
+        {
+          path: 'users',
+          name: 'users',
+          component: () => import('../views/UsersView.vue'),
+          meta: { permission: 'user:view', title: '账号与权限' }
+        }
+      ]
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
   ]
 })
 
