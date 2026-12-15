@@ -851,3 +851,214 @@ async fn mark_and_salesperson_link_to_batch_and_filter_stock() {
     assert_eq!(marks["items"][0]["stockBoxes"], 10);
     assert!((marks["items"][0]["stockCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
 }
+
+#[tokio::test]
+async fn void_transferred_t_batch_restores_source_and_releases_target_slot() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 10, 10.0, "2026-11-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (_, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({
+                "sourceBatchId": batch_id, "targetWarehouseId": target_wh,
+                "boxes": 4, "volumeCbm": 4.0
+            }),
+        )
+        .await;
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+    let (_, done) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+    let target_batch_id = done["targetBatchId"].as_i64().expect("target batch id");
+
+    let (status, _) = ctx
+        .post(
+            &format!("/api/v1/batches/{target_batch_id}/void"),
+            json!({ "password": ADMIN_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["total"], 1, "{stock}");
+    assert_eq!(stock["items"][0]["id"], batch_id);
+    assert_eq!(stock["items"][0]["remainingBoxes"], 10);
+
+    let (_, slots) = ctx.get(&format!("/api/v1/warehouses/{source_wh}/slots")).await;
+    assert!((slots[0]["usedCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
+    let (_, target_slots) = ctx.get(&format!("/api/v1/warehouses/{target_wh}/slots")).await;
+    assert!((target_slots[0]["usedCbm"].as_f64().unwrap()).abs() < 0.001);
+    let _ = (source_slot, target_slot);
+
+    let (_, list) = ctx.get("/api/v1/transfers").await;
+    let original = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == transfer_id)
+        .expect("transfer");
+    assert_eq!(original["status"], "reverted");
+    assert_eq!(original["revertedBy"], "admin");
+
+    // 重复作废幂等：不能再次回补。
+    let (status, _) = ctx
+        .post(
+            &format!("/api/v1/batches/{target_batch_id}/void"),
+            json!({ "password": ADMIN_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["items"][0]["remainingBoxes"], 10);
+}
+
+#[tokio::test]
+async fn revert_confirmed_partial_transfer_restores_stock_slot_and_creates_reverse_flow() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, _source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 10, 10.0, "2026-11-02").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (_, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({
+                "sourceBatchId": batch_id, "targetWarehouseId": target_wh,
+                "boxes": 4, "volumeCbm": 4.0
+            }),
+        )
+        .await;
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+    let (_, done) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+    assert_eq!(done["status"], "confirmed");
+
+    let (status, reverted) = ctx
+        .post(
+            &format!("/api/v1/transfers/{transfer_id}/revert"),
+            json!({ "reason": "客户改单", "clientRequestId": "revert-001" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reverted}");
+    assert_eq!(reverted["status"], "reverted");
+    assert_eq!(reverted["revertedBy"], "admin");
+    assert!(reverted["revertedAt"].as_str().is_some());
+
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["total"], 1, "{stock}");
+    assert_eq!(stock["items"][0]["remainingBoxes"], 10);
+    assert!((stock["items"][0]["remainingCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
+
+    let (_, slots) = ctx.get(&format!("/api/v1/warehouses/{source_wh}/slots")).await;
+    assert!((slots[0]["usedCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
+    let (_, target_slots) = ctx.get(&format!("/api/v1/warehouses/{target_wh}/slots")).await;
+    assert!((target_slots[0]["usedCbm"].as_f64().unwrap()).abs() < 0.001);
+
+    let (_, list) = ctx.get("/api/v1/transfers").await;
+    assert_eq!(list["total"], 2, "应生成反向流水: {list}");
+    let reverse = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["reverseOfId"] == transfer_id)
+        .expect("reverse flow");
+    assert_eq!(reverse["status"], "reverted");
+    assert_eq!(reverse["boxes"], 4);
+}
+
+#[tokio::test]
+async fn revert_confirmed_transfer_is_idempotent() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, _source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 6, 6.0, "2026-11-03").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let (_, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({
+                "sourceBatchId": batch_id, "targetWarehouseId": target_wh,
+                "boxes": 2, "volumeCbm": 2.0
+            }),
+        )
+        .await;
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+    ctx.post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+
+    let payload = json!({ "reason": "重复撤销", "clientRequestId": "revert-idem" });
+    let (status, first) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/revert"), payload.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (status, second) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/revert"), payload)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    let (status, third) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/revert"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{third}");
+
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["total"], 1);
+    assert_eq!(stock["items"][0]["remainingBoxes"], 6);
+    let (_, list) = ctx.get("/api/v1/transfers").await;
+    assert_eq!(list["total"], 2, "重复撤销不能重复生成反向流水: {list}");
+}
+
+#[tokio::test]
+async fn revert_whole_cross_warehouse_transfer_restores_batch_location() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 8, 8.0, "2026-11-04").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let (_, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({ "sourceBatchId": batch_id, "targetWarehouseId": target_wh }),
+        )
+        .await;
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+    ctx.post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+
+    let (_, target_stock) = ctx.get(&format!("/api/v1/stock?warehouseId={target_wh}")).await;
+    assert_eq!(target_stock["total"], 1);
+
+    let (status, reverted) = ctx
+        .post(
+            &format!("/api/v1/transfers/{transfer_id}/revert"),
+            json!({ "reason": "整批退回" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reverted}");
+    assert_eq!(reverted["status"], "reverted");
+
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?warehouseId={source_wh}")).await;
+    assert_eq!(stock["total"], 1, "{stock}");
+    assert_eq!(stock["items"][0]["id"], batch_id);
+    assert_eq!(stock["items"][0]["slotId"], source_slot);
+    let (_, target_stock) = ctx.get(&format!("/api/v1/stock?warehouseId={target_wh}")).await;
+    assert_eq!(target_stock["total"], 0, "{target_stock}");
+
+    let (_, source_slots) = ctx.get(&format!("/api/v1/warehouses/{source_wh}/slots")).await;
+    assert!((source_slots[0]["usedCbm"].as_f64().unwrap() - 8.0).abs() < 0.001);
+    let (_, target_slots) = ctx.get(&format!("/api/v1/warehouses/{target_wh}/slots")).await;
+    assert!((target_slots[0]["usedCbm"].as_f64().unwrap()).abs() < 0.001);
+
+    // 无 clientRequestId 的重复撤销同样幂等。
+    let (status, _) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/revert"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, source_slots) = ctx.get(&format!("/api/v1/warehouses/{source_wh}/slots")).await;
+    assert!((source_slots[0]["usedCbm"].as_f64().unwrap() - 8.0).abs() < 0.001);
+}

@@ -749,6 +749,10 @@ export interface Transfer {
   note: string
   createdAt: string
   confirmedAt: string | null
+  revertedAt: string | null
+  revertedBy: string | null
+  revertReason: string
+  reverseOfId: number | null
 }
 
 export interface TransferInput {
@@ -782,6 +786,13 @@ export function confirmTransfer(id: number): Promise<Transfer> {
 
 export function cancelTransfer(id: number): Promise<Transfer> {
   return send<Transfer>(`/api/v1/transfers/${id}/cancel`, 'POST', {})
+}
+
+export function revertTransfer(
+  id: number,
+  payload: { reason?: string; clientRequestId?: string }
+): Promise<Transfer> {
+  return send<Transfer>(`/api/v1/transfers/${id}/revert`, 'POST', payload)
 }
 
 // ---------- 报表与结算单 ----------

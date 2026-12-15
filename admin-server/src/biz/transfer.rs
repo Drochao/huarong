@@ -1,6 +1,6 @@
 //! 转仓单：待确认 → 已完成。整批改仓，部分转仓拆出 `-T` 批次。
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use chrono::NaiveDate;
@@ -9,6 +9,7 @@ use sqlx::FromRow;
 
 use super::{next_doc_no, now, optional_text, parse_date, today, Page};
 use crate::app::AppState;
+use crate::auth::AuthUser;
 use crate::domain;
 use crate::error::AppError;
 use crate::idempotency;
@@ -44,6 +45,10 @@ pub struct Transfer {
     pub note: String,
     pub created_at: String,
     pub confirmed_at: Option<String>,
+    pub reverted_at: Option<String>,
+    pub reverted_by: Option<String>,
+    pub revert_reason: String,
+    pub reverse_of_id: Option<i64>,
 }
 
 const TRANSFER_SELECT: &str = "SELECT t.id, t.transfer_no, t.transfer_date, t.customer_id, \
@@ -52,7 +57,8 @@ const TRANSFER_SELECT: &str = "SELECT t.id, t.transfer_no, t.transfer_date, t.cu
      t.target_warehouse_id, tw.code AS target_warehouse_code, t.target_slot_id, \
      ts.code AS target_slot_code, t.target_batch_id, t.target_batch_no, t.container_no, \
      t.mark_no, t.boxes, t.volume_cbm, t.weight_ton, t.is_partial, t.status, t.slot_over, \
-     t.note, t.created_at, t.confirmed_at \
+     t.note, t.created_at, t.confirmed_at, t.reverted_at, t.reverted_by, \
+     t.revert_reason, t.reverse_of_id \
      FROM biz_transfer t \
      JOIN biz_customer c ON c.id = t.customer_id \
      JOIN biz_warehouse sw ON sw.id = t.source_warehouse_id \
@@ -81,6 +87,39 @@ pub struct CreateTransferRequest {
     pub transfer_date: Option<String>,
     pub note: Option<String>,
     pub client_request_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevertTransferRequest {
+    pub reason: Option<String>,
+    pub client_request_id: Option<String>,
+}
+
+/// 作废 `-T` 批次时用于回补源批的关联信息。
+pub struct PartialTransferLink {
+    pub transfer_id: i64,
+    pub source_batch_id: i64,
+    pub target_slot_id: i64,
+}
+
+pub async fn find_confirmed_partial_target(
+    state: &AppState,
+    target_batch_id: i64,
+) -> Result<Option<PartialTransferLink>, AppError> {
+    let row: Option<(i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT id, source_batch_id, target_slot_id FROM biz_transfer \
+         WHERE target_batch_id = ? AND is_partial = 1 AND status = 'confirmed' \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(target_batch_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(row.map(|(transfer_id, source_batch_id, target_slot_id)| PartialTransferLink {
+        transfer_id,
+        source_batch_id,
+        target_slot_id: target_slot_id.unwrap_or(0),
+    }))
 }
 
 #[derive(Debug, FromRow)]
@@ -260,6 +299,9 @@ pub async fn confirm_transfer(
     if transfer.status == "confirmed" {
         return Ok(Json(transfer));
     }
+    if transfer.status == "reverted" {
+        return Err(AppError::Conflict("转仓单已撤销".to_string()));
+    }
     if transfer.status != "pending" {
         return Err(AppError::Conflict("转仓单已取消，不能确认".to_string()));
     }
@@ -396,13 +438,230 @@ pub async fn confirm_transfer(
     Ok(Json(fetch_transfer(&state, id).await?))
 }
 
+pub async fn revert_transfer(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<i64>,
+    Json(payload): Json<RevertTransferRequest>,
+) -> Result<Json<Transfer>, AppError> {
+    if let Some(existing) = idempotency::replay::<Transfer>(
+        &state,
+        payload.client_request_id.as_deref(),
+        "transfer-revert",
+    )
+    .await?
+    {
+        return Ok(Json(existing));
+    }
+    let transfer = fetch_transfer(&state, id).await?;
+    if transfer.status == "reverted" {
+        return Ok(Json(transfer));
+    }
+    if transfer.status != "confirmed" {
+        return Err(AppError::Conflict(
+            "只有已完成的转仓单可以撤销".to_string(),
+        ));
+    }
+    let target_slot_id = transfer
+        .target_slot_id
+        .ok_or_else(|| AppError::Conflict("转仓单缺少目标库位，无法撤销".to_string()))?;
+    let source = fetch_source(&state, transfer.source_batch_id).await?;
+    if source.status != "confirmed" {
+        return Err(AppError::Conflict("源批次已作废，无法撤销".to_string()));
+    }
+    ensure_not_locked(&state, transfer.source_warehouse_id).await?;
+    ensure_not_locked(&state, transfer.target_warehouse_id).await?;
+
+    let reason = optional_text(payload.reason, 128)?;
+    let ts = now();
+    let date_text = today();
+    let reverse_no =
+        next_doc_no(&state.pool, "biz_transfer", "transfer_no", "TRR", &date_text).await?;
+
+    let mut tx = state.pool.begin().await?;
+    // 回补数量以目标批次当前剩余量为准：已出库部分不随撤销复活。
+    let (return_boxes, return_cbm, return_weight) = if transfer.is_partial == 1 {
+        let target_batch_id = transfer.target_batch_id.ok_or_else(|| {
+            AppError::Conflict("部分转仓缺少转入批次，无法撤销".to_string())
+        })?;
+        let target: (String, i64, f64, f64) = sqlx::query_as(
+            "SELECT status, remaining_boxes, remaining_cbm, remaining_weight_ton \
+             FROM biz_batch WHERE id = ?",
+        )
+        .bind(target_batch_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if target.0 == "void" {
+            (0, 0.0, 0.0)
+        } else if target.0 != "confirmed" {
+            return Err(AppError::Conflict("转入批次状态异常，无法撤销".to_string()));
+        } else {
+            sqlx::query(
+                "UPDATE biz_batch SET remaining_boxes = remaining_boxes + ?, \
+                 remaining_cbm = ROUND(remaining_cbm + ?, 3), \
+                 remaining_weight_ton = ROUND(remaining_weight_ton + ?, 3), updated_at = ? \
+                 WHERE id = ?",
+            )
+            .bind(target.1)
+            .bind(target.2)
+            .bind(target.3)
+            .bind(&ts)
+            .bind(source.id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+                 used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+            )
+            .bind(target.2)
+            .bind(target.3)
+            .bind(source.slot_id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
+                 used_weight_ton = MAX(0, ROUND(used_weight_ton - ?, 3)) WHERE id = ?",
+            )
+            .bind(target.2)
+            .bind(target.3)
+            .bind(target_slot_id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE biz_batch SET status = 'void', remaining_boxes = 0, remaining_cbm = 0, \
+                 remaining_weight_ton = 0, updated_at = ? WHERE id = ?",
+            )
+            .bind(&ts)
+            .bind(target_batch_id)
+            .execute(&mut *tx)
+            .await?;
+            (target.1, target.2, target.3)
+        }
+    } else {
+        let (rb, rc, rw): (i64, f64, f64) = sqlx::query_as(
+            "SELECT remaining_boxes, remaining_cbm, remaining_weight_ton \
+             FROM biz_batch WHERE id = ?",
+        )
+        .bind(source.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
+             used_weight_ton = MAX(0, ROUND(used_weight_ton - ?, 3)) WHERE id = ?",
+        )
+        .bind(rc)
+        .bind(rw)
+        .bind(target_slot_id)
+        .execute(&mut *tx)
+        .await?;
+        let slot: (f64, f64, f64, f64) = sqlx::query_as(
+            "SELECT capacity_cbm, max_weight_ton, used_cbm, used_weight_ton \
+             FROM biz_slot WHERE id = ?",
+        )
+        .bind(transfer.source_slot_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let slot_over = i64::from(
+            !domain::fits_capacity(slot.2, rc, slot.0)
+                || !domain::fits_weight(slot.3, rw, slot.1),
+        );
+        sqlx::query(
+            "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+             used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+        )
+        .bind(rc)
+        .bind(rw)
+        .bind(transfer.source_slot_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE biz_batch SET warehouse_id = ?, slot_id = ?, slot_over = ?, updated_at = ? \
+             WHERE id = ?",
+        )
+        .bind(transfer.source_warehouse_id)
+        .bind(transfer.source_slot_id)
+        .bind(slot_over)
+        .bind(&ts)
+        .bind(source.id)
+        .execute(&mut *tx)
+        .await?;
+        (rb, rc, rw)
+    };
+
+    let (rev_source_batch_id, rev_source_batch_no) = if transfer.is_partial == 1 {
+        (
+            transfer.target_batch_id.unwrap_or(0),
+            transfer.target_batch_no.clone().unwrap_or_default(),
+        )
+    } else {
+        (source.id, source.batch_no.clone())
+    };
+    let note = format!("反向流水：撤销 {}", transfer.transfer_no);
+    sqlx::query(
+        "INSERT INTO biz_transfer (transfer_no, transfer_date, customer_id, source_batch_id, \
+         source_batch_no, source_warehouse_id, source_slot_id, target_warehouse_id, target_slot_id, \
+         target_batch_id, target_batch_no, container_no, mark_no, boxes, volume_cbm, weight_ton, \
+         is_partial, status, slot_over, note, created_at, confirmed_at, reverted_at, reverted_by, \
+         revert_reason, reverse_of_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reverted', 0, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&reverse_no)
+    .bind(&date_text)
+    .bind(transfer.customer_id)
+    .bind(rev_source_batch_id)
+    .bind(&rev_source_batch_no)
+    .bind(transfer.target_warehouse_id)
+    .bind(target_slot_id)
+    .bind(transfer.source_warehouse_id)
+    .bind(transfer.source_slot_id)
+    .bind(source.id)
+    .bind(&source.batch_no)
+    .bind(&transfer.container_no)
+    .bind(&transfer.mark_no)
+    .bind(return_boxes)
+    .bind(domain::round3(return_cbm))
+    .bind(return_weight)
+    .bind(transfer.is_partial)
+    .bind(&note)
+    .bind(&ts)
+    .bind(&ts)
+    .bind(&ts)
+    .bind(&user.username)
+    .bind(&reason)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "UPDATE biz_transfer SET status = 'reverted', reverted_at = ?, reverted_by = ?, \
+         revert_reason = ? WHERE id = ?",
+    )
+    .bind(&ts)
+    .bind(&user.username)
+    .bind(&reason)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let reverted = fetch_transfer(&state, id).await?;
+    idempotency::save(
+        &state,
+        payload.client_request_id.as_deref(),
+        "transfer-revert",
+        &reverted,
+    )
+    .await?;
+    Ok(Json(reverted))
+}
+
 pub async fn cancel_transfer(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Transfer>, AppError> {
     let transfer = fetch_transfer(&state, id).await?;
-    if transfer.status == "confirmed" {
-        return Err(AppError::Conflict("已完成的转仓单不能取消".to_string()));
+    if transfer.status == "confirmed" || transfer.status == "reverted" {
+        return Err(AppError::Conflict("已完成或已撤销的转仓单不能取消".to_string()));
     }
     if transfer.status == "cancelled" {
         return Ok(Json(transfer));

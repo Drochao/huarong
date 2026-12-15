@@ -7,6 +7,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use super::transfer;
 use super::{next_doc_no, now, optional_text, parse_date, today, Page};
 use crate::app::AppState;
 use crate::auth::{verify_password, AuthUser};
@@ -821,10 +822,79 @@ pub async fn void_batch(
     verify_password(&state.pool, user.user_id, &payload.password).await?;
     let current = fetch_batch(&state, id).await?;
     if current.status == "void" {
-        return Err(AppError::Conflict("单据已作废".to_string()));
+        return Ok(Json(current));
+    }
+    // 部分转仓产生的 -T 批次：作废时应回补源批并释放目标库位，不能按普通入库直接抹掉。
+    let link = transfer::find_confirmed_partial_target(&state, id).await?;
+    let ts = now();
+    let mut tx = state.pool.begin().await?;
+    if let Some(link) = link {
+        let source_status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM biz_batch WHERE id = ?")
+                .bind(link.source_batch_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if source_status.as_deref() != Some("confirmed") {
+            return Err(AppError::Conflict(
+                "源批次已作废，无法回补转仓库存".to_string(),
+            ));
+        }
+        sqlx::query(
+            "UPDATE biz_batch SET remaining_boxes = remaining_boxes + ?, \
+             remaining_cbm = ROUND(remaining_cbm + ?, 3), \
+             remaining_weight_ton = ROUND(remaining_weight_ton + ?, 3), updated_at = ? WHERE id = ?",
+        )
+        .bind(current.remaining_boxes)
+        .bind(current.remaining_cbm)
+        .bind(current.remaining_weight_ton)
+        .bind(&ts)
+        .bind(link.source_batch_id)
+        .execute(&mut *tx)
+        .await?;
+        let source_slot_id: i64 = sqlx::query_scalar("SELECT slot_id FROM biz_batch WHERE id = ?")
+            .bind(link.source_batch_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+             used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+        )
+        .bind(current.remaining_cbm)
+        .bind(current.remaining_weight_ton)
+        .bind(source_slot_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
+             used_weight_ton = MAX(0, ROUND(used_weight_ton - ?, 3)) WHERE id = ?",
+        )
+        .bind(current.remaining_cbm)
+        .bind(current.remaining_weight_ton)
+        .bind(current.slot_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE biz_batch SET status = 'void', remaining_boxes = 0, remaining_cbm = 0, \
+             remaining_weight_ton = 0, updated_at = ? WHERE id = ?",
+        )
+        .bind(&ts)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE biz_transfer SET status = 'reverted', reverted_at = ?, reverted_by = ?, \
+             revert_reason = ? WHERE id = ?",
+        )
+        .bind(&ts)
+        .bind(&user.username)
+        .bind("作废转入批次，自动回补源批")
+        .bind(link.transfer_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(Json(fetch_batch(&state, id).await?));
     }
 
-    let mut tx = state.pool.begin().await?;
     if current.status == "confirmed" {
         sqlx::query(
             "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
@@ -840,7 +910,7 @@ pub async fn void_batch(
         "UPDATE biz_batch SET status = 'void', remaining_boxes = 0, remaining_cbm = 0, \
          remaining_weight_ton = 0, updated_at = ? WHERE id = ?",
     )
-    .bind(now())
+    .bind(&ts)
     .bind(id)
     .execute(&mut *tx)
     .await?;

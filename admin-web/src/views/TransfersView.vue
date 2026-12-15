@@ -28,6 +28,7 @@
         <el-option label="待确认" value="pending" />
         <el-option label="已完成" value="confirmed" />
         <el-option label="已取消" value="cancelled" />
+        <el-option label="已撤销" value="reverted" />
       </el-select>
       <div class="search">
         <el-input
@@ -83,7 +84,7 @@
           </el-table-column>
           <el-table-column label="状态" width="82">
             <template #default="{ row }">
-              <span class="pill" :class="row.status === 'confirmed' ? 'ok' : row.status === 'cancelled' ? 'mute' : 'wait'">
+              <span class="pill" :class="row.status === 'confirmed' ? 'ok' : row.status === 'pending' ? 'wait' : 'mute'">
                 {{ statusLabel(row.status) }}
               </span>
             </template>
@@ -94,15 +95,16 @@
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
-          <el-table-column v-if="canWrite" label="操作" width="170" fixed="right">
+          <el-table-column v-if="canWrite" label="操作" width="200" fixed="right">
             <template #default="{ row }">
               <template v-if="row.status === 'pending'">
                 <el-button link type="success" @click="confirmRow(row)">确认转仓</el-button>
                 <el-button link type="danger" @click="cancelRow(row)">取消</el-button>
               </template>
-              <el-button v-else-if="row.status === 'confirmed'" link type="primary" @click="goRecords">
-                看流水
-              </el-button>
+              <template v-else-if="row.status === 'confirmed'">
+                <el-button link type="primary" @click="goRecords">看流水</el-button>
+                <el-button link type="danger" @click="revertRow(row)">撤销转仓</el-button>
+              </template>
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
@@ -263,6 +265,7 @@ import {
   listTransfers,
   listWarehouseSlots,
   listWarehouses,
+  revertTransfer,
   type Slot,
   type StockRow,
   type Transfer,
@@ -336,6 +339,8 @@ function statusLabel(status: string): string {
       return '已完成'
     case 'cancelled':
       return '已取消'
+    case 'reverted':
+      return '已撤销'
     default:
       return status
   }
@@ -505,6 +510,36 @@ async function cancelRow(row: Transfer) {
     await load()
   } catch (e) {
     ElMessage.error(errorMessage(e, '取消失败'))
+  }
+}
+
+async function revertRow(row: Transfer) {
+  let reason = ''
+  try {
+    const result = await ElMessageBox.prompt(
+      `将 ${row.boxes} 箱 / ${measure(row.volumeCbm)} m³ 从 ${row.targetWarehouseCode} 转回 ${row.sourceWarehouseCode}，并合并回源批 ${row.sourceBatchNo}？`,
+      '撤销转仓',
+      {
+        type: 'warning',
+        confirmButtonText: '确认撤销',
+        cancelButtonText: '返回',
+        inputPlaceholder: '撤销原因（选填）',
+        inputType: 'textarea'
+      }
+    )
+    reason = result.value || ''
+  } catch {
+    return
+  }
+  try {
+    await revertTransfer(row.id, {
+      reason: reason.trim() || undefined,
+      clientRequestId: newRequestId()
+    })
+    ElMessage.success('转仓已撤销，库存与库位占用已复原')
+    await Promise.all([load(), loadStock()])
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '撤销转仓失败'))
   }
 }
 

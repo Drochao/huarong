@@ -57,6 +57,9 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         ("POST", ["api", "v1", "transfers", _, "cancel"]) => {
             Requirement::Permission("transfer:write")
         }
+        ("POST", ["api", "v1", "transfers", _, "revert"]) => {
+            Requirement::Permission("transfer:write")
+        }
         // 客户与费率
         ("GET", ["api", "v1", "customers"]) => Requirement::Permission("customer:view"),
         ("POST", ["api", "v1", "customers"]) => Requirement::Permission("customer:write"),

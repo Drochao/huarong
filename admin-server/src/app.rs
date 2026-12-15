@@ -55,6 +55,10 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/transfers/{id}/cancel",
             post(transfer::cancel_transfer),
         )
+        .route(
+            "/api/v1/transfers/{id}/revert",
+            post(transfer::revert_transfer),
+        )
         // 客户与费率
         .route(
             "/api/v1/customers",
