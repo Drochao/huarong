@@ -218,3 +218,130 @@ body {
     padding: 28px 22px;
   }
 }
+
+.admin-layout {
+  display: flex;
+  align-items: stretch;
+}
+
+.sidebar {
+  width: 220px;
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-right: 1px solid #e5e7eb;
+}
+
+.sidebar-brand {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.sidebar-brand strong {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.sidebar-brand span {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.sidebar-menu {
+  flex: 1;
+  padding: 8px 0 24px;
+  border-right: none;
+}
+
+.sidebar-menu .el-menu-item {
+  height: 44px;
+  line-height: 44px;
+  color: #374151;
+  font-size: 14px;
+}
+
+.sidebar-menu .el-menu-item.is-active {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.menu-readonly {
+  margin-left: auto;
+  transform: scale(0.9);
+}
+
+.main-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.main-column .dashboard {
+  width: 100%;
+}
+
+.forbidden-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(37, 99, 235, 0.12), transparent 32%),
+    radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.12), transparent 30%),
+    #f4f6f8;
+}
+
+.forbidden-card {
+  width: 100%;
+  max-width: 520px;
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+.forbidden-note {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px dashed #e5e7eb;
+  text-align: center;
+}
+
+.forbidden-note code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f3f4f6;
+  color: #374151;
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    width: 180px;
+    flex-basis: 180px;
+  }
+
+  .sidebar-brand {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-layout {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    flex: 0 0 auto;
+    border-right: none;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .sidebar-menu {
+    padding: 4px 0 12px;
+  }
+}

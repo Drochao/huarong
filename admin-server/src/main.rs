@@ -1,13 +1,8 @@
-mod app;
-mod auth;
-mod config;
-mod db;
-mod error;
-
 use std::sync::Arc;
 
-use app::AppState;
-use config::Config;
+use huarong_admin_server::app::{self, AppState};
+use huarong_admin_server::config::Config;
+use huarong_admin_server::{auth, db};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]

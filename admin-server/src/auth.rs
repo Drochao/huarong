@@ -1,5 +1,6 @@
 use crate::app::AppState;
 use crate::error::AppError;
+use crate::permissions;
 
 use argon2::password_hash::rand_core::OsRng as SaltOsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
@@ -43,6 +44,8 @@ pub struct UserView {
     pub username: String,
     pub display_name: String,
     pub role: String,
+    /// 角色对应的权限集合，前端据此渲染菜单与拦截路由。
+    pub permissions: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -76,14 +79,25 @@ struct SessionRow {
     csrf_hash: String,
 }
 
+impl UserView {
+    fn from_parts(id: i64, username: String, display_name: String, role: String) -> Self {
+        let permissions = permissions::permissions_for(&role)
+            .iter()
+            .map(|permission| permission.to_string())
+            .collect();
+        Self {
+            id,
+            username,
+            display_name,
+            role,
+            permissions,
+        }
+    }
+}
+
 impl From<UserRow> for UserView {
     fn from(row: UserRow) -> Self {
-        Self {
-            id: row.id,
-            username: row.username,
-            display_name: row.display_name,
-            role: row.role,
-        }
+        Self::from_parts(row.id, row.username, row.display_name, row.role)
     }
 }
 
@@ -162,12 +176,12 @@ pub async fn login(
 
 pub async fn me(Extension(user): Extension<AuthUser>) -> Json<MeResponse> {
     Json(MeResponse {
-        user: UserView {
-            id: user.user_id,
-            username: user.username,
-            display_name: user.display_name,
-            role: user.role,
-        },
+        user: UserView::from_parts(
+            user.user_id,
+            user.username,
+            user.display_name,
+            user.role,
+        ),
     })
 }
 
@@ -239,11 +253,7 @@ pub async fn ensure_admin(pool: &SqlitePool, password: &str) -> anyhow::Result<(
         return Ok(());
     }
 
-    let salt = SaltString::generate(&mut SaltOsRng);
-    let password_hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .map_err(|e| anyhow::anyhow!("hash admin password: {e}"))?
-        .to_string();
+    let password_hash = hash_password(password)?;
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
 
     sqlx::query(
@@ -261,8 +271,27 @@ pub async fn ensure_admin(pool: &SqlitePool, password: &str) -> anyhow::Result<(
     Ok(())
 }
 
-fn verify_csrf(user: &AuthUser, headers: &HeaderMap) -> Result<(), AppError> {
-    let token = headers
+/// 使用 Argon2id 哈希密码；CPU 密集，异步上下文请放到 `spawn_blocking` 中调用。
+pub fn hash_password(password: &str) -> anyhow::Result<String> {
+    let salt = SaltString::generate(&mut SaltOsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|e| anyhow::anyhow!("hash password: {e}"))
+}
+
+/// 撤销某个用户的全部有效会话（停用账号、重置密码时调用）。
+pub async fn revoke_user_sessions(pool: &SqlitePool, user_id: i64) -> Result<(), sqlx::Error> {
+    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    sqlx::query("UPDATE sys_session SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL")
+        .bind(now)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub(crate) fn verify_csrf(user: &AuthUser, headers: &HeaderMap) -> Result<(), AppError> {    let token = headers
         .get("x-csrf-token")
         .and_then(|value| value.to_str().ok())
         .ok_or(AppError::Forbidden)?;
