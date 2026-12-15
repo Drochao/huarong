@@ -28,6 +28,9 @@ pub struct StockRow {
     pub slot_code: String,
     pub container_no: String,
     pub mark_no: String,
+    pub mark_id: Option<i64>,
+    pub salesperson_id: Option<i64>,
+    pub salesperson_name: Option<String>,
     pub remaining_boxes: i64,
     pub remaining_cbm: f64,
     pub remaining_weight_ton: f64,
@@ -65,6 +68,8 @@ pub struct StockQuery {
     pub product_id: Option<i64>,
     pub slot_id: Option<i64>,
     pub warehouse_id: Option<i64>,
+    pub mark_id: Option<i64>,
+    pub salesperson_id: Option<i64>,
     pub keyword: Option<String>,
 }
 
@@ -73,6 +78,8 @@ const STOCK_FILTER: &str = "WHERE b.status = 'confirmed' AND b.remaining_boxes >
      AND b.product_id = COALESCE(?, b.product_id) \
      AND b.slot_id = COALESCE(?, b.slot_id) \
      AND b.warehouse_id = COALESCE(?, b.warehouse_id) \
+     AND (b.mark_id = ? OR ? IS NULL) \
+     AND (b.salesperson_id = ? OR ? IS NULL) \
      AND (b.container_no LIKE ? OR b.batch_no LIKE ? OR b.mark_no LIKE ? OR c.name LIKE ? OR p.name LIKE ?)";
 
 pub async fn list_stock(
@@ -98,6 +105,10 @@ pub async fn list_stock(
     .bind(query.product_id)
     .bind(query.slot_id)
     .bind(query.warehouse_id)
+    .bind(query.mark_id)
+    .bind(query.mark_id)
+    .bind(query.salesperson_id)
+    .bind(query.salesperson_id)
     .bind(&keyword)
     .bind(&keyword)
     .bind(&keyword)
@@ -109,19 +120,25 @@ pub async fn list_stock(
     let items = sqlx::query_as::<_, StockRow>(&format!(
         "SELECT b.id, b.batch_no, b.customer_id, c.name AS customer_name, b.product_id, \
          p.name AS product_name, b.warehouse_id, w.code AS warehouse_code, b.slot_id, \
-         s.code AS slot_code, b.container_no, b.mark_no, b.remaining_boxes, b.remaining_cbm, \
+         s.code AS slot_code, b.container_no, b.mark_no, b.mark_id, b.salesperson_id, \
+         sp.name AS salesperson_name, b.remaining_boxes, b.remaining_cbm, \
          b.remaining_weight_ton, b.unit_price, b.free_days, b.billing_unit, b.inbound_at \
          FROM biz_batch b \
          JOIN biz_customer c ON c.id = b.customer_id \
          JOIN biz_product p ON p.id = b.product_id \
          JOIN biz_warehouse w ON w.id = b.warehouse_id \
          JOIN biz_slot s ON s.id = b.slot_id \
+         LEFT JOIN biz_salesperson sp ON sp.id = b.salesperson_id \
          {STOCK_FILTER} ORDER BY b.id DESC LIMIT ? OFFSET ?"
     ))
     .bind(query.customer_id)
     .bind(query.product_id)
     .bind(query.slot_id)
     .bind(query.warehouse_id)
+    .bind(query.mark_id)
+    .bind(query.mark_id)
+    .bind(query.salesperson_id)
+    .bind(query.salesperson_id)
     .bind(&keyword)
     .bind(&keyword)
     .bind(&keyword)
@@ -145,6 +162,10 @@ pub async fn list_stock(
     .bind(query.product_id)
     .bind(query.slot_id)
     .bind(query.warehouse_id)
+    .bind(query.mark_id)
+    .bind(query.mark_id)
+    .bind(query.salesperson_id)
+    .bind(query.salesperson_id)
     .bind(&keyword)
     .bind(&keyword)
     .bind(&keyword)

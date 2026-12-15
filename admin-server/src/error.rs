@@ -8,6 +8,12 @@ use thiserror::Error;
 pub enum AppError {
     #[error("unauthorized")]
     Unauthorized,
+    #[error("login failed: {0}")]
+    LoginFailed(String),
+    #[error("account disabled: {0}")]
+    AccountDisabled(String),
+    #[error("account locked: {0}")]
+    AccountLocked(String),
     #[error("forbidden")]
     Forbidden,
     #[error("bad request: {0}")]
@@ -30,6 +36,13 @@ impl IntoResponse for AppError {
                 "UNAUTHORIZED",
                 "请先登录".to_string(),
             ),
+            AppError::LoginFailed(msg) => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", msg),
+            AppError::AccountDisabled(msg) => {
+                (StatusCode::FORBIDDEN, "ACCOUNT_DISABLED", msg)
+            }
+            AppError::AccountLocked(msg) => {
+                (StatusCode::LOCKED, "ACCOUNT_LOCKED", msg)
+            }
             AppError::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "FORBIDDEN",

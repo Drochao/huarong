@@ -26,6 +26,9 @@ pub struct Fee {
     pub item: String,
     pub amount: f64,
     pub paid: i64,
+    pub paid_amount: f64,
+    pub direction: String,
+    pub supplier: String,
     pub fee_date: String,
     pub ref_no: String,
     pub note: String,
@@ -42,6 +45,7 @@ pub struct FeeQuery {
     pub customer_id: Option<i64>,
     pub month: Option<String>,
     pub paid: Option<i64>,
+    pub direction: Option<String>,
     pub keyword: Option<String>,
 }
 
@@ -52,6 +56,8 @@ pub struct CreateFeeRequest {
     pub category: String,
     pub item: String,
     pub amount: f64,
+    pub direction: Option<String>,
+    pub supplier: Option<String>,
     pub fee_date: String,
     pub note: Option<String>,
     pub client_request_id: Option<String>,
@@ -63,7 +69,17 @@ pub struct UpdateFeeRequest {
     pub item: Option<String>,
     pub amount: Option<f64>,
     pub paid: Option<bool>,
+    pub direction: Option<String>,
+    pub supplier: Option<String>,
     pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettleFeeRequest {
+    pub amount: f64,
+    pub note: Option<String>,
+    pub client_request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,8 +89,9 @@ pub struct AdjustFeeRequest {
 }
 
 const FEE_SELECT: &str = "SELECT f.id, f.fee_no, f.customer_id, c.name AS customer_name, \
-     f.category, f.item, f.amount, f.paid, f.fee_date, f.ref_no, f.note, f.created_at, \
-     f.settle_ref, f.settle_date FROM biz_fee f JOIN biz_customer c ON c.id = f.customer_id";
+     f.category, f.item, f.amount, f.paid, f.paid_amount, f.direction, f.supplier, f.fee_date, \
+     f.ref_no, f.note, f.created_at, f.settle_ref, f.settle_date \
+     FROM biz_fee f JOIN biz_customer c ON c.id = f.customer_id";
 
 pub async fn list_fees(
     State(state): State<AppState>,
@@ -93,12 +110,17 @@ pub async fn list_fees(
     let filter = "WHERE f.customer_id = COALESCE(?, f.customer_id) \
                   AND (? = '' OR substr(f.fee_date, 1, 7) = ?) \
                   AND f.paid = COALESCE(?, f.paid) \
-                  AND (f.fee_no LIKE ? OR f.item LIKE ? OR f.note LIKE ?)";
+                  AND (? = '' OR f.direction = ?) \
+                  AND (f.fee_no LIKE ? OR f.item LIKE ? OR f.note LIKE ? OR f.supplier LIKE ?)";
+    let direction = query.direction.unwrap_or_default();
     let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM biz_fee f {filter}"))
         .bind(query.customer_id)
         .bind(&month)
         .bind(&month)
         .bind(query.paid)
+        .bind(&direction)
+        .bind(&direction)
+        .bind(&pattern)
         .bind(&pattern)
         .bind(&pattern)
         .bind(&pattern)
@@ -111,6 +133,9 @@ pub async fn list_fees(
     .bind(&month)
     .bind(&month)
     .bind(query.paid)
+    .bind(&direction)
+    .bind(&direction)
+    .bind(&pattern)
     .bind(&pattern)
     .bind(&pattern)
     .bind(&pattern)
@@ -138,6 +163,16 @@ pub async fn create_fee(
     if payload.amount < 0.0 || !payload.amount.is_finite() {
         return Err(AppError::BadRequest("金额必须是非负数".to_string()));
     }
+    let direction = payload.direction.unwrap_or_else(|| "receivable".to_string());
+    if !matches!(direction.as_str(), "receivable" | "payable") {
+        return Err(AppError::BadRequest(
+            "杂费方向只能是 receivable 或 payable".to_string(),
+        ));
+    }
+    let supplier = optional_text(payload.supplier, 64)?;
+    if direction == "payable" && supplier.is_empty() {
+        return Err(AppError::BadRequest("应付杂费必须填写供应商".to_string()));
+    }
     let fee_date = parse_date(&payload.fee_date, "费用日期")?;
     let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM biz_customer WHERE id = ?")
         .bind(payload.customer_id)
@@ -149,14 +184,17 @@ pub async fn create_fee(
     let date_text = fee_date.format("%Y-%m-%d").to_string();
     let fee_no = next_doc_no(&state.pool, "biz_fee", "fee_no", "FY", &date_text).await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO biz_fee (fee_no, customer_id, category, item, amount, paid, fee_date, \
-         ref_no, note, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, '', ?, ?) RETURNING id",
+        "INSERT INTO biz_fee (fee_no, customer_id, category, item, amount, paid, paid_amount, \
+         direction, supplier, fee_date, ref_no, note, created_at) \
+         VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, '', ?, ?) RETURNING id",
     )
     .bind(&fee_no)
     .bind(payload.customer_id)
     .bind(&payload.category)
     .bind(super::require_text(&payload.item, "费用项目", 64)?)
     .bind(domain::round2(payload.amount))
+    .bind(&direction)
+    .bind(&supplier)
     .bind(&date_text)
     .bind(optional_text(payload.note, 128)?)
     .bind(now())
@@ -187,10 +225,33 @@ pub async fn update_fee(
         Some(value) => optional_text(Some(value), 128)?,
         None => current.note.clone(),
     };
+    let direction = match payload.direction {
+        Some(value) if matches!(value.as_str(), "receivable" | "payable") => value,
+        Some(_) => {
+            return Err(AppError::BadRequest(
+                "杂费方向只能是 receivable 或 payable".to_string(),
+            ))
+        }
+        None => current.direction.clone(),
+    };
+    let supplier = match payload.supplier {
+        Some(value) => optional_text(Some(value), 64)?,
+        None => current.supplier.clone(),
+    };
+    if direction == "payable" && supplier.is_empty() {
+        return Err(AppError::BadRequest("应付杂费必须填写供应商".to_string()));
+    }
     let paid = match payload.paid {
         Some(true) => 1,
         Some(false) => 0,
         None => current.paid,
+    };
+    let paid_amount = if paid == 1 {
+        amount
+    } else if current.paid == 1 {
+        0.0
+    } else {
+        domain::round2(current.paid_amount.min(amount))
     };
     let settle_date = if paid == 1 && current.paid == 0 {
         Some(today())
@@ -208,19 +269,88 @@ pub async fn update_fee(
     };
 
     sqlx::query(
-        "UPDATE biz_fee SET item = ?, amount = ?, note = ?, paid = ?, settle_date = ?, \
-         settle_ref = ? WHERE id = ?",
+        "UPDATE biz_fee SET item = ?, amount = ?, note = ?, paid = ?, paid_amount = ?, \
+         direction = ?, supplier = ?, settle_date = ?, settle_ref = ? WHERE id = ?",
     )
     .bind(item)
     .bind(amount)
     .bind(note)
     .bind(paid)
+    .bind(paid_amount)
+    .bind(direction)
+    .bind(supplier)
     .bind(settle_date)
     .bind(settle_ref)
     .bind(id)
     .execute(&state.pool)
     .await?;
     Ok(Json(fetch_fee(&state, id).await?))
+}
+
+/// 按金额部分核销：累计 paid_amount，达到金额后整笔置为已结清。
+pub async fn settle_fee(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<SettleFeeRequest>,
+) -> Result<Json<Fee>, AppError> {
+    if let Some(existing) = idempotency::replay::<Fee>(
+        &state,
+        payload.client_request_id.as_deref(),
+        "fee_settle",
+    )
+    .await?
+    {
+        return Ok(Json(existing));
+    }
+    if payload.amount <= 0.0 || !payload.amount.is_finite() {
+        return Err(AppError::BadRequest("核销金额必须大于 0".to_string()));
+    }
+    let current = fetch_fee(&state, id).await?;
+    if current.paid == 1 {
+        return Err(AppError::Conflict("该杂费已结清".to_string()));
+    }
+    let outstanding = domain::round2(current.amount - current.paid_amount);
+    if payload.amount - outstanding > 0.0005 {
+        return Err(AppError::BadRequest(format!(
+            "核销金额超过未结金额 {outstanding:.2} 元"
+        )));
+    }
+    let paid_amount = domain::round2(current.paid_amount + payload.amount);
+    let paid = i64::from(paid_amount + 0.0005 >= current.amount);
+    let note = match payload.note {
+        Some(value) if !value.trim().is_empty() => {
+            let text = optional_text(Some(value), 128)?;
+            format!("{} | 核销 {} 元：{}", current.note, domain::round2(payload.amount), text)
+        }
+        _ => current.note.clone(),
+    };
+    let settle_date = if paid == 1 { Some(today()) } else { current.settle_date.clone() };
+    let settle_ref = if paid == 1 {
+        Some("PARTIAL".to_string())
+    } else {
+        current.settle_ref.clone()
+    };
+    sqlx::query(
+        "UPDATE biz_fee SET paid_amount = ?, paid = ?, note = ?, settle_date = ?, settle_ref = ? \
+         WHERE id = ?",
+    )
+    .bind(paid_amount)
+    .bind(paid)
+    .bind(note)
+    .bind(settle_date)
+    .bind(settle_ref)
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
+    let fee = fetch_fee(&state, id).await?;
+    idempotency::save(
+        &state,
+        payload.client_request_id.as_deref(),
+        "fee_settle",
+        &fee,
+    )
+    .await?;
+    Ok(Json(fee))
 }
 
 pub async fn adjust_fee(
@@ -233,11 +363,21 @@ pub async fn adjust_fee(
     }
     let reason = super::require_text(&payload.reason, "调整原因", 128)?;
     fetch_fee(&state, id).await?;
+    let amount = domain::round2(payload.amount);
     sqlx::query(
-        "UPDATE biz_fee SET amount = ?, note = CASE WHEN note = '' THEN ? ELSE note || ' | ' || ? END \
+        "UPDATE biz_fee SET amount = ?, \
+         paid_amount = CASE WHEN paid_amount > ? THEN ? ELSE paid_amount END, \
+         paid = CASE WHEN (CASE WHEN paid_amount > ? THEN ? ELSE paid_amount END) >= ? \
+                     THEN 1 ELSE 0 END, \
+         note = CASE WHEN note = '' THEN ? ELSE note || ' | ' || ? END \
          WHERE id = ?",
     )
-    .bind(domain::round2(payload.amount))
+    .bind(amount)
+    .bind(amount)
+    .bind(amount)
+    .bind(amount)
+    .bind(amount)
+    .bind(amount)
     .bind(format!("一口价调整：{reason}"))
     .bind(format!("一口价调整：{reason}"))
     .bind(id)
@@ -264,6 +404,8 @@ pub struct ReconCustomer {
     pub outbound_rent: f64,
     pub fee_total: f64,
     pub fee_unpaid: f64,
+    pub fee_payable: f64,
+    pub fee_payable_unpaid: f64,
     pub pending_rent: f64,
     pub total: f64,
 }
@@ -304,9 +446,16 @@ pub async fn recon_summary(
     .fetch_all(&state.pool)
     .await?;
 
-    let fee_rows: Vec<(i64, f64, f64)> = sqlx::query_as(
-        "SELECT customer_id, CAST(COALESCE(SUM(amount), 0.0) AS REAL), \
-         CAST(COALESCE(SUM(CASE WHEN paid = 0 THEN amount ELSE 0.0 END), 0.0) AS REAL) \
+    let fee_rows: Vec<(i64, f64, f64, f64, f64)> = sqlx::query_as(
+        "SELECT customer_id, \
+         CAST(COALESCE(SUM(CASE WHEN direction = 'receivable' THEN amount ELSE 0.0 END), 0.0) AS REAL), \
+         CAST(COALESCE(SUM(CASE WHEN direction = 'receivable' \
+              THEN CASE WHEN amount > paid_amount THEN amount - paid_amount ELSE 0.0 END \
+              ELSE 0.0 END), 0.0) AS REAL), \
+         CAST(COALESCE(SUM(CASE WHEN direction = 'payable' THEN amount ELSE 0.0 END), 0.0) AS REAL), \
+         CAST(COALESCE(SUM(CASE WHEN direction = 'payable' \
+              THEN CASE WHEN amount > paid_amount THEN amount - paid_amount ELSE 0.0 END \
+              ELSE 0.0 END), 0.0) AS REAL) \
          FROM biz_fee WHERE fee_date >= ? AND fee_date <= ? GROUP BY customer_id",
     )
     .bind(&start)
@@ -330,11 +479,11 @@ pub async fn recon_summary(
             .find(|row| row.0 == customer_id)
             .map(|row| row.1)
             .unwrap_or(0.0);
-        let (fee_total, fee_unpaid) = fee_rows
+        let (fee_total, fee_unpaid, fee_payable, fee_payable_unpaid) = fee_rows
             .iter()
             .find(|row| row.0 == customer_id)
-            .map(|row| (row.1, row.2))
-            .unwrap_or((0.0, 0.0));
+            .map(|row| (row.1, row.2, row.3, row.4))
+            .unwrap_or((0.0, 0.0, 0.0, 0.0));
 
         let mut pending_rent = 0.0;
         for row in stock_rows.iter().filter(|row| row.customer_id == customer_id) {
@@ -361,6 +510,8 @@ pub async fn recon_summary(
             outbound_rent: domain::round2(outbound_rent),
             fee_total: domain::round2(fee_total),
             fee_unpaid: domain::round2(fee_unpaid),
+            fee_payable: domain::round2(fee_payable),
+            fee_payable_unpaid: domain::round2(fee_payable_unpaid),
             pending_rent,
             total,
         });
@@ -414,6 +565,7 @@ pub struct ReportQuery {
     pub to: Option<String>,
     pub customer_id: Option<i64>,
     pub product_id: Option<i64>,
+    pub keyword: Option<String>,
     #[serde(rename = "type")]
     pub kind: Option<String>,
     pub sort: Option<String>,
@@ -465,7 +617,16 @@ pub async fn report_detail(
     let filter = "WHERE (? = '' OR t.type = ?) \
                   AND t.customer_id = COALESCE(?, t.customer_id) \
                   AND t.product_id = COALESCE(?, t.product_id) \
-                  AND t.date >= ? AND t.date <= ?";
+                  AND t.date >= ? AND t.date <= ? \
+                  AND (t.no LIKE ? OR t.container_no LIKE ? OR t.customer_name LIKE ? \
+                       OR t.product_name LIKE ?)";
+    let keyword = query
+        .keyword
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{value}%"))
+        .unwrap_or_else(|| "%".to_string());
 
     let total: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM ({REPORT_UNION}) t {filter}"
@@ -476,6 +637,10 @@ pub async fn report_detail(
     .bind(query.product_id)
     .bind(&from)
     .bind(&to)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
     .fetch_one(&state.pool)
     .await?;
 
@@ -488,6 +653,10 @@ pub async fn report_detail(
     .bind(query.product_id)
     .bind(&from)
     .bind(&to)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
     .bind(page_size)
     .bind((page - 1) * page_size)
     .fetch_all(&state.pool)
@@ -520,8 +689,11 @@ pub struct SettlementFee {
     pub fee_date: String,
     pub item: String,
     pub category: String,
+    pub direction: String,
+    pub supplier: String,
     pub amount: f64,
     pub paid: i64,
+    pub paid_amount: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -532,6 +704,7 @@ pub struct Settlement {
     pub month: String,
     pub rent_total: f64,
     pub fee_total: f64,
+    pub payable_total: f64,
     pub total: f64,
     pub outbounds: Vec<SettlementLine>,
     pub fees: Vec<SettlementFee>,
@@ -570,8 +743,9 @@ pub async fn settlement(
     .await?;
 
     let fees = sqlx::query_as::<_, SettlementFee>(
-        "SELECT fee_no, fee_date, item, category, amount, paid FROM biz_fee \
-         WHERE customer_id = ? AND fee_date >= ? AND fee_date <= ? ORDER BY fee_date, id",
+        "SELECT fee_no, fee_date, item, category, direction, supplier, amount, paid, paid_amount \
+         FROM biz_fee WHERE customer_id = ? AND fee_date >= ? AND fee_date <= ? \
+         ORDER BY fee_date, id",
     )
     .bind(customer_id)
     .bind(&start)
@@ -580,7 +754,18 @@ pub async fn settlement(
     .await?;
 
     let rent_total = domain::round2(outbounds.iter().map(|line| line.rent).sum());
-    let fee_total = domain::round2(fees.iter().map(|fee| fee.amount).sum());
+    let fee_total = domain::round2(
+        fees.iter()
+            .filter(|fee| fee.direction == "receivable")
+            .map(|fee| fee.amount)
+            .sum(),
+    );
+    let payable_total = domain::round2(
+        fees.iter()
+            .filter(|fee| fee.direction == "payable")
+            .map(|fee| fee.amount)
+            .sum(),
+    );
 
     Ok(Json(Settlement {
         customer_id,
@@ -588,6 +773,7 @@ pub async fn settlement(
         month,
         rent_total,
         fee_total,
+        payable_total,
         total: domain::round2(rent_total + fee_total),
         outbounds,
         fees,

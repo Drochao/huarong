@@ -11,7 +11,7 @@ use tower_http::compression::CompressionLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::config::Config;
-use crate::biz::{catalog, finance, movement, stock};
+use crate::biz::{catalog, finance, movement, sales, stock, transfer};
 use crate::{auth, rbac, users};
 
 #[derive(Clone)]
@@ -28,6 +28,33 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/users/{id}", patch(users::update))
         .route("/api/v1/users/{id}/password", post(users::reset_password))
         .route("/api/v1/dashboard/summary", get(movement::dashboard_summary))
+        // 业务员与唛头
+        .route(
+            "/api/v1/salespersons",
+            get(sales::list_salespersons).post(sales::create_salesperson),
+        )
+        .route(
+            "/api/v1/salespersons/{id}",
+            patch(sales::update_salesperson),
+        )
+        .route(
+            "/api/v1/marks",
+            get(sales::list_marks).post(sales::create_mark),
+        )
+        .route("/api/v1/marks/{id}", patch(sales::update_mark))
+        // 转仓
+        .route(
+            "/api/v1/transfers",
+            get(transfer::list_transfers).post(transfer::create_transfer),
+        )
+        .route(
+            "/api/v1/transfers/{id}/confirm",
+            post(transfer::confirm_transfer),
+        )
+        .route(
+            "/api/v1/transfers/{id}/cancel",
+            post(transfer::cancel_transfer),
+        )
         // 客户与费率
         .route(
             "/api/v1/customers",
@@ -89,6 +116,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/fees/{id}", patch(finance::update_fee))
         .route("/api/v1/fees/{id}/adjust", post(finance::adjust_fee))
+        .route("/api/v1/fees/{id}/settle", post(finance::settle_fee))
         // 报表与结算单
         .route("/api/v1/reports/detail", get(finance::report_detail))
         .route("/api/v1/reports/settlement", get(finance::settlement))

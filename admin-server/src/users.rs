@@ -178,13 +178,24 @@ pub async fn update(
         }
     }
 
+    let ts = now();
     sqlx::query(
-        "UPDATE sys_user SET display_name = ?, role = ?, status = ?, updated_at = ? WHERE id = ?",
+        "UPDATE sys_user SET display_name = ?, role = ?, status = ?, updated_at = ?, \
+         disabled_at = CASE WHEN ? = 'disabled' THEN COALESCE(disabled_at, ?) \
+                            WHEN ? = 'active' THEN NULL ELSE disabled_at END, \
+         failed_attempts = CASE WHEN ? = 'active' THEN 0 ELSE failed_attempts END, \
+         locked_until = CASE WHEN ? = 'active' THEN NULL ELSE locked_until END \
+         WHERE id = ?",
     )
     .bind(&display_name)
     .bind(&role)
     .bind(&status)
-    .bind(now())
+    .bind(&ts)
+    .bind(&status)
+    .bind(&ts)
+    .bind(&status)
+    .bind(&status)
+    .bind(&status)
     .bind(id)
     .execute(&state.pool)
     .await?;
@@ -206,12 +217,15 @@ pub async fn reset_password(
     validate_password(&payload.password)?;
 
     let password_hash = spawn_hash(payload.password).await?;
-    sqlx::query("UPDATE sys_user SET password_hash = ?, updated_at = ? WHERE id = ?")
-        .bind(password_hash)
-        .bind(now())
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    sqlx::query(
+        "UPDATE sys_user SET password_hash = ?, failed_attempts = 0, locked_until = NULL, \
+         updated_at = ? WHERE id = ?",
+    )
+    .bind(password_hash)
+    .bind(now())
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
 
     revoke_user_sessions(&state.pool, id).await?;
 

@@ -62,6 +62,8 @@
             <div class="addr">{{ item.address || '—' }}</div>
             <div class="stat">
               <div><b>{{ item.slotCount }}</b>库位数</div>
+              <div><b>{{ item.remainingSlots }}</b>剩余位</div>
+              <div><b>{{ measure(item.availableCbm) }}</b>可用 m³</div>
             </div>
             <div class="act">
               <el-button v-if="canWriteWarehouse" size="small" @click.stop="openWarehouseEdit(item)">编辑</el-button>

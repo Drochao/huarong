@@ -26,13 +26,24 @@ function send<T>(path: string, method: 'POST' | 'PATCH', body: unknown): Promise
 
 // ---------- 看板 ----------
 
+export interface DashboardCustomer {
+  customerId: number
+  customerName: string
+  batches: number
+  boxes: number
+  volumeCbm: number
+  share: number
+}
+
 export interface DashboardSummary {
   inStockBatches: number
   inStockBoxes: number
+  inStockCbm: number
   todayOutbound: number
   lockedStocktakes: number
   unpaidFees: number
   totalCustomers: number
+  customers: DashboardCustomer[]
 }
 
 export function getDashboardSummary(): Promise<DashboardSummary> {
@@ -171,6 +182,8 @@ export interface Warehouse {
   status: string
   createdAt: string
   slotCount: number
+  remainingSlots: number
+  availableCbm: number
 }
 
 export interface WarehouseInput {
@@ -279,6 +292,9 @@ export interface Batch {
   slotCode: string
   containerNo: string
   markNo: string
+  markId: number | null
+  salespersonId: number | null
+  salespersonName: string | null
   rateId: number | null
   billingUnit: string
   unitPrice: number
@@ -303,6 +319,8 @@ export interface InboundInput {
   slotId?: number | null
   containerNo?: string
   markNo?: string
+  markId?: number | null
+  salespersonId?: number | null
   rateId?: number | null
   boxes: number
   volumeCbm?: number
@@ -316,6 +334,8 @@ export interface InboundListParams {
   pageSize?: number
   customerId?: number
   warehouseId?: number
+  markId?: number
+  salespersonId?: number
   keyword?: string
   status?: string
 }
@@ -359,6 +379,7 @@ export interface OutboundListParams {
   pageSize?: number
   customerId?: number
   batchId?: number
+  keyword?: string
   from?: string
   to?: string
 }
@@ -406,6 +427,9 @@ export interface StockRow {
   slotCode: string
   containerNo: string
   markNo: string
+  markId: number | null
+  salespersonId: number | null
+  salespersonName: string | null
   remainingBoxes: number
   remainingCbm: number
   remainingWeightTon: number
@@ -433,6 +457,8 @@ export interface StockParams {
   productId?: number
   warehouseId?: number
   slotId?: number
+  markId?: number
+  salespersonId?: number
   keyword?: string
 }
 
@@ -512,6 +538,9 @@ export interface Fee {
   item: string
   amount: number
   paid: number
+  paidAmount: number
+  direction: string
+  supplier: string
   feeDate: string
   refNo: string
   note: string
@@ -525,6 +554,8 @@ export interface FeeInput {
   category: string
   item: string
   amount: number
+  direction?: string
+  supplier?: string
   feeDate: string
   note?: string
   clientRequestId?: string
@@ -534,6 +565,8 @@ export interface FeePatch {
   item?: string
   amount?: number
   paid?: boolean
+  direction?: string
+  supplier?: string
   note?: string
 }
 
@@ -543,6 +576,8 @@ export interface ReconCustomer {
   outboundRent: number
   feeTotal: number
   feeUnpaid: number
+  feePayable: number
+  feePayableUnpaid: number
   pendingRent: number
   total: number
 }
@@ -558,6 +593,7 @@ export interface FeeListParams {
   customerId?: number
   month?: string
   paid?: number
+  direction?: string
   keyword?: string
 }
 
@@ -579,6 +615,173 @@ export function updateFee(id: number, payload: FeePatch): Promise<Fee> {
 
 export function adjustFee(id: number, payload: { amount: number; reason: string }): Promise<Fee> {
   return send<Fee>(`/api/v1/fees/${id}/adjust`, 'POST', payload)
+}
+
+export function settleFee(
+  id: number,
+  payload: { amount: number; note?: string; clientRequestId?: string }
+): Promise<Fee> {
+  return send<Fee>(`/api/v1/fees/${id}/settle`, 'POST', payload)
+}
+
+// ---------- 业务员与唛头 ----------
+
+export interface Salesperson {
+  id: number
+  code: string
+  name: string
+  phone: string
+  status: string
+  note: string
+  createdAt: string
+  updatedAt: string
+  markCount: number
+  stockBatches: number
+  stockCbm: number
+}
+
+export interface SalespersonInput {
+  name: string
+  phone?: string
+  note?: string
+  status?: string
+  clientRequestId?: string
+}
+
+export type SalespersonPatch = Partial<Omit<SalespersonInput, 'clientRequestId'>>
+
+export interface Mark {
+  id: number
+  shortCode: string
+  customerId: number
+  customerName: string
+  salespersonId: number | null
+  salespersonName: string | null
+  markText: string
+  usageNote: string
+  containerNo: string
+  status: string
+  createdAt: string
+  updatedAt: string
+  batchCount: number
+  stockBoxes: number
+  stockCbm: number
+  estimatedRent: number
+}
+
+export interface MarkInput {
+  shortCode: string
+  customerId: number
+  salespersonId?: number | null
+  markText: string
+  usageNote?: string
+  containerNo?: string
+  status?: string
+  clientRequestId?: string
+}
+
+export type MarkPatch = Partial<Omit<MarkInput, 'clientRequestId'>>
+
+export function listSalespersons(params: {
+  page?: number
+  pageSize?: number
+  keyword?: string
+  status?: string
+}): Promise<Page<Salesperson>> {
+  return api<Page<Salesperson>>(`/api/v1/salespersons${query({ ...params })}`)
+}
+
+export function createSalesperson(payload: SalespersonInput): Promise<Salesperson> {
+  return send<Salesperson>('/api/v1/salespersons', 'POST', payload)
+}
+
+export function updateSalesperson(id: number, payload: SalespersonPatch): Promise<Salesperson> {
+  return send<Salesperson>(`/api/v1/salespersons/${id}`, 'PATCH', payload)
+}
+
+export function listMarks(params: {
+  page?: number
+  pageSize?: number
+  customerId?: number
+  salespersonId?: number
+  status?: string
+  keyword?: string
+} = {}): Promise<Page<Mark>> {
+  return api<Page<Mark>>(`/api/v1/marks${query({ ...params })}`)
+}
+
+export function createMark(payload: MarkInput): Promise<Mark> {
+  return send<Mark>('/api/v1/marks', 'POST', payload)
+}
+
+export function updateMark(id: number, payload: MarkPatch): Promise<Mark> {
+  return send<Mark>(`/api/v1/marks/${id}`, 'PATCH', payload)
+}
+
+// ---------- 转仓 ----------
+
+export interface Transfer {
+  id: number
+  transferNo: string
+  transferDate: string
+  customerId: number
+  customerName: string
+  sourceBatchId: number
+  sourceBatchNo: string
+  sourceWarehouseId: number
+  sourceWarehouseCode: string
+  sourceSlotId: number
+  sourceSlotCode: string
+  targetWarehouseId: number
+  targetWarehouseCode: string
+  targetSlotId: number | null
+  targetSlotCode: string | null
+  targetBatchId: number | null
+  targetBatchNo: string | null
+  containerNo: string
+  markNo: string
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  isPartial: number
+  status: string
+  slotOver: number
+  note: string
+  createdAt: string
+  confirmedAt: string | null
+}
+
+export interface TransferInput {
+  sourceBatchId: number
+  targetWarehouseId: number
+  targetSlotId?: number | null
+  boxes?: number
+  volumeCbm?: number
+  transferDate?: string
+  note?: string
+  clientRequestId?: string
+}
+
+export function listTransfers(params: {
+  page?: number
+  pageSize?: number
+  customerId?: number
+  status?: string
+  keyword?: string
+} = {}): Promise<Page<Transfer>> {
+  return api<Page<Transfer>>(`/api/v1/transfers${query({ ...params })}`)
+}
+
+export function createTransfer(payload: TransferInput): Promise<Transfer> {
+  return send<Transfer>('/api/v1/transfers', 'POST', payload)
+}
+
+export function confirmTransfer(id: number): Promise<Transfer> {
+  return send<Transfer>(`/api/v1/transfers/${id}/confirm`, 'POST', {})
+}
+
+export function cancelTransfer(id: number): Promise<Transfer> {
+  return send<Transfer>(`/api/v1/transfers/${id}/cancel`, 'POST', {})
 }
 
 // ---------- 报表与结算单 ----------
@@ -606,6 +809,7 @@ export interface ReportParams {
   to?: string
   customerId?: number
   productId?: number
+  keyword?: string
   type?: string
   sort?: string
   order?: string
@@ -629,8 +833,11 @@ export interface SettlementFee {
   feeDate: string
   item: string
   category: string
+  direction: string
+  supplier: string
   amount: number
   paid: number
+  paidAmount: number
 }
 
 export interface Settlement {
@@ -639,6 +846,7 @@ export interface Settlement {
   month: string
   rentTotal: number
   feeTotal: number
+  payableTotal: number
   total: number
   outbounds: SettlementLine[]
   fees: SettlementFee[]

@@ -3,7 +3,9 @@
 pub mod catalog;
 pub mod finance;
 pub mod movement;
+pub mod sales;
 pub mod stock;
+pub mod transfer;
 
 use chrono::{Datelike, NaiveDate, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};

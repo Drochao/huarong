@@ -107,8 +107,25 @@
             <el-form-item label="柜号">
               <el-input v-model="form.containerNo" placeholder="选填" maxlength="64" />
             </el-form-item>
-            <el-form-item label="唛头">
-              <el-input v-model="form.markNo" placeholder="选填" maxlength="64" />
+            <el-form-item label="唛头档案">
+              <el-select
+                v-model="form.markId"
+                placeholder="选填，选择后带出短码与柜号"
+                clearable
+                filterable
+                style="width: 100%"
+                @change="onMarkChange"
+              >
+                <el-option
+                  v-for="item in customerMarks"
+                  :key="item.id"
+                  :label="`${item.shortCode} · ${item.markText}`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="唛头短码">
+              <el-input v-model="form.markNo" placeholder="选填，可手工填写" maxlength="64" />
             </el-form-item>
             <el-form-item label="箱数" prop="boxes">
               <el-input-number v-model="form.boxes" :min="1" :step="1" :precision="0" />
@@ -252,11 +269,13 @@ import {
   createInbound,
   listCustomers,
   listInbound,
+  listMarks,
   listProducts,
   listWarehouseSlots,
   listWarehouses,
   type Batch,
   type Customer,
+  type Mark,
   type Product,
   type Slot,
   type Warehouse
@@ -273,6 +292,7 @@ const customers = ref<Customer[]>([])
 const products = ref<Product[]>([])
 const warehouses = ref<Warehouse[]>([])
 const slots = ref<Slot[]>([])
+const marks = ref<Mark[]>([])
 
 const formRef = ref<FormInstance>()
 const form = reactive<{
@@ -282,6 +302,7 @@ const form = reactive<{
   slotId: number | undefined
   containerNo: string
   markNo: string
+  markId: number | undefined
   boxes: number
   volumeCbm: number
   weightTon: number | undefined
@@ -293,6 +314,7 @@ const form = reactive<{
   slotId: undefined,
   containerNo: '',
   markNo: '',
+  markId: undefined,
   boxes: 1,
   volumeCbm: 1,
   weightTon: undefined,
@@ -328,6 +350,11 @@ const activeProducts = computed(() => products.value.filter((item) => item.statu
 const activeWarehouses = computed(() => warehouses.value.filter((item) => item.status === 'active'))
 
 const selectedProduct = computed(() => products.value.find((item) => item.id === form.productId) ?? null)
+const customerMarks = computed(() =>
+  marks.value.filter(
+    (item) => item.customerId === form.customerId && item.status === 'active'
+  )
+)
 
 const autoWeight = computed<number | null>(() => {
   if (!selectedProduct.value) return null
@@ -395,14 +422,16 @@ function statusTag(status: string): 'success' | 'info' | 'danger' | 'warning' {
 async function loadOptions() {
   optionsLoading.value = true
   try {
-    const [customerPage, productPage, warehousePage] = await Promise.all([
+    const [customerPage, productPage, warehousePage, markPage] = await Promise.all([
       listCustomers({ page: 1, pageSize: 100 }),
       listProducts({ page: 1, pageSize: 100 }),
-      listWarehouses({ page: 1, pageSize: 100 })
+      listWarehouses({ page: 1, pageSize: 100 }),
+      listMarks({ page: 1, pageSize: 100 })
     ])
     customers.value = customerPage.items
     products.value = productPage.items
     warehouses.value = warehousePage.items
+    marks.value = markPage.items
   } catch (e) {
     ElMessage.error(errorMessage(e, '下拉数据加载失败'))
   } finally {
@@ -426,6 +455,13 @@ async function loadSlots(warehouseId: number | undefined) {
 function onWarehouseChange() {
   form.slotId = undefined
   void loadSlots(form.warehouseId)
+}
+
+function onMarkChange() {
+  const mark = marks.value.find((item) => item.id === form.markId)
+  if (!mark) return
+  form.markNo = mark.shortCode
+  if (!form.containerNo) form.containerNo = mark.containerNo
 }
 
 async function loadList() {
@@ -472,6 +508,7 @@ function resetForm() {
   form.slotId = undefined
   form.containerNo = ''
   form.markNo = ''
+  form.markId = undefined
   form.boxes = 1
   form.volumeCbm = 1
   form.weightTon = undefined
@@ -496,6 +533,7 @@ async function submit() {
       slotId: form.slotId ?? null,
       containerNo: form.containerNo,
       markNo: form.markNo,
+      markId: form.markId ?? null,
       boxes: form.boxes,
       volumeCbm: form.volumeCbm,
       weightTon: form.weightTon ?? undefined,

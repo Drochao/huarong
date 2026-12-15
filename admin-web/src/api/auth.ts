@@ -15,10 +15,10 @@ export interface LoginResult {
   csrfToken: string
 }
 
-export function login(username: string, password: string): Promise<LoginResult> {
+export function login(username: string, password: string, remember: boolean): Promise<LoginResult> {
   return api<LoginResult>('/api/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, password, remember })
   })
 }
 

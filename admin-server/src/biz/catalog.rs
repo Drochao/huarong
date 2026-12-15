@@ -495,6 +495,8 @@ pub struct Warehouse {
     pub status: String,
     pub created_at: String,
     pub slot_count: i64,
+    pub remaining_slots: i64,
+    pub available_cbm: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -568,7 +570,12 @@ pub async fn list_warehouses(
     .fetch_one(&state.pool)
     .await?;
     let items = sqlx::query_as::<_, Warehouse>(&format!(
-        "SELECT w.*, (SELECT COUNT(*) FROM biz_slot s WHERE s.warehouse_id = w.id) AS slot_count \
+        "SELECT w.*, (SELECT COUNT(*) FROM biz_slot s WHERE s.warehouse_id = w.id) AS slot_count, \
+         (SELECT COUNT(*) FROM biz_slot s WHERE s.warehouse_id = w.id AND s.status = 'active' \
+            AND s.used_cbm < s.capacity_cbm) AS remaining_slots, \
+         CAST((SELECT COALESCE(SUM(CASE WHEN s.capacity_cbm > s.used_cbm \
+            THEN s.capacity_cbm - s.used_cbm ELSE 0 END), 0.0) FROM biz_slot s \
+            WHERE s.warehouse_id = w.id AND s.status = 'active') AS REAL) AS available_cbm \
          FROM biz_warehouse w {filter} ORDER BY w.id LIMIT ? OFFSET ?"
     ))
     .bind(&pattern)
@@ -653,7 +660,12 @@ pub async fn update_warehouse(
 
 async fn fetch_warehouse(state: &AppState, id: i64) -> Result<Warehouse, AppError> {
     sqlx::query_as::<_, Warehouse>(
-        "SELECT w.*, (SELECT COUNT(*) FROM biz_slot s WHERE s.warehouse_id = w.id) AS slot_count \
+        "SELECT w.*, (SELECT COUNT(*) FROM biz_slot s WHERE s.warehouse_id = w.id) AS slot_count, \
+         (SELECT COUNT(*) FROM biz_slot s WHERE s.warehouse_id = w.id AND s.status = 'active' \
+            AND s.used_cbm < s.capacity_cbm) AS remaining_slots, \
+         CAST((SELECT COALESCE(SUM(CASE WHEN s.capacity_cbm > s.used_cbm \
+            THEN s.capacity_cbm - s.used_cbm ELSE 0 END), 0.0) FROM biz_slot s \
+            WHERE s.warehouse_id = w.id AND s.status = 'active') AS REAL) AS available_cbm \
          FROM biz_warehouse w WHERE w.id = ?",
     )
     .bind(id)

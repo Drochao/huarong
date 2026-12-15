@@ -54,6 +54,15 @@
         <el-option label="入库" value="in" />
         <el-option label="出库" value="out" />
       </el-select>
+      <div class="search">
+        <el-input
+          v-model="filters.keyword"
+          placeholder="单号 / 柜号 / 客户 / 品名"
+          clearable
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
+      </div>
       <el-button type="primary" plain @click="onSearch">查询</el-button>
       <el-button @click="onReset">重置</el-button>
       <span class="grow" />
@@ -187,12 +196,19 @@
                   {{ row.category === 'in' ? '入库' : row.category === 'out' ? '出库' : '其他' }}
                 </template>
               </el-table-column>
+              <el-table-column label="方向" width="72">
+                <template #default="{ row }">{{ row.direction === 'payable' ? '应付' : '应收' }}</template>
+              </el-table-column>
+              <el-table-column prop="supplier" label="供应商" min-width="110" show-overflow-tooltip />
               <el-table-column prop="item" label="项目" min-width="140" />
               <el-table-column label="金额" width="105" align="right">
                 <template #default="{ row }">{{ money(row.amount) }}</template>
               </el-table-column>
+              <el-table-column label="已核销" width="105" align="right">
+                <template #default="{ row }">{{ money(row.paidAmount) }}</template>
+              </el-table-column>
               <el-table-column label="收费状态" width="95">
-                <template #default="{ row }">{{ row.paid === 1 ? '已收' : '未收' }}</template>
+                <template #default="{ row }">{{ row.paid === 1 ? '已结清' : '未结清' }}</template>
               </el-table-column>
               <template #empty>
                 <el-empty description="该月没有杂费记录" />
@@ -202,8 +218,9 @@
 
           <div class="settlement-total">
             <span>仓租合计：{{ money(settlement.rentTotal) }} 元</span>
-            <span>杂费合计：{{ money(settlement.feeTotal) }} 元</span>
-            <span>总计：<strong>{{ money(settlement.total) }} 元</strong></span>
+            <span>应收杂费：{{ money(settlement.feeTotal) }} 元</span>
+            <span>应付杂费：{{ money(settlement.payableTotal) }} 元</span>
+            <span>应收总计：<strong>{{ money(settlement.total) }} 元</strong></span>
           </div>
         </template>
       </div>
@@ -242,10 +259,12 @@ const filters = reactive<{
   customerId: number | undefined
   productId: number | undefined
   type: string
+  keyword: string
 }>({
   customerId: undefined,
   productId: undefined,
-  type: ''
+  type: '',
+  keyword: ''
 })
 
 const sortField = ref('')
@@ -265,6 +284,7 @@ function currentParams() {
     customerId: filters.customerId,
     productId: filters.productId,
     type: filters.type || undefined,
+    keyword: filters.keyword.trim(),
     sort: sortField.value || undefined,
     order: sortField.value ? sortOrder.value : undefined
   }
@@ -311,6 +331,7 @@ function onReset() {
   filters.customerId = undefined
   filters.productId = undefined
   filters.type = ''
+  filters.keyword = ''
   sortField.value = ''
   sortOrder.value = 'desc'
   page.value = 1

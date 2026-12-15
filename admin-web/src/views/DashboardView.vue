@@ -54,6 +54,8 @@
           </div>
           <div class="card-b">
             <dl class="kv2">
+              <dt>在库总体积</dt>
+              <dd><b>{{ measure(summary?.inStockCbm) }}</b> m³</dd>
               <dt>已建档客户</dt>
               <dd><b>{{ summary?.totalCustomers ?? 0 }}</b> 个</dd>
               <dt>未收杂费</dt>
@@ -95,6 +97,38 @@
 
       <div class="card">
         <div class="card-h">
+          <h2>客户在库货量</h2>
+          <span class="hint">按剩余体积计算占比，仅统计仍有库存的批次</span>
+        </div>
+        <div class="card-b flush">
+          <el-table :data="summary?.customers ?? []" size="small">
+            <el-table-column prop="customerName" label="客户" min-width="160" show-overflow-tooltip>
+              <template #default="{ row }"><b>{{ row.customerName }}</b></template>
+            </el-table-column>
+            <el-table-column prop="batches" label="在库批次" width="100" align="right" />
+            <el-table-column prop="boxes" label="箱数" width="90" align="right" />
+            <el-table-column label="体积" width="110" align="right">
+              <template #default="{ row }">{{ measure(row.volumeCbm) }} m³</template>
+            </el-table-column>
+            <el-table-column label="占比" min-width="200">
+              <template #default="{ row }">
+                <div class="bar-cell">
+                  <div class="bar-track">
+                    <div class="bar-fill" :style="{ width: Math.min(100, row.share) + '%' }" />
+                  </div>
+                  <span>{{ row.share }}%</span>
+                </div>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty"><b>暂无在库货量</b>完成入库后这里会按客户汇总</div>
+            </template>
+          </el-table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
           <h2>常用入口</h2>
           <span class="hint">按当前账号权限显示</span>
         </div>
@@ -115,7 +149,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getDashboardSummary, type DashboardSummary } from '../api/business'
 import { hasPermission } from '../stores/auth'
-import { errorMessage } from '../utils/format'
+import { errorMessage, measure } from '../utils/format'
 
 interface Issue {
   title: string

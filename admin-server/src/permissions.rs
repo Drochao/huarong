@@ -7,11 +7,14 @@ pub const ALL_PERMISSIONS: &[&str] = &[
     "slot:view",
     "slot:write",
     "mark:view",
+    "mark:write",
     "record:view",
     "record:export",
     "stocktake:view",
     "movement:view",
     "movement:create",
+    "transfer:view",
+    "transfer:write",
     "recon:view",
     "recon:write",
     "report:view",
@@ -38,15 +41,20 @@ const CLERK_PERMISSIONS: &[&str] = &[
     "slot:view",
     "slot:write",
     "mark:view",
+    "mark:write",
     "record:view",
     "record:export",
     "movement:view",
     "movement:create",
+    "transfer:view",
+    "transfer:write",
     "recon:view",
     "recon:write",
     "report:view",
     "report:export",
     "customer:view",
+    // PRD 3.1.1 写「业务员管理文员不可见」，本轮按团队口径给文员只读，写仍归管理员。
+    "salesperson:view",
     "product:view",
 ];
 
@@ -90,13 +98,16 @@ mod tests {
             "report:export",
             "customer:view",
             "product:view",
+            "mark:write",
+            "transfer:view",
+            "transfer:write",
+            "salesperson:view",
         ] {
             assert!(has_permission("clerk", permission), "clerk missing {permission}");
         }
 
         for permission in [
             "stocktake:view",
-            "salesperson:view",
             "salesperson:write",
             "warehouse:view",
             "warehouse:write",

@@ -33,11 +33,23 @@
           <el-option label="草稿" value="draft" />
           <el-option label="已作废" value="void" />
         </el-select>
+        <el-select v-model="inboundSalespersonId" placeholder="全部业务员" clearable filterable style="width: 150px">
+          <el-option v-for="item in salespersons" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
         <el-button type="primary" plain @click="onInboundSearch">查询</el-button>
-        <el-button @click="inboundKeyword = ''; inboundStatus = ''; onInboundSearch()">重置</el-button>
+        <el-button @click="inboundKeyword = ''; inboundStatus = ''; inboundSalespersonId = undefined; onInboundSearch()">重置</el-button>
       </template>
 
       <template v-else>
+        <div class="search">
+          <el-input
+            v-model="outboundKeyword"
+            placeholder="出库单号 / 批次 / 柜号 / 唛头"
+            clearable
+            @keyup.enter="onOutboundSearch"
+            @clear="onOutboundSearch"
+          />
+        </div>
         <el-date-picker
           v-model="outboundRange"
           type="daterange"
@@ -262,11 +274,13 @@ import type { FormInstance, FormRules } from 'element-plus'
 import {
   listInbound,
   listOutbound,
+  listSalespersons,
   updateBatch,
   voidBatch,
   voidOutbound,
   type Batch,
-  type Outbound
+  type Outbound,
+  type Salesperson
 } from '../api/business'
 import { hasPermission } from '../stores/auth'
 import { errorMessage, measure, money } from '../utils/format'
@@ -283,13 +297,16 @@ const inboundPage = ref(1)
 const inboundPageSize = ref(10)
 const inboundKeyword = ref('')
 const inboundStatus = ref('')
+const inboundSalespersonId = ref<number | undefined>(undefined)
 const inboundLoading = ref(false)
+const salespersons = ref<Salesperson[]>([])
 
 const outboundRows = ref<Outbound[]>([])
 const outboundTotal = ref(0)
 const outboundPage = ref(1)
 const outboundPageSize = ref(10)
 const outboundRange = ref<[string, string] | null>(null)
+const outboundKeyword = ref('')
 const outboundLoading = ref(false)
 
 const editVisible = ref(false)
@@ -343,6 +360,7 @@ async function loadInbound() {
       page: inboundPage.value,
       pageSize: inboundPageSize.value,
       keyword: inboundKeyword.value.trim(),
+      salespersonId: inboundSalespersonId.value,
       status: inboundStatus.value || undefined
     })
     inboundRows.value = result.items
@@ -365,7 +383,8 @@ async function loadOutbound() {
       page: outboundPage.value,
       pageSize: outboundPageSize.value,
       from: outboundRange.value?.[0],
-      to: outboundRange.value?.[1]
+      to: outboundRange.value?.[1],
+      keyword: outboundKeyword.value.trim()
     })
     outboundRows.value = result.items
     outboundTotal.value = result.total
@@ -405,6 +424,7 @@ function onOutboundSearch() {
 
 function onOutboundReset() {
   outboundRange.value = null
+  outboundKeyword.value = ''
   outboundPage.value = 1
   void loadOutbound()
 }
@@ -470,5 +490,14 @@ async function submitVoid() {
   }
 }
 
-onMounted(loadInbound)
+onMounted(() => {
+  void loadInbound()
+  void listSalespersons({ page: 1, pageSize: 100 })
+    .then((result) => {
+      salespersons.value = result.items
+    })
+    .catch(() => {
+      salespersons.value = []
+    })
+})
 </script>

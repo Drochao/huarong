@@ -38,6 +38,12 @@ const router = createRouter({
           meta: { permission: 'slot:view', title: '仓库与库位' }
         },
         {
+          path: 'marks',
+          name: 'marks',
+          component: () => import('../views/MarksView.vue'),
+          meta: { permission: 'mark:view', title: '唛头管理' }
+        },
+        {
           path: 'inbound',
           name: 'inbound',
           component: () => import('../views/InboundView.vue'),
@@ -62,6 +68,12 @@ const router = createRouter({
           meta: { permission: 'stocktake:view', title: '盘点记录' }
         },
         {
+          path: 'transfers',
+          name: 'transfers',
+          component: () => import('../views/TransfersView.vue'),
+          meta: { permission: 'transfer:view', title: '转仓单' }
+        },
+        {
           path: 'recon',
           name: 'recon',
           component: () => import('../views/ReconView.vue'),
@@ -78,6 +90,12 @@ const router = createRouter({
           name: 'customers',
           component: () => import('../views/CustomersView.vue'),
           meta: { permission: 'customer:view', title: '客户与费率' }
+        },
+        {
+          path: 'salespersons',
+          name: 'salespersons',
+          component: () => import('../views/SalespersonsView.vue'),
+          meta: { permission: 'salesperson:view', title: '业务员管理' }
         },
         {
           path: 'products',

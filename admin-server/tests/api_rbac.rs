@@ -290,7 +290,11 @@ async fn clerk_cannot_access_admin_endpoints() {
         .collect();
     assert!(permissions.contains(&"customer:view".to_string()));
     assert!(permissions.contains(&"slot:write".to_string()));
+    assert!(permissions.contains(&"mark:write".to_string()));
+    assert!(permissions.contains(&"transfer:write".to_string()));
+    assert!(permissions.contains(&"salesperson:view".to_string()));
     assert!(!permissions.contains(&"customer:write".to_string()));
+    assert!(!permissions.contains(&"salesperson:write".to_string()));
     assert!(!permissions.contains(&"stocktake:view".to_string()));
     assert!(!permissions.contains(&"user:view".to_string()));
 
@@ -455,7 +459,8 @@ async fn disabling_user_kills_existing_sessions() {
     assert_eq!(me.status(), StatusCode::UNAUTHORIZED);
 
     let relogin = login(&ctx, "clerk", CLERK_PASSWORD).await;
-    assert_eq!(relogin.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(relogin.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(relogin).await["code"], "ACCOUNT_DISABLED");
 }
 
 #[tokio::test]
@@ -513,4 +518,125 @@ async fn admin_cannot_disable_self() {
         ))
         .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn login_locks_for_fifteen_minutes_after_five_failures() {
+    let ctx = TestCtx::new().await;
+
+    for index in 1..=4 {
+        let response = login(&ctx, "admin", "wrong-password").await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "第 {index} 次失败");
+        let body = json_body(response).await;
+        let message = body["message"].as_str().unwrap_or_default();
+        assert!(message.contains("还可尝试"), "{message}");
+    }
+
+    let fifth = login(&ctx, "admin", "wrong-password").await;
+    assert_eq!(fifth.status(), StatusCode::LOCKED);
+    assert_eq!(json_body(fifth).await["code"], "ACCOUNT_LOCKED");
+
+    // 锁定期间即使密码正确也明确报错。
+    let locked = login(&ctx, "admin", ADMIN_PASSWORD).await;
+    assert_eq!(locked.status(), StatusCode::LOCKED);
+    let body = json_body(locked).await;
+    assert_eq!(body["code"], "ACCOUNT_LOCKED");
+    assert!(body["message"].as_str().unwrap_or_default().contains("锁定"));
+
+    // 解锁后可正常登录。
+    sqlx::query("UPDATE sys_user SET locked_until = '2000-01-01T00:00:00Z' WHERE username = 'admin'")
+        .execute(&ctx.pool)
+        .await
+        .expect("expire lock");
+    let ok = login(&ctx, "admin", ADMIN_PASSWORD).await;
+    assert_eq!(ok.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn clerk_reads_salespersons_but_cannot_write() {
+    let ctx = TestCtx::new().await;
+    let admin = login_ok(&ctx, "admin", ADMIN_PASSWORD).await;
+    let clerk = login_ok(&ctx, "clerk", CLERK_PASSWORD).await;
+
+    let create = ctx
+        .call(build_request(
+            Method::POST,
+            "/api/v1/salespersons",
+            Some(&admin),
+            true,
+            Some(json!({ "name": "王业务" })),
+        ))
+        .await;
+    assert_eq!(create.status(), StatusCode::CREATED);
+    let body = json_body(create).await;
+    assert_eq!(body["name"], "王业务");
+    assert!(body["code"].as_str().unwrap_or_default().starts_with("SP"));
+
+    let list = ctx
+        .call(build_request(
+            Method::GET,
+            "/api/v1/salespersons",
+            Some(&clerk),
+            false,
+            None,
+        ))
+        .await;
+    assert_eq!(list.status(), StatusCode::OK);
+
+    let denied = ctx
+        .call(build_request(
+            Method::POST,
+            "/api/v1/salespersons",
+            Some(&clerk),
+            true,
+            Some(json!({ "name": "李业务" })),
+        ))
+        .await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn clerk_can_write_marks_and_transfers_but_not_salespersons() {
+    let ctx = TestCtx::new().await;
+    let admin = login_ok(&ctx, "admin", ADMIN_PASSWORD).await;
+    let clerk = login_ok(&ctx, "clerk", CLERK_PASSWORD).await;
+
+    let customer = ctx
+        .call(build_request(
+            Method::POST,
+            "/api/v1/customers",
+            Some(&admin),
+            true,
+            Some(json!({ "code": "C900", "name": "权限客户" })),
+        ))
+        .await;
+    assert_eq!(customer.status(), StatusCode::CREATED);
+    let customer_id = json_body(customer).await["id"].as_i64().expect("customer id");
+
+    let mark = ctx
+        .call(build_request(
+            Method::POST,
+            "/api/v1/marks",
+            Some(&clerk),
+            true,
+            Some(json!({
+                "shortCode": "C9-01",
+                "customerId": customer_id,
+                "markText": "C900 / 上海"
+            })),
+        ))
+        .await;
+    assert_eq!(mark.status(), StatusCode::CREATED, "文员可新建唛头");
+
+    // 文员可发起转仓；源批次不存在时应进入业务校验返回 404，而不是 403。
+    let transfer = ctx
+        .call(build_request(
+            Method::POST,
+            "/api/v1/transfers",
+            Some(&clerk),
+            true,
+            Some(json!({ "sourceBatchId": 9999, "targetWarehouseId": 9999 })),
+        ))
+        .await;
+    assert_ne!(transfer.status(), StatusCode::FORBIDDEN);
 }

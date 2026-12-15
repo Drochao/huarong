@@ -75,6 +75,12 @@
       >
         <el-option v-for="item in slotOptions" :key="item.id" :label="item.code" :value="item.id" />
       </el-select>
+      <el-select v-model="filters.salespersonId" placeholder="全部业务员" clearable filterable style="width: 150px">
+        <el-option v-for="item in salespersons" :key="item.id" :label="item.name" :value="item.id" />
+      </el-select>
+      <el-select v-model="filters.markId" placeholder="全部唛头" clearable filterable style="width: 140px">
+        <el-option v-for="item in marks" :key="item.id" :label="item.shortCode" :value="item.id" />
+      </el-select>
       <div class="search">
         <el-input
           v-model="filters.keyword"
@@ -145,12 +151,16 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   listCustomers,
+  listMarks,
   listProducts,
+  listSalespersons,
   listStock,
   listWarehouseSlots,
   listWarehouses,
   type Customer,
+  type Mark,
   type Product,
+  type Salesperson,
   type Slot,
   type StockRow,
   type StockSummary,
@@ -170,18 +180,24 @@ const customers = ref<Customer[]>([])
 const products = ref<Product[]>([])
 const warehouses = ref<Warehouse[]>([])
 const slotOptions = ref<Slot[]>([])
+const salespersons = ref<Salesperson[]>([])
+const marks = ref<Mark[]>([])
 
 const filters = reactive<{
   customerId: number | undefined
   productId: number | undefined
   warehouseId: number | undefined
   slotId: number | undefined
+  salespersonId: number | undefined
+  markId: number | undefined
   keyword: string
 }>({
   customerId: undefined,
   productId: undefined,
   warehouseId: undefined,
   slotId: undefined,
+  salespersonId: undefined,
+  markId: undefined,
   keyword: ''
 })
 
@@ -196,6 +212,8 @@ async function load() {
       productId: filters.productId,
       warehouseId: filters.warehouseId,
       slotId: filters.slotId,
+      salespersonId: filters.salespersonId,
+      markId: filters.markId,
       keyword: filters.keyword.trim()
     })
     rows.value = result.items
@@ -214,14 +232,18 @@ async function load() {
 
 async function loadOptions() {
   try {
-    const [customerPage, productPage, warehousePage] = await Promise.all([
+    const [customerPage, productPage, warehousePage, salespersonPage, markPage] = await Promise.all([
       listCustomers({ page: 1, pageSize: 100 }),
       listProducts({ page: 1, pageSize: 100 }),
-      listWarehouses({ page: 1, pageSize: 100 })
+      listWarehouses({ page: 1, pageSize: 100 }),
+      listSalespersons({ page: 1, pageSize: 100 }),
+      listMarks({ page: 1, pageSize: 100 })
     ])
     customers.value = customerPage.items
     products.value = productPage.items
     warehouses.value = warehousePage.items
+    salespersons.value = salespersonPage.items
+    marks.value = markPage.items
   } catch (e) {
     ElMessage.error(errorMessage(e, '筛选下拉加载失败'))
   }
@@ -248,6 +270,8 @@ function onReset() {
   filters.productId = undefined
   filters.warehouseId = undefined
   filters.slotId = undefined
+  filters.salespersonId = undefined
+  filters.markId = undefined
   filters.keyword = ''
   slotOptions.value = []
   page.value = 1

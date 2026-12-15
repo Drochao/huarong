@@ -20,8 +20,8 @@ export function hasPermission(permission: string): boolean {
   return authState.user?.permissions?.includes(permission) ?? false
 }
 
-export async function signIn(username: string, password: string): Promise<User> {
-  const result = await authApi.login(username, password)
+export async function signIn(username: string, password: string, remember: boolean): Promise<User> {
+  const result = await authApi.login(username, password, remember)
   authState.user = result.user
   return result.user
 }

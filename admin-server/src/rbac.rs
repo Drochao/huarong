@@ -35,6 +35,28 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         ("GET", ["api", "v1", "dashboard", "summary"]) => {
             Requirement::Permission("dashboard:view")
         }
+        // 业务员与唛头
+        ("GET", ["api", "v1", "salespersons"]) => {
+            Requirement::Permission("salesperson:view")
+        }
+        ("POST", ["api", "v1", "salespersons"]) => {
+            Requirement::Permission("salesperson:write")
+        }
+        ("PATCH", ["api", "v1", "salespersons", _]) => {
+            Requirement::Permission("salesperson:write")
+        }
+        ("GET", ["api", "v1", "marks"]) => Requirement::Permission("mark:view"),
+        ("POST", ["api", "v1", "marks"]) => Requirement::Permission("mark:write"),
+        ("PATCH", ["api", "v1", "marks", _]) => Requirement::Permission("mark:write"),
+        // 转仓
+        ("GET", ["api", "v1", "transfers"]) => Requirement::Permission("transfer:view"),
+        ("POST", ["api", "v1", "transfers"]) => Requirement::Permission("transfer:write"),
+        ("POST", ["api", "v1", "transfers", _, "confirm"]) => {
+            Requirement::Permission("transfer:write")
+        }
+        ("POST", ["api", "v1", "transfers", _, "cancel"]) => {
+            Requirement::Permission("transfer:write")
+        }
         // 客户与费率
         ("GET", ["api", "v1", "customers"]) => Requirement::Permission("customer:view"),
         ("POST", ["api", "v1", "customers"]) => Requirement::Permission("customer:write"),
@@ -97,6 +119,9 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         ("POST", ["api", "v1", "fees"]) => Requirement::Permission("recon:write"),
         ("PATCH", ["api", "v1", "fees", _]) => Requirement::Permission("recon:write"),
         ("POST", ["api", "v1", "fees", _, "adjust"]) => {
+            Requirement::Permission("recon:write")
+        }
+        ("POST", ["api", "v1", "fees", _, "settle"]) => {
             Requirement::Permission("recon:write")
         }
         // 报表与结算单

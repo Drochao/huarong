@@ -20,6 +20,9 @@ use sqlx::{FromRow, SqlitePool};
 
 const SESSION_COOKIE: &str = "huarong_session";
 const CSRF_COOKIE: &str = "huarong_csrf";
+const MAX_FAILED_ATTEMPTS: i64 = 5;
+const LOCK_MINUTES: i64 = 15;
+const REMEMBER_DAYS: i64 = 7;
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -35,6 +38,9 @@ pub struct AuthUser {
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// 记住登录：会话与 Cookie 延长到 7 天；密码不落地。
+    #[serde(default)]
+    pub remember: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,6 +74,10 @@ struct UserRow {
     password_hash: String,
     display_name: String,
     role: String,
+    status: String,
+    failed_attempts: i64,
+    locked_until: Option<String>,
+    disabled_at: Option<String>,
 }
 
 #[derive(Debug, FromRow)]
@@ -112,13 +122,34 @@ pub async fn login(
     }
 
     let user = sqlx::query_as::<_, UserRow>(
-        "SELECT id, username, password_hash, display_name, role \
-         FROM sys_user WHERE username = ? AND status = 'active'",
+        "SELECT id, username, password_hash, display_name, role, status, failed_attempts, \
+         locked_until, disabled_at FROM sys_user WHERE username = ?",
     )
     .bind(username)
     .fetch_optional(&state.pool)
     .await?
-    .ok_or(AppError::Unauthorized)?;
+    .ok_or_else(|| AppError::LoginFailed("用户名或密码错误".to_string()))?;
+
+    let now = Utc::now();
+    if user.status != "active" {
+        let disabled_at = user
+            .disabled_at
+            .clone()
+            .unwrap_or_else(|| "未知时间".to_string());
+        return Err(AppError::AccountDisabled(format!(
+            "账号已于 {disabled_at} 停用，请联系管理员"
+        )));
+    }
+    if let Some(locked_until) = user.locked_until.as_deref() {
+        if let Ok(until) = chrono::DateTime::parse_from_rfc3339(locked_until) {
+            if until.with_timezone(&Utc) > now {
+                let minutes = ((until.with_timezone(&Utc) - now).num_seconds() + 59) / 60;
+                return Err(AppError::AccountLocked(format!(
+                    "账号因连续密码错误已锁定，请 {minutes} 分钟后重试"
+                )));
+            }
+        }
+    }
 
     let password = payload.password.clone();
     let password_hash = user.password_hash.clone();
@@ -130,15 +161,55 @@ pub async fn login(
     })
     .await
     .map_err(|e| AppError::Internal(anyhow::anyhow!("password verification task: {e}")))?;
-    verified.map_err(|_| AppError::Unauthorized)?;
+
+    if verified.is_err() {
+        let attempts = user.failed_attempts + 1;
+        if attempts >= MAX_FAILED_ATTEMPTS {
+            let locked_until = (now + Duration::minutes(LOCK_MINUTES))
+                .to_rfc3339_opts(SecondsFormat::Secs, true);
+            sqlx::query(
+                "UPDATE sys_user SET failed_attempts = 0, locked_until = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(&locked_until)
+            .bind(now.to_rfc3339_opts(SecondsFormat::Secs, true))
+            .bind(user.id)
+            .execute(&state.pool)
+            .await?;
+            return Err(AppError::AccountLocked(format!(
+                "连续 {MAX_FAILED_ATTEMPTS} 次密码错误，账号已锁定 {LOCK_MINUTES} 分钟"
+            )));
+        }
+        sqlx::query("UPDATE sys_user SET failed_attempts = ?, updated_at = ? WHERE id = ?")
+            .bind(attempts)
+            .bind(now.to_rfc3339_opts(SecondsFormat::Secs, true))
+            .bind(user.id)
+            .execute(&state.pool)
+            .await?;
+        return Err(AppError::LoginFailed(format!(
+            "用户名或密码错误，还可尝试 {} 次",
+            MAX_FAILED_ATTEMPTS - attempts
+        )));
+    }
+
+    sqlx::query(
+        "UPDATE sys_user SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?",
+    )
+    .bind(now.to_rfc3339_opts(SecondsFormat::Secs, true))
+    .bind(user.id)
+    .execute(&state.pool)
+    .await?;
 
     let session_token = random_token();
     let csrf_token = random_token();
     let session_hash = sha256_hex(&session_token);
     let csrf_hash = sha256_hex(&csrf_token);
-    let now = Utc::now();
     let created_at = now.to_rfc3339_opts(SecondsFormat::Secs, true);
-    let expires_at = (now + Duration::hours(state.config.session_hours))
+    let session_seconds = if payload.remember {
+        REMEMBER_DAYS * 24 * 3600
+    } else {
+        state.config.session_hours * 3600
+    };
+    let expires_at = (now + Duration::seconds(session_seconds))
         .to_rfc3339_opts(SecondsFormat::Secs, true);
 
     sqlx::query(
@@ -156,7 +227,7 @@ pub async fn login(
     .execute(&state.pool)
     .await?;
 
-    let max_age = state.config.session_hours * 3600;
+    let max_age = session_seconds;
     let mut response_headers = HeaderMap::new();
     append_cookie(
         &mut response_headers,

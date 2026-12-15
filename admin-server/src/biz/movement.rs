@@ -29,6 +29,9 @@ pub struct Batch {
     pub slot_code: String,
     pub container_no: String,
     pub mark_no: String,
+    pub mark_id: Option<i64>,
+    pub salesperson_id: Option<i64>,
+    pub salesperson_name: Option<String>,
     pub rate_id: Option<i64>,
     pub billing_unit: String,
     pub unit_price: f64,
@@ -76,14 +79,16 @@ pub struct Outbound {
 
 const BATCH_SELECT: &str = "SELECT b.id, b.batch_no, b.customer_id, c.name AS customer_name, \
      b.product_id, p.name AS product_name, b.warehouse_id, w.code AS warehouse_code, \
-     b.slot_id, s.code AS slot_code, b.container_no, b.mark_no, b.rate_id, b.billing_unit, \
+     b.slot_id, s.code AS slot_code, b.container_no, b.mark_no, b.mark_id, b.salesperson_id, \
+     sp.name AS salesperson_name, b.rate_id, b.billing_unit, \
      b.unit_price, b.free_days, b.boxes, b.volume_cbm, b.weight_ton, b.remaining_boxes, \
      b.remaining_cbm, b.remaining_weight_ton, b.status, b.slot_over, b.inbound_at, b.created_at, b.updated_at \
      FROM biz_batch b \
      JOIN biz_customer c ON c.id = b.customer_id \
      JOIN biz_product p ON p.id = b.product_id \
      JOIN biz_warehouse w ON w.id = b.warehouse_id \
-     JOIN biz_slot s ON s.id = b.slot_id";
+     JOIN biz_slot s ON s.id = b.slot_id \
+     LEFT JOIN biz_salesperson sp ON sp.id = b.salesperson_id";
 
 const OUTBOUND_SELECT: &str = "SELECT o.id, o.out_no, o.batch_id, b.batch_no, o.customer_id, \
      c.name AS customer_name, o.product_id, p.name AS product_name, o.warehouse_id, \
@@ -108,6 +113,8 @@ pub struct InboundRequest {
     pub slot_id: Option<i64>,
     pub container_no: Option<String>,
     pub mark_no: Option<String>,
+    pub mark_id: Option<i64>,
+    pub salesperson_id: Option<i64>,
     pub rate_id: Option<i64>,
     pub boxes: i64,
     pub volume_cbm: Option<f64>,
@@ -124,6 +131,8 @@ pub struct InboundQuery {
     pub page_size: Option<i64>,
     pub customer_id: Option<i64>,
     pub warehouse_id: Option<i64>,
+    pub mark_id: Option<i64>,
+    pub salesperson_id: Option<i64>,
     pub keyword: Option<String>,
     pub status: Option<String>,
 }
@@ -179,6 +188,36 @@ pub async fn create_inbound(
     }
 
     ensure_not_locked(&state, payload.warehouse_id).await?;
+
+    // 选择唛头档案时覆盖短码与柜号默认值，并带出业务员；批次仍保存快照。
+    let mut container_no = optional_text(payload.container_no, 64)?;
+    let mut mark_no = optional_text(payload.mark_no, 64)?;
+    let mark_id = payload.mark_id;
+    let mut salesperson_id = payload.salesperson_id;
+    if let Some(id) = mark_id {
+        let mark: Option<(i64, String, String, Option<i64>, String)> = sqlx::query_as(
+            "SELECT customer_id, short_code, container_no, salesperson_id, status \
+             FROM biz_mark WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?;
+        let (owner, short_code, mark_container, mark_salesperson, status) =
+            mark.ok_or_else(|| AppError::NotFound("唛头不存在".to_string()))?;
+        if owner != payload.customer_id {
+            return Err(AppError::BadRequest("唛头不属于该客户".to_string()));
+        }
+        if status != "active" {
+            return Err(AppError::BadRequest("唛头已停用".to_string()));
+        }
+        mark_no = short_code;
+        if container_no.is_empty() {
+            container_no = mark_container;
+        }
+        if salesperson_id.is_none() {
+            salesperson_id = mark_salesperson;
+        }
+    }
 
     let (rate_id, unit_price, free_days, billing_unit) =
         resolve_rate(&state, payload.customer_id, payload.rate_id).await?;
@@ -239,18 +278,20 @@ pub async fn create_inbound(
     let ts = now();
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO biz_batch (batch_no, customer_id, product_id, warehouse_id, slot_id, \
-         container_no, mark_no, rate_id, billing_unit, unit_price, free_days, boxes, volume_cbm, \
+         container_no, mark_no, mark_id, salesperson_id, rate_id, billing_unit, unit_price, free_days, boxes, volume_cbm, \
          weight_ton, remaining_boxes, remaining_cbm, remaining_weight_ton, status, slot_over, inbound_at, \
          created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(&batch_no)
     .bind(payload.customer_id)
     .bind(payload.product_id)
     .bind(payload.warehouse_id)
     .bind(slot_id)
-    .bind(optional_text(payload.container_no, 64)?)
-    .bind(optional_text(payload.mark_no, 64)?)
+    .bind(&container_no)
+    .bind(&mark_no)
+    .bind(mark_id)
+    .bind(salesperson_id)
     .bind(rate_id)
     .bind(billing_unit)
     .bind(unit_price)
@@ -392,6 +433,8 @@ pub async fn list_inbound(
     let status = query.status.unwrap_or_default();
     let filter = "WHERE b.customer_id = COALESCE(?, b.customer_id) \
                   AND b.warehouse_id = COALESCE(?, b.warehouse_id) \
+                  AND (b.mark_id = ? OR ? IS NULL) \
+                  AND (b.salesperson_id = ? OR ? IS NULL) \
                   AND (b.batch_no LIKE ? OR b.container_no LIKE ? OR b.mark_no LIKE ?) \
                   AND (? = '' OR b.status = ?)";
     let total: i64 = sqlx::query_scalar(&format!(
@@ -399,6 +442,10 @@ pub async fn list_inbound(
     ))
     .bind(query.customer_id)
     .bind(query.warehouse_id)
+    .bind(query.mark_id)
+    .bind(query.mark_id)
+    .bind(query.salesperson_id)
+    .bind(query.salesperson_id)
     .bind(&pattern)
     .bind(&pattern)
     .bind(&pattern)
@@ -411,6 +458,10 @@ pub async fn list_inbound(
     ))
     .bind(query.customer_id)
     .bind(query.warehouse_id)
+    .bind(query.mark_id)
+    .bind(query.mark_id)
+    .bind(query.salesperson_id)
+    .bind(query.salesperson_id)
     .bind(&pattern)
     .bind(&pattern)
     .bind(&pattern)
@@ -450,6 +501,7 @@ pub struct OutboundQuery {
     pub page_size: Option<i64>,
     pub customer_id: Option<i64>,
     pub batch_id: Option<i64>,
+    pub keyword: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
 }
@@ -562,10 +614,10 @@ pub async fn create_outbound(
     .execute(&mut *tx)
     .await?;
 
-    // 出库即结算点：该客户所有未收杂费一并标记已收。
+    // 出库即结算点：该客户所有未收应收杂费一并标记已收；应付不影响。
     sqlx::query(
-        "UPDATE biz_fee SET paid = 1, settle_ref = ?, settle_date = ? \
-         WHERE customer_id = ? AND paid = 0",
+        "UPDATE biz_fee SET paid = 1, paid_amount = amount, settle_ref = ?, settle_date = ? \
+         WHERE customer_id = ? AND paid = 0 AND direction = 'receivable'",
     )
     .bind(&out_no)
     .bind(&out_at_text)
@@ -618,16 +670,31 @@ pub async fn list_outbound(
     let page_size = query.page_size.unwrap_or(20).clamp(1, 100);
     let from = query.from.unwrap_or_else(|| "0000-01-01".to_string());
     let to = query.to.unwrap_or_else(|| "9999-12-31".to_string());
+    let keyword = query
+        .keyword
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{value}%"))
+        .unwrap_or_else(|| "%".to_string());
     let filter = "WHERE o.customer_id = COALESCE(?, o.customer_id) \
                   AND o.batch_id = COALESCE(?, o.batch_id) \
-                  AND o.out_at >= ? AND o.out_at <= ?";
+                  AND o.out_at >= ? AND o.out_at <= ? \
+                  AND (o.out_no LIKE ? OR b.batch_no LIKE ? OR b.container_no LIKE ? \
+                       OR b.mark_no LIKE ? OR c.name LIKE ?)";
     let total: i64 = sqlx::query_scalar(&format!(
-        "SELECT COUNT(*) FROM biz_outbound o {filter}"
+        "SELECT COUNT(*) FROM biz_outbound o JOIN biz_batch b ON b.id = o.batch_id \
+         JOIN biz_customer c ON c.id = o.customer_id {filter}"
     ))
     .bind(query.customer_id)
     .bind(query.batch_id)
     .bind(&from)
     .bind(&to)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
     .fetch_one(&state.pool)
     .await?;
     let items = sqlx::query_as::<_, Outbound>(&format!(
@@ -637,6 +704,11 @@ pub async fn list_outbound(
     .bind(query.batch_id)
     .bind(&from)
     .bind(&to)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
+    .bind(&keyword)
     .bind(page_size)
     .bind((page - 1) * page_size)
     .fetch_all(&state.pool)
@@ -834,13 +906,27 @@ pub async fn void_outbound(
 /// 数据看板汇总。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DashboardCustomer {
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub batches: i64,
+    pub boxes: i64,
+    pub volume_cbm: f64,
+    /// 占全部在库体积的百分比，保留一位小数。
+    pub share: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DashboardSummary {
     pub in_stock_batches: i64,
     pub in_stock_boxes: i64,
+    pub in_stock_cbm: f64,
     pub today_outbound: i64,
     pub locked_stocktakes: i64,
     pub unpaid_fees: i64,
     pub total_customers: i64,
+    pub customers: Vec<DashboardCustomer>,
 }
 
 pub async fn dashboard_summary(
@@ -858,6 +944,40 @@ pub async fn dashboard_summary(
     )
     .fetch_one(&state.pool)
     .await?;
+    let in_stock_cbm: f64 = sqlx::query_scalar(
+        "SELECT CAST(COALESCE(SUM(remaining_cbm), 0.0) AS REAL) FROM biz_batch \
+         WHERE status = 'confirmed' AND remaining_boxes > 0",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    let customer_rows: Vec<(i64, String, i64, i64, f64)> = sqlx::query_as(
+        "SELECT b.customer_id, c.name, COUNT(*), COALESCE(SUM(b.remaining_boxes), 0), \
+         CAST(COALESCE(SUM(b.remaining_cbm), 0.0) AS REAL) \
+         FROM biz_batch b JOIN biz_customer c ON c.id = b.customer_id \
+         WHERE b.status = 'confirmed' AND b.remaining_boxes > 0 \
+         GROUP BY b.customer_id, c.name ORDER BY 5 DESC, b.customer_id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let total_cbm = in_stock_cbm.max(0.0);
+    let customers = customer_rows
+        .into_iter()
+        .map(|(customer_id, customer_name, batches, boxes, volume_cbm)| {
+            let share = if total_cbm > 0.0 {
+                domain::round2(volume_cbm / total_cbm * 100.0)
+            } else {
+                0.0
+            };
+            DashboardCustomer {
+                customer_id,
+                customer_name,
+                batches,
+                boxes,
+                volume_cbm: domain::round3(volume_cbm),
+                share,
+            }
+        })
+        .collect();
     let today_outbound: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM biz_outbound WHERE status = 'confirmed' AND out_at = ?")
             .bind(&day)
@@ -877,10 +997,12 @@ pub async fn dashboard_summary(
     Ok(Json(DashboardSummary {
         in_stock_batches,
         in_stock_boxes,
+        in_stock_cbm: domain::round3(in_stock_cbm),
         today_outbound,
         locked_stocktakes,
         unpaid_fees,
         total_customers,
+        customers,
     }))
 }
 

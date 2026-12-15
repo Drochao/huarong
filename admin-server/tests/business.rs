@@ -213,6 +213,31 @@ async fn inbound(
     body
 }
 
+async fn add_warehouse(
+    ctx: &Ctx,
+    code: &str,
+    name: &str,
+    slot_code: &str,
+    capacity: f64,
+) -> (i64, i64) {
+    let (status, warehouse) = ctx
+        .post(
+            "/api/v1/warehouses",
+            json!({ "code": code, "name": name, "address": "上海" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{warehouse}");
+    let warehouse_id = warehouse["id"].as_i64().expect("warehouse id");
+    let (status, slot) = ctx
+        .post(
+            &format!("/api/v1/warehouses/{warehouse_id}/slots"),
+            json!({ "code": slot_code, "capacityCbm": capacity, "maxWeightTon": capacity }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{slot}");
+    (warehouse_id, slot["id"].as_i64().expect("slot id"))
+}
+
 async fn outbound(ctx: &Ctx, batch_id: i64, boxes: Option<i64>, cbm: Option<f64>, out_at: &str) -> (StatusCode, Value) {
     ctx.post(
         "/api/v1/outbound",
@@ -556,4 +581,273 @@ async fn recon_and_settlement_report_are_consistent() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(settlement["outbounds"].as_array().unwrap().len(), 1);
     assert!((settlement["total"].as_f64().unwrap() - 120.0).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn dashboard_aggregates_customer_stock_and_share() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    inbound(&ctx, customer_id, product_id, warehouse_id, 4, 4.0, "2026-03-01").await;
+    inbound(&ctx, customer_id, product_id, warehouse_id, 6, 6.0, "2026-03-02").await;
+
+    let (status, summary) = ctx.get("/api/v1/dashboard/summary").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(summary["inStockBatches"], 2);
+    assert_eq!(summary["inStockBoxes"], 10);
+    assert!((summary["inStockCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
+    let row = &summary["customers"][0];
+    assert_eq!(row["customerId"], customer_id);
+    assert_eq!(row["batches"], 2);
+    assert_eq!(row["boxes"], 10);
+    assert!((row["volumeCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
+    assert!((row["share"].as_f64().unwrap() - 100.0).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn warehouse_card_reports_remaining_slots_and_available_volume() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-03-01").await;
+
+    let (status, list) = ctx.get("/api/v1/warehouses?page=1&pageSize=10").await;
+    assert_eq!(status, StatusCode::OK);
+    let card = &list["items"][0];
+    assert_eq!(card["slotCount"], 1);
+    assert_eq!(card["remainingSlots"], 1);
+    assert!((card["availableCbm"].as_f64().unwrap() - 90.0).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn partial_fee_settlement_accumulates_and_finishes() {
+    let ctx = setup().await;
+    let (customer_id, _product, _warehouse, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let (status, fee) = ctx
+        .post(
+            "/api/v1/fees",
+            json!({
+                "customerId": customer_id, "category": "other", "item": "装卸费",
+                "amount": 100, "feeDate": "2026-03-02", "direction": "receivable"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{fee}");
+    let fee_id = fee["id"].as_i64().expect("fee id");
+
+    let payload = json!({ "amount": 40, "clientRequestId": "settle-001" });
+    let (status, first) = ctx
+        .post(&format!("/api/v1/fees/{fee_id}/settle"), payload.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["paid"], 0);
+    assert!((first["paidAmount"].as_f64().unwrap() - 40.0).abs() < 0.001);
+
+    // 同一 clientRequestId 重放，不重复累计。
+    let (status, replay) = ctx
+        .post(&format!("/api/v1/fees/{fee_id}/settle"), payload)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!((replay["paidAmount"].as_f64().unwrap() - 40.0).abs() < 0.001);
+
+    let (status, second) = ctx
+        .post(
+            &format!("/api/v1/fees/{fee_id}/settle"),
+            json!({ "amount": 60, "clientRequestId": "settle-002" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["paid"], 1);
+    assert!((second["paidAmount"].as_f64().unwrap() - 100.0).abs() < 0.001);
+
+    let (status, body) = ctx
+        .post(
+            &format!("/api/v1/fees/{fee_id}/settle"),
+            json!({ "amount": 1, "clientRequestId": "settle-003" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+}
+
+#[tokio::test]
+async fn transfer_whole_batch_moves_warehouse() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 10, 10.0, "2026-04-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({ "sourceBatchId": batch_id, "targetWarehouseId": target_wh }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["status"], "pending");
+    assert_eq!(created["isPartial"], 0);
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+
+    let (status, done) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["status"], "confirmed");
+    assert_eq!(done["targetBatchId"], batch_id);
+    assert_eq!(done["targetSlotId"], target_slot);
+
+    let (_, stock) = ctx
+        .get(&format!("/api/v1/stock?warehouseId={target_wh}"))
+        .await;
+    assert_eq!(stock["total"], 1, "{stock}");
+    assert_eq!(stock["items"][0]["batchNo"], batch["batchNo"]);
+
+    let (_, slots) = ctx
+        .get(&format!("/api/v1/warehouses/{source_wh}/slots"))
+        .await;
+    assert!((slots[0]["usedCbm"].as_f64().unwrap()).abs() < 0.001);
+    let _ = source_slot;
+}
+
+#[tokio::test]
+async fn transfer_partial_splits_t_batch_and_keeps_inbound_date() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, _source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 10, 10.0, "2026-05-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({
+                "sourceBatchId": batch_id, "targetWarehouseId": target_wh,
+                "boxes": 4, "volumeCbm": 4.0
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["isPartial"], 1);
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+
+    let (status, done) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(
+        done["targetBatchNo"],
+        format!("{}-T1", batch["batchNo"].as_str().unwrap())
+    );
+
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["total"], 2, "{stock}");
+    let source = stock["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == batch_id)
+        .expect("source batch");
+    assert_eq!(source["remainingBoxes"], 6);
+    let moved = stock["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["batchNo"] != batch["batchNo"])
+        .expect("moved batch");
+    assert_eq!(moved["remainingBoxes"], 4);
+    assert_eq!(moved["inboundAt"], batch["inboundAt"]);
+}
+
+#[tokio::test]
+async fn transfer_over_capacity_is_allowed_and_marked() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, _source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 5.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 10, 10.0, "2026-06-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let (status, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({ "sourceBatchId": batch_id, "targetWarehouseId": target_wh }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let transfer_id = created["id"].as_i64().expect("transfer id");
+
+    let (status, done) = ctx
+        .post(&format!("/api/v1/transfers/{transfer_id}/confirm"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["slotOver"], 1, "超限必须标记但不阻断: {done}");
+}
+
+#[tokio::test]
+async fn transfer_idempotent_create_returns_same_pending_order() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, _source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 5, 5.0, "2026-07-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let payload = json!({
+        "sourceBatchId": batch_id,
+        "targetWarehouseId": target_wh,
+        "clientRequestId": "transfer-001"
+    });
+
+    let (status, first) = ctx.post("/api/v1/transfers", payload.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, second) = ctx.post("/api/v1/transfers", payload).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(first["id"], second["id"]);
+    assert_eq!(first["transferNo"], second["transferNo"]);
+
+    let (_, list) = ctx.get("/api/v1/transfers").await;
+    assert_eq!(list["total"], 1, "重复提交不能生成两张转仓单: {list}");
+}
+
+#[tokio::test]
+async fn mark_and_salesperson_link_to_batch_and_filter_stock() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+
+    let (status, salesperson) = ctx
+        .post("/api/v1/salespersons", json!({ "name": "王业务", "phone": "13900000000" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{salesperson}");
+    let salesperson_id = salesperson["id"].as_i64().expect("salesperson id");
+
+    let (status, mark) = ctx
+        .post(
+            "/api/v1/marks",
+            json!({
+                "shortCode": "C0-01", "customerId": customer_id, "salespersonId": salesperson_id,
+                "markText": "C001 / 上海", "containerNo": "CONT-MARK"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{mark}");
+    let mark_id = mark["id"].as_i64().expect("mark id");
+
+    let (status, batch) = ctx
+        .post(
+            "/api/v1/inbound",
+            json!({
+                "customerId": customer_id, "productId": product_id, "warehouseId": warehouse_id,
+                "boxes": 10, "volumeCbm": 10.0, "inboundAt": "2026-08-01", "markId": mark_id
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{batch}");
+    assert_eq!(batch["markNo"], "C0-01");
+    assert_eq!(batch["containerNo"], "CONT-MARK");
+    assert_eq!(batch["salespersonId"], salesperson_id);
+
+    let (_, stock) = ctx
+        .get(&format!("/api/v1/stock?salespersonId={salesperson_id}"))
+        .await;
+    assert_eq!(stock["total"], 1, "{stock}");
+    assert_eq!(stock["items"][0]["salespersonName"], "王业务");
+
+    let (_, marks) = ctx.get("/api/v1/marks?keyword=C0-01").await;
+    assert_eq!(marks["total"], 1);
+    assert_eq!(marks["items"][0]["stockBoxes"], 10);
+    assert!((marks["items"][0]["stockCbm"].as_f64().unwrap() - 10.0).abs() < 0.001);
 }
