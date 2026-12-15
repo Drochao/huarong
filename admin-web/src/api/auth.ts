@@ -1,10 +1,13 @@
 import { api } from './http'
 
+export type Role = 'admin' | 'clerk'
+
 export interface User {
   id: number
   username: string
   displayName: string
-  role: string
+  role: Role
+  permissions: string[]
 }
 
 export interface LoginResult {

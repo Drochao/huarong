@@ -16,6 +16,10 @@ export async function loadMe(): Promise<User> {
   return result.user
 }
 
+export function hasPermission(permission: string): boolean {
+  return authState.user?.permissions?.includes(permission) ?? false
+}
+
 export async function signIn(username: string, password: string): Promise<User> {
   const result = await authApi.login(username, password)
   authState.user = result.user
