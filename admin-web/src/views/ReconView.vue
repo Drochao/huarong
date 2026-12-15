@@ -501,8 +501,15 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="billVisible" title="账单预览" width="760px" :close-on-click-modal="false">
-      <div v-loading="billLoading" class="bill-body">
+    <el-dialog
+      v-model="billVisible"
+      title="账单预览"
+      width="920px"
+      top="6vh"
+      class="bill-dialog"
+      :close-on-click-modal="false"
+    >
+      <div v-loading="billLoading" class="bill-stage">
         <el-alert
           v-if="billError"
           :title="billError"
@@ -513,92 +520,150 @@
         >
           <el-button size="small" plain class="retry-button" @click="loadBill">重试</el-button>
         </el-alert>
-        <template v-if="bill">
-          <div class="bill-head">
-            <div>
-              <h3>{{ bill.customerName }}</h3>
-              <div class="muted">
-                {{ bill.customerAlias || '—' }} · {{ bill.productName }} · 柜号
-                {{ bill.containerNo || '—' }} · 唛头 {{ bill.markNo || '—' }}
+
+        <article v-else-if="bill" class="bill-doc">
+          <header class="bill-hero">
+            <div class="bill-brand">
+              <span class="bill-brand-mark">华</span>
+              <span class="bill-brand-text">
+                <b>华荣仓储</b>
+                <i>HUARONG · 仓租结算单</i>
+              </span>
+              <span class="bill-flag" :class="billFlagClass">{{ billFlagText }}</span>
+            </div>
+
+            <div class="bill-party">
+              <div>
+                <div class="bill-kicker">客户 / CUSTOMER</div>
+                <h2>
+                  {{ bill.customerName }}
+                  <em v-if="bill.customerAlias">{{ bill.customerAlias }}</em>
+                </h2>
+                <p>
+                  {{ bill.productName }}
+                  <span class="bill-sep">·</span>柜号 {{ bill.containerNo || '无柜号' }}
+                  <span class="bill-sep">·</span>唛头 {{ bill.markNo || '—' }}
+                </p>
+              </div>
+              <div class="bill-amount">
+                <span>应收合计</span>
+                <b>¥{{ money(bill.total) }}</b>
+                <small v-if="bill.unreceived > 0">待收 ¥{{ money(bill.unreceived) }}</small>
+                <small v-else>已结清</small>
               </div>
             </div>
-            <div class="bill-no">
-              <span class="mono">{{ bill.outNo }}</span>
-              <div>{{ bill.outAt }} · {{ bill.warehouseCode }} {{ bill.warehouseName }}</div>
-              <span v-if="bill.status === 'void'" class="pill bad">已作废</span>
+
+            <div class="bill-metas">
+              <div class="bill-meta">
+                <span>出库单</span>
+                <b class="mono">{{ bill.outNo }}</b>
+              </div>
+              <div class="bill-meta">
+                <span>出库时间</span>
+                <b class="mono">{{ shortTime(bill.outAt) }}</b>
+              </div>
+              <div class="bill-meta">
+                <span>仓库</span>
+                <b>{{ bill.warehouseCode }} {{ bill.warehouseName }}</b>
+              </div>
+              <div class="bill-meta">
+                <span>计费方案</span>
+                <b>{{ bill.rateName || '—' }}</b>
+              </div>
+            </div>
+          </header>
+
+          <div class="bill-metrics">
+            <div class="bill-metric">
+              <div class="bill-metric-lb"><i class="is-green" />出库体积</div>
+              <div class="bill-metric-v">{{ measure(bill.volumeCbm) }}<small>m³</small></div>
+              <div class="bill-metric-sub">共 {{ bill.boxes }} 箱 · 重量 {{ measure(bill.weightTon) }} 吨</div>
+            </div>
+            <div class="bill-metric">
+              <div class="bill-metric-lb"><i class="is-gold" />计费天数</div>
+              <div class="bill-metric-v">{{ bill.chargeDays }}<small>天</small></div>
+              <div class="bill-metric-sub">在库 {{ bill.days }} 天 · 免租 {{ bill.freeDays }} 天</div>
+            </div>
+            <div class="bill-metric">
+              <div class="bill-metric-lb"><i class="is-brand" />计费单价</div>
+              <div class="bill-metric-v">{{ money(bill.unitPrice) }}<small>{{ billUnitText }}</small></div>
+              <div class="bill-metric-sub">计费基数 {{ billBasisText }} · 已收 ¥{{ money(bill.receivedAmount) }}</div>
             </div>
           </div>
 
-          <div class="bill-section">仓租明细</div>
-          <el-table :data="billRentRows" size="small" border>
-            <el-table-column prop="productName" label="品名" min-width="120" />
-            <el-table-column prop="boxes" label="箱数" width="72" align="right" />
-            <el-table-column label="体积" width="92" align="right">
-              <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-            </el-table-column>
-            <el-table-column label="计费方式" min-width="110">
-              <template #default="{ row }">{{ row.rateName || '—' }}</template>
-            </el-table-column>
-            <el-table-column label="单价" width="84" align="right">
-              <template #default="{ row }">{{ money(row.unitPrice) }}</template>
-            </el-table-column>
-            <el-table-column prop="chargeDays" label="计费天数" width="86" align="right" />
-            <el-table-column label="仓租" width="96" align="right">
-              <template #default="{ row }">
-                <span class="amount">{{ money(row.rent) }}</span>
-              </template>
-            </el-table-column>
-          </el-table>
-          <div class="muted" style="margin-top: 6px">
-            单价 {{ money(bill.unitPrice) }} 元 · 免租 {{ bill.freeDays }} 天 · 实际存放
-            {{ bill.days }} 天 · 计费 {{ bill.chargeDays }} 天
-          </div>
+          <section class="bill-lines">
+            <div class="bill-lines-hd">
+              <b>结算明细</b>
+              <span>仓租于出库时按计费方案锁定，杂费按本单实际发生列示</span>
+            </div>
 
-          <div class="bill-section">杂费明细</div>
-          <el-table :data="bill.fees" size="small" border>
-            <el-table-column prop="feeNo" label="单号" width="154" class-name="mono" />
-            <el-table-column prop="item" label="费用项目" min-width="120" show-overflow-tooltip />
-            <el-table-column label="方向" width="72">
-              <template #default="{ row }">
-                {{ row.direction === 'payable' ? '应付' : '应收' }}
-              </template>
-            </el-table-column>
-            <el-table-column label="金额" width="96" align="right">
-              <template #default="{ row }">{{ money(row.amount) }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="82">
-              <template #default="{ row }">
-                {{ row.paid === 1 ? '已结清' : row.paidAmount > 0 ? '部分' : '未结' }}
-              </template>
-            </el-table-column>
-            <template #empty>
-              <div class="empty">本单暂无杂费</div>
-            </template>
-          </el-table>
+            <div class="bill-line">
+              <span>系统仓租<small>按计费方案 {{ bill.rateName || '—' }} 计算</small></span>
+              <b>¥{{ money(bill.systemRent) }}</b>
+            </div>
 
-          <div class="bill-section">合计</div>
-          <div class="bill-grid">
-            <div><span class="lb">系统仓租</span><b>{{ money(bill.systemRent) }} 元</b></div>
-            <div><span class="lb">结算金额</span><b>{{ money(bill.settleAmount) }} 元</b></div>
-            <div><span class="lb">差额</span><b>{{ money(bill.diff) }} 元</b></div>
-            <div><span class="lb">应收杂费</span><b>{{ money(bill.feeTotal) }} 元</b></div>
-            <div><span class="lb">应付杂费</span><b>{{ money(bill.payableTotal) }} 元</b></div>
-            <div><span class="lb">应收合计</span><b>{{ money(bill.total) }} 元</b></div>
-            <div><span class="lb">已收</span><b>{{ money(bill.receivedAmount) }} 元</b></div>
-            <div>
-              <span class="lb">未收</span>
-              <b :class="bill.unreceived > 0 ? 'unpaid-text' : ''">{{ money(bill.unreceived) }} 元</b>
+            <div
+              v-if="bill.diff !== 0"
+              class="bill-line"
+              :class="bill.diff > 0 ? 'is-disc' : 'is-surcharge'"
+            >
+              <span>
+                客户结算价调整
+                <small>{{ bill.overrideReason || (bill.diff > 0 ? '让利' : '加收') }}</small>
+              </span>
+              <b>{{ bill.diff > 0 ? '−' : '+' }}¥{{ money(Math.abs(bill.diff)) }}</b>
+            </div>
+
+            <div class="bill-line">
+              <span>
+                本单杂费
+                <small v-if="billReceivableFees.length">
+                  {{ billReceivableFees.length }} 笔：{{ billFeeItems }}
+                </small>
+                <small v-else>本单无应收杂费</small>
+              </span>
+              <b>¥{{ money(bill.feeTotal) }}</b>
+            </div>
+
+            <div v-if="bill.payableTotal > 0" class="bill-line is-payable">
+              <span>应付杂费<small>代垫应付，不计入应收合计</small></span>
+              <b>¥{{ money(bill.payableTotal) }}</b>
+            </div>
+
+            <div class="bill-line is-total">
+              <span>应收合计</span>
+              <b>¥{{ money(bill.total) }}</b>
+            </div>
+
+            <div class="bill-line is-upper">
+              <span>人民币（大写）</span>
+              <b>{{ rmbUpper(bill.total) }}</b>
+            </div>
+          </section>
+
+          <div class="bill-calc">
+            <div class="bill-calc-main">
+              <span class="bill-calc-lb">计费口径</span>
+              <b>{{ money(bill.unitPrice) }}</b><i>{{ billUnitText }}</i>
+              <i class="op">×</i><b>{{ bill.chargeDays }}</b><i>天</i>
+              <i class="op">×</i><b>{{ billBasisValue }}</b><i>{{ billBasisUnit }}</i>
+              <i class="op">=</i><b class="rs">¥{{ money(bill.systemRent) }}</b>
+            </div>
+            <div class="bill-calc-note">
+              调整后 ¥{{ money(bill.settleAmount) }} + 应收杂费 ¥{{ money(bill.feeTotal) }} =
+              应收合计 ¥{{ money(bill.total) }}
             </div>
           </div>
-          <div v-if="bill.overrideReason" class="bill-override muted">
-            一口价 {{ money(bill.settleAmount) }} 元 · 原因：{{ bill.overrideReason }} · 操作人
-            {{ bill.overrideBy || '—' }} {{ shortTime(bill.overrideAt) }}
-          </div>
-        </template>
-        <div v-else-if="!billLoading && !billError" class="empty"><b>暂无账单数据</b></div>
+        </article>
+
+        <div v-else-if="!billLoading && !billError" class="bill-empty">
+          <b>暂无账单数据</b>
+          <span>该出库单可能已被删除，请刷新后重试</span>
+        </div>
       </div>
       <template #footer>
         <div class="dialog-footer">
+          <span class="bill-foot-tip">可直接截图发送给客户，金额与明细以本单为准</span>
           <el-button @click="billVisible = false">关闭</el-button>
         </div>
       </template>
@@ -704,7 +769,7 @@ import {
   type ReconLineTotals
 } from '../api/business'
 import { hasPermission } from '../stores/auth'
-import { errorMessage, measure, money, monthText, newRequestId, todayText } from '../utils/format'
+import { errorMessage, measure, money, monthText, newRequestId, rmbUpper, todayText } from '../utils/format'
 
 const canWrite = computed(() => hasPermission('recon:write'))
 
@@ -756,21 +821,39 @@ const billError = ref('')
 const bill = ref<OutboundBill | null>(null)
 const billOutboundId = ref<number | null>(null)
 
-const billRentRows = computed(() => {
+const billReceivableFees = computed(() =>
+  (bill.value?.fees ?? []).filter((fee) => fee.direction === 'receivable')
+)
+
+const billFeeItems = computed(() => billReceivableFees.value.map((fee) => fee.item).join('、'))
+
+const billFlagText = computed(() => {
   const data = bill.value
-  if (!data) return []
-  return [
-    {
-      productName: data.productName,
-      boxes: data.boxes,
-      volumeCbm: data.volumeCbm,
-      rateName: data.rateName,
-      unitPrice: data.unitPrice,
-      chargeDays: data.chargeDays,
-      rent: data.systemRent
-    }
-  ]
+  if (!data) return ''
+  if (data.status === 'void') return '已作废'
+  return data.unreceived > 0 ? '待收款' : '已收款'
 })
+
+const billFlagClass = computed(() => {
+  const data = bill.value
+  if (!data) return ''
+  if (data.status === 'void') return 'is-void'
+  return data.unreceived > 0 ? 'is-due' : 'is-paid'
+})
+
+const billUnitText = computed(() =>
+  bill.value?.billingUnit === 'ton_day' ? '元/吨/天' : '元/m³/天'
+)
+
+const billBasisUnit = computed(() => (bill.value?.billingUnit === 'ton_day' ? '吨' : 'm³'))
+
+const billBasisValue = computed(() => {
+  const data = bill.value
+  if (!data) return '0.000'
+  return measure(data.billingUnit === 'ton_day' ? data.weightTon : data.volumeCbm)
+})
+
+const billBasisText = computed(() => `${billBasisValue.value} ${billBasisUnit.value}`)
 
 const dealVisible = ref(false)
 const dealingLine = ref<ReconLine | null>(null)
@@ -1365,58 +1448,5 @@ onMounted(() => {
 .line-totals b {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-}
-
-.bill-body {
-  min-height: 120px;
-}
-
-.bill-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.bill-head h3 {
-  margin: 0 0 4px;
-  font-size: 15px;
-  color: var(--ink);
-}
-
-.bill-no {
-  text-align: right;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.bill-section {
-  margin: 14px 0 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink-2);
-}
-
-.bill-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px 16px;
-  padding: 10px 0;
-}
-
-.bill-grid .lb {
-  display: block;
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
-.bill-grid b {
-  font-variant-numeric: tabular-nums;
-}
-
-.bill-override {
-  padding-top: 8px;
 }
 </style>

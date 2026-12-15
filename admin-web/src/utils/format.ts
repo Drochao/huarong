@@ -8,6 +8,70 @@ export function measure(value: number | null | undefined): string {
   return Number.isFinite(n) ? n.toFixed(3) : '0.000'
 }
 
+/** 人民币金额大写，用于结算单/账单打印件。 */
+export function rmbUpper(value: number | null | undefined): string {
+  let n = Math.round(Number(value ?? 0) * 100) / 100
+  if (!Number.isFinite(n)) return '零元整'
+  const negative = n < 0
+  n = Math.abs(n)
+
+  const digits = '零壹贰叁肆伍陆柒捌玖'
+  const units = ['', '拾', '佰', '仟']
+  const bigUnits = ['', '万', '亿', '兆']
+
+  const intPart = Math.floor(n)
+  const cents = Math.round((n - intPart) * 100)
+
+  let intText = ''
+  if (intPart === 0) {
+    intText = '零'
+  } else {
+    const groups: number[] = []
+    let rest = intPart
+    while (rest > 0) {
+      groups.unshift(rest % 10000)
+      rest = Math.floor(rest / 10000)
+    }
+    groups.forEach((group, index) => {
+      const big = bigUnits[groups.length - 1 - index]
+      if (group === 0) {
+        if (big && intText && !intText.endsWith('零')) intText += '零'
+        return
+      }
+      let text = ''
+      let zero = false
+      const str = String(group)
+      for (let i = 0; i < str.length; i++) {
+        const d = Number(str[i])
+        const pos = str.length - 1 - i
+        if (d === 0) {
+          zero = true
+          continue
+        }
+        if (zero && text) text += '零'
+        zero = false
+        text += digits[d] + units[pos]
+      }
+      if (intText && group < 1000 && !intText.endsWith('零')) intText += '零'
+      intText += text + big
+    })
+    if (intText.endsWith('零')) intText = intText.slice(0, -1)
+  }
+
+  let text = `${intText}元`
+  const jiao = Math.floor(cents / 10)
+  const fen = cents % 10
+  if (cents === 0) {
+    text += '整'
+  } else if (!jiao) {
+    text += `零${digits[fen]}分`
+  } else {
+    text += `${digits[jiao]}角`
+    text += fen ? `${digits[fen]}分` : '整'
+  }
+  return (negative ? '负' : '') + text
+}
+
 export function usagePercent(used: number, capacity: number): number {
   if (!capacity || capacity <= 0) return 0
   const percent = (used / capacity) * 100

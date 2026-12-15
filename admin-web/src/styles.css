@@ -1489,392 +1489,625 @@ code {
   margin-top: 0;
 }
 
-/* 结算单预览沿用原型 bdash 视觉 */
-.bill-scroll {
-  overflow: auto;
-  padding: 16px;
-  background: #f4f6f8;
-  border-radius: 10px;
+/* ================= 结算单 / 账单预览单据 =================
+   版式基线：仓库后台管理系统原型.html「仓租结算单（账单预览）」
+   - 抬头：品牌 → 客户 / 应收合计 → 单据要素
+   - 指标：体积 / 计费天数 / 单价，三等分对齐
+   - 明细：系统仓租、调整、杂费、应收合计、大写
+   - 页脚：计费口径公式 + 口径核对
+   ============================================================ */
+.bill-dialog {
+  max-width: calc(100vw - 56px);
 }
 
-.bdash {
-  --d-ink: #1a2530;
-  --d-ink2: #5b6673;
-  --d-ink3: #656e7a;
-  --d-line: #e8edf2;
-  --d-green: #245b33;
-  --d-green-dk: #1a4526;
-  --d-gold: #a4813f;
+.bill-dialog .el-dialog {
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border-radius: 16px;
-  overflow: hidden;
-  border: 1px solid #e6ebf0;
-  box-shadow: 0 8px 24px -16px rgba(16, 24, 40, 0.3);
-  font-variant-numeric: tabular-nums;
-  color: var(--d-ink);
+  max-height: 88vh;
 }
 
-.bdash-hero {
-  position: relative;
+.bill-dialog .el-dialog__header {
+  flex: 0 0 auto;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.bill-dialog .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+  background: #eef1f5;
+}
+
+.bill-dialog .el-dialog__footer {
+  flex: 0 0 auto;
+  padding: 10px 20px 13px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.bill-dialog .dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.bill-foot-tip {
+  margin-right: auto;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.bill-stage {
+  padding: 16px;
+}
+
+.bill-empty {
+  padding: 48px 20px;
+  text-align: center;
+  background: #fff;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.bill-empty b {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.bill-empty span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.bill-doc {
+  --bill-gold: #a4813f;
   overflow: hidden;
-  padding: 15px 20px 13px;
-  background: linear-gradient(120deg, #f6f8fd 0%, #eef1fa 55%, #e9eef8 100%);
+  background: #fff;
+  border: 1px solid #e2e7ef;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px -22px rgba(16, 24, 40, 0.4);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 抬头 ---------- */
+.bill-hero {
+  padding: 16px 22px 0;
+  background: linear-gradient(180deg, #fbfcff 0%, #f4f7fd 100%);
   border-bottom: 1px solid #e3e9f5;
 }
 
-.bdash-top {
+.bill-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 
-.bdash-logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: #fff;
-  border: 1px solid #c9d3ec;
+.bill-brand-mark {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid var(--brand-line);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 800;
+  flex: 0 0 30px;
+}
+
+.bill-brand-text b {
+  display: block;
   font-size: 12px;
   font-weight: 800;
-  color: var(--d-green);
+  letter-spacing: 0.12em;
+  color: var(--ink);
 }
 
-.bdash-top b {
-  font-size: 11.5px;
-  letter-spacing: 0.14em;
-  font-weight: 800;
-  color: var(--d-ink);
-}
-
-.bdash-top i {
+.bill-brand-text i {
   display: block;
-  font-style: normal;
-  font-size: 8px;
-  letter-spacing: 0.22em;
-  color: #656e7a;
   margin-top: 2px;
+  font-style: normal;
+  font-size: 8.5px;
+  letter-spacing: 0.2em;
+  color: var(--ink-3);
 }
 
-.bdash-flag {
+.bill-flag {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 100px;
+  background: #fff;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--d-green);
-  background: #fff;
-  border: 1px solid #cfe0cd;
+  white-space: nowrap;
 }
 
-.bdash-flag::before {
+.bill-flag::before {
   content: "";
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #4f8a4c;
-  box-shadow: 0 0 0 3px rgba(79, 138, 76, 0.16);
-}
-
-.bdash-flag.bad {
-  color: var(--danger);
-  border-color: var(--danger-line);
-}
-
-.bdash-flag.bad::before {
-  background: #d3746b;
-  box-shadow: 0 0 0 3px rgba(211, 116, 107, 0.16);
-}
-
-.bdash-body {
-  display: flex;
-  align-items: flex-end;
-  gap: 18px;
-  padding: 15px 0;
-}
-
-.bdash-id {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.bdash-kicker {
-  font-size: 9.5px;
-  letter-spacing: 0.18em;
-  color: #656e7a;
-  font-weight: 700;
-}
-
-.bdash-id h2 {
-  margin: 6px 0 0;
-  font-size: 26px;
-  line-height: 1.15;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--d-ink);
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
-}
-
-.bdash-id h2 em {
-  font-style: normal;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: var(--d-gold);
-  margin-left: 10px;
-  vertical-align: 3px;
-  font-weight: 700;
-}
-
-.bdash-id p {
-  margin: 8px 0 0;
-  font-size: 11.5px;
-  color: #6d7885;
-  letter-spacing: 0.02em;
-  font-weight: 500;
-}
-
-.bdash-amount {
-  flex: 0 0 auto;
-  text-align: right;
-  padding: 9px 14px 10px;
-  border-radius: 11px;
-  background: #fff;
-  border: 1px solid #e3e9f5;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
-}
-
-.bdash-amount span {
-  display: block;
-  font-size: 9.5px;
-  letter-spacing: 0.16em;
-  color: #656e7a;
-  font-weight: 700;
-}
-
-.bdash-amount b {
-  display: block;
-  margin-top: 3px;
-  font-size: 30px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: -0.6px;
-  color: var(--d-green-dk);
-}
-
-.bdash-metas {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 16px;
-  padding: 11px 0 12px;
-  border-top: 1px dashed #dfe4f0;
-}
-
-.bdash-metas .mt {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.bdash-metas .mt + .mt {
-  padding-left: 16px;
-  border-left: 1px solid #e4e9f4;
-}
-
-.bdash-metas .mt span {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: #656e7a;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.bdash-metas .mt b {
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: #31404b;
-  white-space: nowrap;
-}
-
-.bdash-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-bottom: 1px solid var(--d-line);
-}
-
-.bdash-m {
-  padding: 13px 0 14px;
-}
-
-.bdash-m:first-child {
-  padding-left: 20px;
-}
-
-.bdash-m + .bdash-m {
-  padding-left: 18px;
-  border-left: 1px solid var(--d-line);
-}
-
-.bdash-m .lb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: #656e7a;
-  font-weight: 700;
-}
-
-.bdash-m .lb i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #245b33;
   flex: 0 0 6px;
 }
 
-.bdash-m .lb i.o {
-  background: #a4813f;
+.bill-flag.is-due {
+  color: var(--danger);
+  border: 1px solid var(--danger-line);
 }
 
-.bdash-m .lb i.b {
-  background: #3e63b5;
+.bill-flag.is-due::before {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.14);
 }
 
-.bdash-m .v {
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -0.6px;
-  margin-top: 6px;
-  line-height: 1;
-  color: var(--d-ink);
+.bill-flag.is-paid {
+  color: var(--green);
+  border: 1px solid #cfe0cd;
 }
 
-.bdash-m .v small {
-  font-size: 12px;
+.bill-flag.is-paid::before {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(36, 91, 51, 0.14);
+}
+
+.bill-flag.is-void {
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+
+.bill-flag.is-void::before {
+  background: var(--ink-3);
+  box-shadow: 0 0 0 3px rgba(101, 110, 122, 0.14);
+}
+
+.bill-party {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 20px;
+  padding: 16px 0;
+}
+
+.bill-kicker {
+  font-size: 9.5px;
   font-weight: 700;
-  color: #656e7a;
-  margin-left: 3px;
+  letter-spacing: 0.18em;
+  color: var(--ink-3);
 }
 
-.bdash-m .sub {
-  margin-top: 6px;
+.bill-party h2 {
+  margin: 6px 0 0;
+  font-size: 25px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.bill-party h2 em {
+  margin-left: 10px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  vertical-align: 3px;
+  color: var(--bill-gold);
+  font-family: var(--mono);
+}
+
+.bill-party p {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.bill-sep {
+  margin: 0 5px;
+  color: #c3cad6;
+}
+
+.bill-amount {
+  min-width: 196px;
+  padding: 9px 16px 11px;
+  text-align: right;
+  background: #fff;
+  border: 1px solid var(--brand-line);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+.bill-amount span {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--ink-3);
+}
+
+.bill-amount b {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--brand);
+}
+
+.bill-amount small {
+  display: block;
+  margin-top: 5px;
   font-size: 11px;
-  color: #656e7a;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--ink-3);
 }
 
-.bdash-rent-hd {
+.bill-metas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px dashed #dbe2f0;
+}
+
+.bill-meta {
+  min-width: 0;
+  padding: 10px 16px 12px;
+  border-left: 1px solid #e8edf6;
+}
+
+.bill-meta:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+
+.bill-meta span {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.bill-meta b {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bill-meta b.mono {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ---------- 指标 ---------- */
+.bill-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #fbfcfe;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.bill-metric {
+  min-width: 0;
+  padding: 14px 22px 15px;
+  border-left: 1px solid #edf1f7;
+}
+
+.bill-metric:first-child {
+  border-left: none;
+}
+
+.bill-metric-lb {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 13px 20px 4px;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-2);
 }
 
-.bdash-rent-hd b {
+.bill-metric-lb i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 6px;
+}
+
+.bill-metric-lb i.is-green {
+  background: var(--green);
+}
+
+.bill-metric-lb i.is-gold {
+  background: var(--bill-gold);
+}
+
+.bill-metric-lb i.is-brand {
+  background: var(--brand);
+}
+
+.bill-metric-v {
+  margin-top: 7px;
+  font-family: var(--mono);
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+}
+
+.bill-metric-v small {
+  margin-left: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.bill-metric-sub {
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 明细 ---------- */
+.bill-lines {
+  padding: 0 22px;
+}
+
+.bill-lines-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 15px 0 4px;
+}
+
+.bill-lines-hd b {
   display: flex;
   align-items: center;
   font-size: 13.5px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--d-ink);
+  letter-spacing: 0.03em;
+  color: var(--ink);
 }
 
-.bdash-rent-hd b::before {
+.bill-lines-hd b::before {
   content: "";
   width: 3px;
   height: 13px;
-  border-radius: 2px;
-  background: #245b33;
   margin-right: 8px;
+  border-radius: 2px;
+  background: var(--brand);
 }
 
-.bdash-rent-hd span {
+.bill-lines-hd span {
   margin-left: auto;
   font-size: 10.5px;
-  color: #656e7a;
+  color: var(--ink-3);
 }
 
-.bdash-rent-b {
-  padding: 0 20px 4px;
-}
-
-.bdash-ln {
+.bill-line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 14px;
-  padding: 9px 0;
-  border-bottom: 1px dashed #edf1f5;
+  gap: 18px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #e9edf4;
   font-size: 12.5px;
-  color: #4b5763;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.bill-line span {
+  min-width: 0;
+}
+
+.bill-line span small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+
+.bill-line b {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bill-line.is-disc b {
+  color: var(--green);
+}
+
+.bill-line.is-surcharge b {
+  color: var(--warn);
+}
+
+.bill-line.is-payable,
+.bill-line.is-payable b {
+  color: var(--ink-3);
   font-weight: 600;
 }
 
-.bdash-ln b {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--d-ink);
-}
-
-.bdash-ln.disc b {
-  color: #245b33;
-}
-
-.bdash-ln.cn {
-  padding-top: 10px;
+.bill-line.is-total {
+  align-items: center;
+  margin-top: 2px;
+  padding: 12px 0 4px;
+  border-top: 2px solid var(--ink);
   border-bottom: none;
 }
 
-.bdash-ln.cn b {
-  font-family: inherit;
+.bill-line.is-total span {
+  font-size: 13px;
   font-weight: 800;
-  font-size: 12.5px;
-  letter-spacing: 0.1em;
+  color: var(--ink);
 }
 
-.bdash-calc {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 10px 20px 12px;
-  background: #f7f8fc;
-  border-top: 1px solid #edf0f7;
-  font-size: 11px;
-  color: #656e7a;
-  font-weight: 500;
+.bill-line.is-total b {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: var(--brand);
 }
 
-.bdash-calc b {
+.bill-line.is-upper {
+  padding: 6px 0 2px;
+  border-bottom: none;
+}
+
+.bill-line.is-upper span {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.bill-line.is-upper b {
+  font-family: inherit;
   font-size: 12px;
   font-weight: 700;
-  color: #4b5763;
+  letter-spacing: 0.1em;
+  color: var(--ink);
 }
 
-.bdash-calc i {
-  font-style: normal;
-  color: #b8c2cb;
+/* ---------- 计费口径 ---------- */
+.bill-calc {
+  margin: 12px 22px 18px;
+  padding: 11px 14px;
+  background: #f3f6fc;
+  border: 1px solid #e2e8f4;
+  border-radius: 8px;
+}
+
+.bill-calc-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.bill-calc-lb {
+  margin-right: 2px;
   font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
 }
 
-.bdash-calc .eq {
-  margin-left: auto;
+.bill-calc-main b {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
 }
 
-.bdash-calc .rs {
+.bill-calc-main i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.bill-calc-main i.op {
+  color: #aab3c2;
+}
+
+.bill-calc-main b.rs {
   font-size: 14px;
   font-weight: 800;
-  color: #1a4526;
+  color: var(--brand);
+}
+
+.bill-calc-note {
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1px dashed #dde4f0;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 860px) {
+  .bill-stage {
+    padding: 12px;
+  }
+
+  .bill-hero {
+    padding: 14px 16px 0;
+  }
+
+  .bill-party {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 12px;
+  }
+
+  .bill-amount {
+    text-align: left;
+    min-width: 0;
+  }
+
+  .bill-metas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bill-meta:nth-child(3) {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .bill-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .bill-metric {
+    padding: 12px 16px 13px;
+    border-left: none;
+    border-top: 1px solid #edf1f7;
+  }
+
+  .bill-metric:first-child {
+    border-top: none;
+  }
+
+  .bill-lines {
+    padding: 0 16px;
+  }
+
+  .bill-lines-hd span {
+    display: none;
+  }
+
+  .bill-calc {
+    margin: 12px 16px 16px;
+  }
 }
 
 /* 打印：只保留单据内容 */
