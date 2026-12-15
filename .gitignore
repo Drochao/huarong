@@ -23,3 +23,6 @@ admin-server/target/
 admin-server/data/
 admin-web/node_modules/
 admin-web/dist/
+
+# 部署包产物（本地生成，不入库）
+deploy-output/
