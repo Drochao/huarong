@@ -9,6 +9,9 @@
 # 临时产物
 .trae-html-share-packages/
 .screenshots/
+# 自动上传的原始附件与工作截图（仅 docs/brand、images 里的正式素材入库）
+.attachments/
+screenshots/
 
 # Android 构建产物
 android-app/app/build/
