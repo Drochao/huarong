@@ -1,0 +1,33 @@
+import { reactive } from 'vue'
+import * as authApi from '../api/auth'
+import type { User } from '../api/auth'
+
+export const authState = reactive<{
+  user: User | null
+  loading: boolean
+}>({
+  user: null,
+  loading: false
+})
+
+export async function loadMe(): Promise<User> {
+  const result = await authApi.me()
+  authState.user = result.user
+  return result.user
+}
+
+export async function signIn(username: string, password: string): Promise<User> {
+  const result = await authApi.login(username, password)
+  authState.user = result.user
+  return result.user
+}
+
+export async function signOut(): Promise<void> {
+  authState.loading = true
+  try {
+    await authApi.logout()
+  } finally {
+    authState.user = null
+    authState.loading = false
+  }
+}
