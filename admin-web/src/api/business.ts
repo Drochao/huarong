@@ -547,6 +547,8 @@ export interface Fee {
   createdAt: string
   settleRef: string | null
   settleDate: string | null
+  /** 挂到具体出库单时计入该单「本单杂费」。 */
+  outboundId: number | null
 }
 
 export interface FeeInput {
@@ -558,6 +560,7 @@ export interface FeeInput {
   supplier?: string
   feeDate: string
   note?: string
+  outboundId?: number | null
   clientRequestId?: string
 }
 
@@ -585,6 +588,71 @@ export interface ReconCustomer {
 export interface ReconSummary {
   month: string
   customers: ReconCustomer[]
+}
+
+/** 出库明细一行：系统仓租按费率与免租规则算出，结算金额可一口价覆盖。 */
+export interface ReconLine {
+  outboundId: number
+  outNo: string
+  customerId: number
+  customerName: string
+  warehouseCode: string
+  rateName: string
+  outAt: string
+  volumeCbm: number
+  systemRent: number
+  settleAmount: number
+  diff: number
+  feeTotal: number
+  feeUnpaid: number
+  receivedAmount: number
+  receivedAt: string | null
+  settled: boolean
+  overrideAmount: number | null
+  overrideReason: string
+  overrideBy: string
+  overrideAt: string | null
+  status: string
+}
+
+export interface ReconLineTotals {
+  count: number
+  volumeCbm: number
+  systemRent: number
+  settleAmount: number
+  diff: number
+  feeTotal: number
+  feeUnpaid: number
+  receivedAmount: number
+  unreceived: number
+}
+
+export interface ReconLineList {
+  month: string
+  lines: ReconLine[]
+  totals: ReconLineTotals
+}
+
+export function getReconLines(params: { month: string; customerId?: number }): Promise<ReconLineList> {
+  return api<ReconLineList>(`/api/v1/recon/lines${query({ ...params })}`)
+}
+
+export function setSettleOverride(
+  outboundId: number,
+  payload: { amount: number | null; reason?: string; clientRequestId?: string }
+): Promise<ReconLine> {
+  return send<ReconLine>(`/api/v1/recon/lines/${outboundId}/settle`, 'PATCH', payload)
+}
+
+export function markReceipt(
+  outboundId: number,
+  payload: { amount?: number; clientRequestId?: string }
+): Promise<ReconLine> {
+  return send<ReconLine>(`/api/v1/recon/lines/${outboundId}/receipt`, 'POST', payload)
+}
+
+export function reverseReceipt(outboundId: number): Promise<ReconLine> {
+  return api<ReconLine>(`/api/v1/recon/lines/${outboundId}/receipt`, { method: 'DELETE' })
 }
 
 export interface FeeListParams {
@@ -869,6 +937,48 @@ export function getReportDetail(params: ReportParams): Promise<Page<ReportRow>> 
 
 export function getSettlement(customerId: number, month: string): Promise<Settlement> {
   return api<Settlement>(`/api/v1/reports/settlement${query({ customerId, month })}`)
+}
+
+/** 单张出库单的账单预览数据。 */
+export interface OutboundBill {
+  outboundId: number
+  outNo: string
+  outAt: string
+  status: string
+  customerId: number
+  customerName: string
+  customerAlias: string
+  warehouseCode: string
+  warehouseName: string
+  productName: string
+  containerNo: string
+  markNo: string
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  days: number
+  chargeDays: number
+  billingUnit: string
+  rateName: string
+  unitPrice: number
+  freeDays: number
+  systemRent: number
+  settleAmount: number
+  diff: number
+  overrideReason: string
+  overrideBy: string
+  overrideAt: string | null
+  fees: SettlementFee[]
+  feeTotal: number
+  feeUnpaid: number
+  payableTotal: number
+  total: number
+  receivedAmount: number
+  unreceived: number
+}
+
+export function getOutboundBill(outboundId: number): Promise<OutboundBill> {
+  return api<OutboundBill>(`/api/v1/reports/settlement${query({ outboundId })}`)
 }
 
 // ---------- 账号管理 ----------

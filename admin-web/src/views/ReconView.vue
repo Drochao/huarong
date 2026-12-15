@@ -1,14 +1,9 @@
 <template>
   <div>
     <div class="toolbar">
-      <el-date-picker
-        v-model="month"
-        type="month"
-        value-format="YYYY-MM"
-        placeholder="选择月份"
-        style="width: 150px"
-      />
-      <el-button type="primary" plain @click="loadRecon">查询</el-button>
+      <el-button type="primary" plain :loading="reconLoading || lineLoading" @click="reloadAll">
+        刷新
+      </el-button>
       <span class="grow" />
       <span class="note">共 {{ reconRows.length }} 位客户 · 按月结算</span>
       <el-button v-if="canWrite" type="primary" @click="openCreate">代开杂费</el-button>
@@ -104,6 +99,179 @@
             <div class="empty"><b>该月没有对账数据</b>换个月份再看看</div>
           </template>
         </el-table>
+      </div>
+    </div>
+
+    <el-alert
+      v-if="lineError"
+      :title="lineError"
+      type="error"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    >
+      <el-button size="small" plain class="retry-button" @click="loadLines">重试</el-button>
+    </el-alert>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>出库明细</h2>
+        <span class="hint">系统仓租不可改；一口价调整与收款标记仅办公室可操作</span>
+      </div>
+      <div class="card-b">
+        <div class="filters" style="margin-bottom: 0">
+          <el-date-picker
+            v-model="month"
+            type="month"
+            value-format="YYYY-MM"
+            placeholder="选择月份"
+            style="width: 150px"
+            @change="onMonthChange"
+          />
+          <el-select
+            v-model="lineCustomerId"
+            placeholder="全部客户"
+            clearable
+            filterable
+            style="width: 180px"
+            @change="loadLines"
+          >
+            <el-option
+              v-for="item in customers"
+              :key="item.id"
+              :label="item.name"
+              :value="item.id"
+            />
+          </el-select>
+          <span class="grow" />
+          <span class="muted">
+            {{ lineTotals.count }} 笔 · 已收 {{ money(lineTotals.receivedAmount) }} 元
+          </span>
+          <el-button plain :loading="exporting" :disabled="lineRows.length === 0" @click="exportLines">
+            导出对账单
+          </el-button>
+        </div>
+      </div>
+      <div class="card-b flush">
+        <el-table v-loading="lineLoading" :data="lineRows" size="small">
+          <el-table-column label="出库单" width="172">
+            <template #default="{ row }">
+              <span class="mono">{{ row.outNo }}</span>
+              <span v-if="row.status === 'void'" class="pill bad" style="margin-left: 6px">作废</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
+          <el-table-column label="仓库" width="86">
+            <template #default="{ row }">
+              <span class="pill info">{{ row.warehouseCode }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="计费方式" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.rateName || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="outAt" label="出库日期" width="104" class-name="mono" />
+          <el-table-column label="体积" width="90" align="right">
+            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="系统仓租" width="100" align="right">
+            <template #default="{ row }">{{ money(row.systemRent) }}</template>
+          </el-table-column>
+          <el-table-column label="结算金额" width="110" align="right">
+            <template #default="{ row }">
+              <span class="amount">{{ money(row.settleAmount) }}</span>
+              <div v-if="row.overrideAmount !== null" class="muted">一口价</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="差额" width="106" align="right">
+            <template #default="{ row }">
+              <span v-if="row.diff === 0" class="muted">—</span>
+              <span v-else-if="row.diff > 0" class="diff-down">让利 {{ money(row.diff) }}</span>
+              <span v-else class="diff-up">加收 {{ money(-row.diff) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="本单杂费" width="106" align="right">
+            <template #default="{ row }">
+              <template v-if="row.feeTotal > 0">
+                {{ money(row.feeTotal) }}
+                <div v-if="row.feeUnpaid > 0" class="muted warn-text">
+                  未收 {{ money(row.feeUnpaid) }}
+                </div>
+                <div v-else class="muted">已结清</div>
+              </template>
+              <span v-else class="muted">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="收款" width="114">
+            <template #default="{ row }">
+              <span class="pill" :class="row.settled ? 'ok' : 'wait'">
+                {{ row.settled ? '已收' : '未收' }}
+              </span>
+              <div v-if="row.receivedAt" class="muted">{{ shortTime(row.receivedAt) }}</div>
+              <div v-else-if="!row.settled && row.receivedAmount > 0" class="muted">
+                已收 {{ money(row.receivedAmount) }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="256" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openBill(row)">账单预览</el-button>
+              <el-button
+                v-if="canWrite"
+                link
+                type="primary"
+                :disabled="row.status === 'void'"
+                @click="openOutboundFee(row)"
+              >
+                ＋杂费
+              </el-button>
+              <el-button
+                v-if="canWrite"
+                link
+                type="primary"
+                :disabled="row.status === 'void'"
+                @click="openDeal(row)"
+              >
+                {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
+              </el-button>
+              <template v-if="canWrite">
+                <el-button
+                  v-if="!row.settled"
+                  link
+                  type="success"
+                  :disabled="row.status === 'void'"
+                  @click="openReceipt(row)"
+                >
+                  标记已收
+                </el-button>
+                <el-button
+                  v-if="row.receivedAmount > 0"
+                  link
+                  type="warning"
+                  :disabled="row.status === 'void'"
+                  @click="undoReceipt(row)"
+                >
+                  撤销收款
+                </el-button>
+              </template>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty">
+              <b>该月没有出库明细</b>换个月份或客户筛选再看看
+            </div>
+          </template>
+        </el-table>
+      </div>
+      <div v-if="lineRows.length" class="line-totals">
+        <span>合计（不含作废）</span>
+        <span>出库 <b>{{ lineTotals.count }}</b> 笔</span>
+        <span>体积 <b>{{ measure(lineTotals.volumeCbm) }}</b> m³</span>
+        <span>系统仓租 <b>{{ money(lineTotals.systemRent) }}</b></span>
+        <span>结算金额 <b>{{ money(lineTotals.settleAmount) }}</b></span>
+        <span>差额 <b>{{ money(lineTotals.diff) }}</b></span>
+        <span>本单杂费 <b>{{ money(lineTotals.feeTotal) }}</b></span>
+        <span>未收租金 <b class="unpaid-text">{{ money(lineTotals.unreceived) }}</b></span>
+        <span>杂费未收 <b class="unpaid-text">{{ money(lineTotals.feeUnpaid) }}</b></span>
       </div>
     </div>
 
@@ -226,10 +394,16 @@
       </div>
     </div>
 
-    <el-dialog v-model="createVisible" title="新增杂费" width="540px" :close-on-click-modal="false">
+    <el-dialog v-model="createVisible" :title="createTitle" width="540px" :close-on-click-modal="false">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="90px">
         <el-form-item label="客户" prop="customerId">
-          <el-select v-model="createForm.customerId" placeholder="请选择客户" filterable style="width: 100%">
+          <el-select
+            v-model="createForm.customerId"
+            placeholder="请选择客户"
+            filterable
+            :disabled="!!createForm.outboundId"
+            style="width: 100%"
+          >
             <el-option
               v-for="item in customers"
               :key="item.id"
@@ -237,6 +411,10 @@
               :value="item.id"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="createForm.outboundId" label="关联出库单">
+          <span class="mono">{{ createOutboundNo }}</span>
+          <span class="muted" style="margin-left: 6px">计入本单杂费</span>
         </el-form-item>
         <el-form-item label="类别" prop="category">
           <el-select v-model="createForm.category" style="width: 100%">
@@ -322,6 +500,181 @@
         </div>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="billVisible" title="账单预览" width="760px" :close-on-click-modal="false">
+      <div v-loading="billLoading" class="bill-body">
+        <el-alert
+          v-if="billError"
+          :title="billError"
+          type="error"
+          :closable="false"
+          show-icon
+          class="page-alert"
+        >
+          <el-button size="small" plain class="retry-button" @click="loadBill">重试</el-button>
+        </el-alert>
+        <template v-if="bill">
+          <div class="bill-head">
+            <div>
+              <h3>{{ bill.customerName }}</h3>
+              <div class="muted">
+                {{ bill.customerAlias || '—' }} · {{ bill.productName }} · 柜号
+                {{ bill.containerNo || '—' }} · 唛头 {{ bill.markNo || '—' }}
+              </div>
+            </div>
+            <div class="bill-no">
+              <span class="mono">{{ bill.outNo }}</span>
+              <div>{{ bill.outAt }} · {{ bill.warehouseCode }} {{ bill.warehouseName }}</div>
+              <span v-if="bill.status === 'void'" class="pill bad">已作废</span>
+            </div>
+          </div>
+
+          <div class="bill-section">仓租明细</div>
+          <el-table :data="billRentRows" size="small" border>
+            <el-table-column prop="productName" label="品名" min-width="120" />
+            <el-table-column prop="boxes" label="箱数" width="72" align="right" />
+            <el-table-column label="体积" width="92" align="right">
+              <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+            </el-table-column>
+            <el-table-column label="计费方式" min-width="110">
+              <template #default="{ row }">{{ row.rateName || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="单价" width="84" align="right">
+              <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+            </el-table-column>
+            <el-table-column prop="chargeDays" label="计费天数" width="86" align="right" />
+            <el-table-column label="仓租" width="96" align="right">
+              <template #default="{ row }">
+                <span class="amount">{{ money(row.rent) }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="muted" style="margin-top: 6px">
+            单价 {{ money(bill.unitPrice) }} 元 · 免租 {{ bill.freeDays }} 天 · 实际存放
+            {{ bill.days }} 天 · 计费 {{ bill.chargeDays }} 天
+          </div>
+
+          <div class="bill-section">杂费明细</div>
+          <el-table :data="bill.fees" size="small" border>
+            <el-table-column prop="feeNo" label="单号" width="154" class-name="mono" />
+            <el-table-column prop="item" label="费用项目" min-width="120" show-overflow-tooltip />
+            <el-table-column label="方向" width="72">
+              <template #default="{ row }">
+                {{ row.direction === 'payable' ? '应付' : '应收' }}
+              </template>
+            </el-table-column>
+            <el-table-column label="金额" width="96" align="right">
+              <template #default="{ row }">{{ money(row.amount) }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="82">
+              <template #default="{ row }">
+                {{ row.paid === 1 ? '已结清' : row.paidAmount > 0 ? '部分' : '未结' }}
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty">本单暂无杂费</div>
+            </template>
+          </el-table>
+
+          <div class="bill-section">合计</div>
+          <div class="bill-grid">
+            <div><span class="lb">系统仓租</span><b>{{ money(bill.systemRent) }} 元</b></div>
+            <div><span class="lb">结算金额</span><b>{{ money(bill.settleAmount) }} 元</b></div>
+            <div><span class="lb">差额</span><b>{{ money(bill.diff) }} 元</b></div>
+            <div><span class="lb">应收杂费</span><b>{{ money(bill.feeTotal) }} 元</b></div>
+            <div><span class="lb">应付杂费</span><b>{{ money(bill.payableTotal) }} 元</b></div>
+            <div><span class="lb">应收合计</span><b>{{ money(bill.total) }} 元</b></div>
+            <div><span class="lb">已收</span><b>{{ money(bill.receivedAmount) }} 元</b></div>
+            <div>
+              <span class="lb">未收</span>
+              <b :class="bill.unreceived > 0 ? 'unpaid-text' : ''">{{ money(bill.unreceived) }} 元</b>
+            </div>
+          </div>
+          <div v-if="bill.overrideReason" class="bill-override muted">
+            一口价 {{ money(bill.settleAmount) }} 元 · 原因：{{ bill.overrideReason }} · 操作人
+            {{ bill.overrideBy || '—' }} {{ shortTime(bill.overrideAt) }}
+          </div>
+        </template>
+        <div v-else-if="!billLoading && !billError" class="empty"><b>暂无账单数据</b></div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="billVisible = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="dealVisible" title="改一口价" width="480px" :close-on-click-modal="false">
+      <el-form ref="dealFormRef" :model="dealForm" :rules="dealRules" label-width="96px">
+        <el-form-item label="出库单">
+          <span class="mono">{{ dealingLine?.outNo }}</span>
+        </el-form-item>
+        <el-form-item label="系统仓租">
+          <span class="amount">{{ money(dealingLine?.systemRent ?? 0) }} 元</span>
+        </el-form-item>
+        <el-form-item label="结算金额" prop="amount">
+          <el-input-number
+            v-model="dealForm.amount"
+            :min="0"
+            :precision="2"
+            :step="10"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="调整原因" prop="reason">
+          <el-input
+            v-model="dealForm.reason"
+            placeholder="请填写调整原因，如 老客户让利"
+            maxlength="128"
+          />
+        </el-form-item>
+        <el-form-item v-if="dealingLine?.overrideAmount != null" label="当前一口价">
+          <span class="amount">{{ money(dealingLine?.settleAmount ?? 0) }} 元</span>
+          <el-button link type="primary" :loading="submitting" @click="restoreSettle">
+            恢复系统金额
+          </el-button>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dealVisible = false">取消</el-button>
+          <el-button type="primary" :loading="submitting" @click="submitDeal">确认调整</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="receiptVisible" title="标记已收" width="460px" :close-on-click-modal="false">
+      <el-form ref="receiptFormRef" :model="receiptForm" :rules="receiptRules" label-width="96px">
+        <el-form-item label="出库单">
+          <span class="mono">{{ receiptingLine?.outNo }}</span>
+        </el-form-item>
+        <el-form-item label="结算金额">
+          <span class="amount">{{ money(receiptingLine?.settleAmount ?? 0) }} 元</span>
+        </el-form-item>
+        <el-form-item label="未收金额">
+          <span class="amount">{{ money(receiptOutstanding) }} 元</span>
+        </el-form-item>
+        <el-form-item label="本次收款" prop="amount">
+          <el-input-number
+            v-model="receiptForm.amount"
+            :min="0.01"
+            :max="receiptOutstanding"
+            :precision="2"
+            :step="10"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <div class="muted" style="padding-left: 96px">
+          允许部分收款；默认按未收金额收清。
+        </div>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="receiptVisible = false">取消</el-button>
+          <el-button type="primary" :loading="submitting" @click="submitReceipt">确认收款</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -332,18 +685,26 @@ import type { FormInstance, FormRules } from 'element-plus'
 import {
   adjustFee,
   createFee,
+  getOutboundBill,
+  getReconLines,
   getReconSummary,
   listCustomers,
   listFees,
+  markReceipt,
+  reverseReceipt,
+  setSettleOverride,
   settleFee,
   updateFee,
   type Customer,
   type Fee,
   type FeeInput,
-  type ReconCustomer
+  type OutboundBill,
+  type ReconCustomer,
+  type ReconLine,
+  type ReconLineTotals
 } from '../api/business'
 import { hasPermission } from '../stores/auth'
-import { errorMessage, money, monthText, newRequestId, todayText } from '../utils/format'
+import { errorMessage, measure, money, monthText, newRequestId, todayText } from '../utils/format'
 
 const canWrite = computed(() => hasPermission('recon:write'))
 
@@ -366,6 +727,83 @@ const reconTotals = computed(() => {
     max: Math.max(0, ...rows.map((row) => row.total))
   }
 })
+
+// ---- 出库明细 ----
+const lineRows = ref<ReconLine[]>([])
+const lineLoading = ref(false)
+const lineError = ref('')
+const lineCustomerId = ref<number | undefined>(undefined)
+const lineTotals = ref<ReconLineTotals>(emptyLineTotals())
+const exporting = ref(false)
+
+function emptyLineTotals(): ReconLineTotals {
+  return {
+    count: 0,
+    volumeCbm: 0,
+    systemRent: 0,
+    settleAmount: 0,
+    diff: 0,
+    feeTotal: 0,
+    feeUnpaid: 0,
+    receivedAmount: 0,
+    unreceived: 0
+  }
+}
+
+const billVisible = ref(false)
+const billLoading = ref(false)
+const billError = ref('')
+const bill = ref<OutboundBill | null>(null)
+const billOutboundId = ref<number | null>(null)
+
+const billRentRows = computed(() => {
+  const data = bill.value
+  if (!data) return []
+  return [
+    {
+      productName: data.productName,
+      boxes: data.boxes,
+      volumeCbm: data.volumeCbm,
+      rateName: data.rateName,
+      unitPrice: data.unitPrice,
+      chargeDays: data.chargeDays,
+      rent: data.systemRent
+    }
+  ]
+})
+
+const dealVisible = ref(false)
+const dealingLine = ref<ReconLine | null>(null)
+const dealFormRef = ref<FormInstance>()
+const dealRequestId = ref(newRequestId())
+const dealForm = reactive({ amount: 0, reason: '' })
+const dealRules: FormRules = {
+  amount: [{ required: true, message: '请输入结算金额', trigger: 'blur' }],
+  reason: [{ required: true, message: '请填写调整原因', trigger: 'blur' }]
+}
+
+const receiptVisible = ref(false)
+const receiptingLine = ref<ReconLine | null>(null)
+const receiptFormRef = ref<FormInstance>()
+const receiptRequestId = ref(newRequestId())
+const receiptForm = reactive({ amount: 0 })
+const receiptRules: FormRules = {
+  amount: [{ required: true, message: '请输入本次收款金额', trigger: 'blur' }]
+}
+const receiptOutstanding = computed(() =>
+  round2((receiptingLine.value?.settleAmount ?? 0) - (receiptingLine.value?.receivedAmount ?? 0))
+)
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function shortTime(value: string | null | undefined): string {
+  if (!value) return ''
+  return value.replace('T', ' ').slice(0, 16)
+}
+
+const createOutboundNo = ref('')
 
 const customers = ref<Customer[]>([])
 
@@ -401,8 +839,10 @@ const createForm = reactive<FeeInput>({
   direction: 'receivable',
   supplier: '',
   feeDate: todayText(),
-  note: ''
+  note: '',
+  outboundId: null
 })
+const createTitle = computed(() => (createForm.outboundId ? '新增本单杂费' : '新增杂费'))
 const createRules: FormRules = {
   customerId: [{ required: true, message: '请选择客户', trigger: 'change' }],
   category: [{ required: true, message: '请选择类别', trigger: 'change' }],
@@ -538,6 +978,240 @@ function onFeeSizeChange(value: number) {
   void loadFees()
 }
 
+async function loadLines() {
+  lineLoading.value = true
+  lineError.value = ''
+  try {
+    const result = await getReconLines({
+      month: month.value,
+      customerId: lineCustomerId.value
+    })
+    lineRows.value = result.lines
+    lineTotals.value = result.totals
+  } catch (e) {
+    lineRows.value = []
+    lineTotals.value = emptyLineTotals()
+    lineError.value = errorMessage(e, '出库明细加载失败')
+    ElMessage.error(lineError.value)
+  } finally {
+    lineLoading.value = false
+  }
+}
+
+/** 切月只重取数据，不整页刷新。 */
+function onMonthChange() {
+  void Promise.all([loadRecon(), loadLines()])
+}
+
+function reloadAll() {
+  void Promise.all([loadRecon(), loadLines()])
+}
+
+function csvCell(value: string | number): string {
+  const text = String(value ?? '')
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+async function exportLines() {
+  if (lineRows.value.length === 0) {
+    ElMessage.warning('当前筛选条件没有可导出的出库明细')
+    return
+  }
+  exporting.value = true
+  try {
+    const header = [
+      '出库单',
+      '客户',
+      '仓库',
+      '计费方式',
+      '出库日期',
+      '体积(m³)',
+      '系统仓租',
+      '结算金额',
+      '差额',
+      '本单杂费',
+      '收款状态',
+      '收款时间',
+      '状态'
+    ]
+    const rows = lineRows.value.map((row) =>
+      [
+        row.outNo,
+        row.customerName,
+        row.warehouseCode,
+        row.rateName,
+        row.outAt,
+        measure(row.volumeCbm),
+        money(row.systemRent),
+        money(row.settleAmount),
+        money(row.diff),
+        money(row.feeTotal),
+        row.settled ? '已收' : '未收',
+        shortTime(row.receivedAt),
+        row.status === 'void' ? '作废' : '生效'
+      ]
+        .map(csvCell)
+        .join(',')
+    )
+    const blob = new Blob([`\ufeff${[header.map(csvCell).join(','), ...rows].join('\r\n')}`], {
+      type: 'text/csv;charset=utf-8;'
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `对账单_${month.value}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    ElMessage.success(`已导出 ${lineRows.value.length} 条出库明细`)
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '导出失败'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+function openBill(row: ReconLine) {
+  billVisible.value = true
+  bill.value = null
+  billError.value = ''
+  billOutboundId.value = row.outboundId
+  void loadBill()
+}
+
+async function loadBill() {
+  if (!billOutboundId.value) return
+  billLoading.value = true
+  billError.value = ''
+  try {
+    bill.value = await getOutboundBill(billOutboundId.value)
+  } catch (e) {
+    bill.value = null
+    billError.value = errorMessage(e, '账单预览加载失败')
+  } finally {
+    billLoading.value = false
+  }
+}
+
+function openDeal(row: ReconLine) {
+  dealingLine.value = row
+  dealForm.amount = row.settleAmount
+  dealForm.reason = ''
+  dealRequestId.value = newRequestId()
+  dealFormRef.value?.clearValidate()
+  dealVisible.value = true
+}
+
+async function submitDeal() {
+  if (!dealFormRef.value || !dealingLine.value) return
+  const valid = await dealFormRef.value.validate().catch(() => false)
+  if (!valid) return
+  submitting.value = true
+  try {
+    const line = await setSettleOverride(dealingLine.value.outboundId, {
+      amount: dealForm.amount,
+      reason: dealForm.reason,
+      clientRequestId: dealRequestId.value
+    })
+    ElMessage.success(
+      `结算金额已改为 ${money(line.settleAmount)} 元，重算差额 ${money(line.diff)} 元`
+    )
+    dealVisible.value = false
+    await Promise.all([loadLines(), loadRecon()])
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '调整失败'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function restoreSettle() {
+  if (!dealingLine.value) return
+  submitting.value = true
+  try {
+    const line = await setSettleOverride(dealingLine.value.outboundId, {
+      amount: null,
+      clientRequestId: newRequestId()
+    })
+    ElMessage.success(`已恢复系统仓租 ${money(line.settleAmount)} 元`)
+    dealVisible.value = false
+    await Promise.all([loadLines(), loadRecon()])
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '恢复失败'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openReceipt(row: ReconLine) {
+  receiptingLine.value = row
+  receiptForm.amount = Math.max(0.01, round2(row.settleAmount - row.receivedAmount))
+  receiptRequestId.value = newRequestId()
+  receiptFormRef.value?.clearValidate()
+  receiptVisible.value = true
+}
+
+async function submitReceipt() {
+  if (!receiptFormRef.value || !receiptingLine.value) return
+  const valid = await receiptFormRef.value.validate().catch(() => false)
+  if (!valid) return
+  submitting.value = true
+  try {
+    const line = await markReceipt(receiptingLine.value.outboundId, {
+      amount: receiptForm.amount,
+      clientRequestId: receiptRequestId.value
+    })
+    const outstanding = round2(line.settleAmount - line.receivedAmount)
+    ElMessage.success(
+      outstanding <= 0
+        ? `出库单 ${line.outNo} 已收清`
+        : `已收 ${money(receiptForm.amount)} 元，未收 ${money(outstanding)} 元`
+    )
+    receiptVisible.value = false
+    await Promise.all([loadLines(), loadRecon()])
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '标记收款失败'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function undoReceipt(row: ReconLine) {
+  try {
+    await ElMessageBox.confirm(`确认撤销出库单「${row.outNo}」的全部收款记录？`, '撤销收款', {
+      type: 'warning',
+      confirmButtonText: '确认撤销',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await reverseReceipt(row.outboundId)
+    ElMessage.success('收款已撤销')
+    await Promise.all([loadLines(), loadRecon()])
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '撤销失败'))
+  }
+}
+
+function openOutboundFee(row: ReconLine) {
+  createForm.customerId = row.customerId
+  createForm.category = 'other'
+  createForm.item = ''
+  createForm.amount = 0
+  createForm.direction = 'receivable'
+  createForm.supplier = ''
+  createForm.feeDate = row.outAt
+  createForm.note = ''
+  createForm.outboundId = row.outboundId
+  createOutboundNo.value = row.outNo
+  createRequestId.value = newRequestId()
+  createFormRef.value?.clearValidate()
+  createVisible.value = true
+}
+
 function openCreate() {
   createForm.customerId = customers.value[0]?.id ?? 0
   createForm.category = 'other'
@@ -547,6 +1221,8 @@ function openCreate() {
   createForm.supplier = ''
   createForm.feeDate = todayText()
   createForm.note = ''
+  createForm.outboundId = null
+  createOutboundNo.value = ''
   createRequestId.value = newRequestId()
   createFormRef.value?.clearValidate()
   createVisible.value = true
@@ -561,7 +1237,7 @@ async function submitCreate() {
     const fee = await createFee({ ...createForm, clientRequestId: createRequestId.value })
     ElMessage.success(`杂费 ${fee.feeNo} 已创建`)
     createVisible.value = false
-    await Promise.all([loadFees(), loadRecon()])
+    await Promise.all([loadFees(), loadRecon(), loadLines()])
   } catch (e) {
     ElMessage.error(errorMessage(e, '杂费创建失败'))
   } finally {
@@ -583,7 +1259,7 @@ async function markPaid(row: Fee) {
   try {
     await updateFee(row.id, { paid: true })
     ElMessage.success(`已标记为${action}`)
-    await Promise.all([loadFees(), loadRecon()])
+    await Promise.all([loadFees(), loadRecon(), loadLines()])
   } catch (e) {
     ElMessage.error(errorMessage(e, '标记失败'))
   }
@@ -615,7 +1291,7 @@ async function submitSettle() {
         : `已核销 ${money(settleForm.amount)} 元，剩余 ${money(fee.amount - fee.paidAmount)} 元`
     )
     settleVisible.value = false
-    await Promise.all([loadFees(), loadRecon()])
+    await Promise.all([loadFees(), loadRecon(), loadLines()])
   } catch (e) {
     ElMessage.error(errorMessage(e, '核销失败'))
   } finally {
@@ -640,7 +1316,7 @@ async function submitAdjust() {
     await adjustFee(adjustingFee.value.id, { ...adjustForm })
     ElMessage.success('金额已调整')
     adjustVisible.value = false
-    await Promise.all([loadFees(), loadRecon()])
+    await Promise.all([loadFees(), loadRecon(), loadLines()])
   } catch (e) {
     ElMessage.error(errorMessage(e, '调整失败'))
   } finally {
@@ -651,6 +1327,7 @@ async function submitAdjust() {
 onMounted(() => {
   void loadCustomers()
   void loadRecon()
+  void loadLines()
   void loadFees()
 })
 </script>
@@ -659,5 +1336,87 @@ onMounted(() => {
 .unpaid-text {
   color: var(--danger);
   font-weight: 600;
+}
+
+.diff-down {
+  color: var(--brand);
+}
+
+.diff-up {
+  color: var(--warn);
+}
+
+.warn-text {
+  color: var(--warn);
+}
+
+.line-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.line-totals b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-body {
+  min-height: 120px;
+}
+
+.bill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.bill-head h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.bill-no {
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.bill-section {
+  margin: 14px 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.bill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  padding: 10px 0;
+}
+
+.bill-grid .lb {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.bill-grid b {
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-override {
+  padding-top: 8px;
 }
 </style>

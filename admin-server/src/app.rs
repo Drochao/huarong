@@ -114,6 +114,15 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/stocktakes/{id}/void", post(stock::void_stocktake))
         // 对账与杂费
         .route("/api/v1/recon/summary", get(finance::recon_summary))
+        .route("/api/v1/recon/lines", get(finance::recon_lines))
+        .route(
+            "/api/v1/recon/lines/{outbound_id}/settle",
+            patch(finance::set_settle_override),
+        )
+        .route(
+            "/api/v1/recon/lines/{outbound_id}/receipt",
+            post(finance::add_receipt).delete(finance::reverse_receipt),
+        )
         .route(
             "/api/v1/fees",
             get(finance::list_fees).post(finance::create_fee),

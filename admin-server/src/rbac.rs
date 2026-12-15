@@ -118,6 +118,16 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         }
         // 对账与杂费
         ("GET", ["api", "v1", "recon", "summary"]) => Requirement::Permission("recon:view"),
+        ("GET", ["api", "v1", "recon", "lines"]) => Requirement::Permission("recon:view"),
+        ("PATCH", ["api", "v1", "recon", "lines", _, "settle"]) => {
+            Requirement::Permission("recon:write")
+        }
+        ("POST", ["api", "v1", "recon", "lines", _, "receipt"]) => {
+            Requirement::Permission("recon:write")
+        }
+        ("DELETE", ["api", "v1", "recon", "lines", _, "receipt"]) => {
+            Requirement::Permission("recon:write")
+        }
         ("GET", ["api", "v1", "fees"]) => Requirement::Permission("recon:view"),
         ("POST", ["api", "v1", "fees"]) => Requirement::Permission("recon:write"),
         ("PATCH", ["api", "v1", "fees", _]) => Requirement::Permission("recon:write"),
@@ -209,6 +219,22 @@ mod tests {
         assert_eq!(
             required_permission(&Method::PATCH, "/api/v1/slots/9"),
             Requirement::Permission("slot:write")
+        );
+        assert_eq!(
+            required_permission(&Method::GET, "/api/v1/recon/lines"),
+            Requirement::Permission("recon:view")
+        );
+        assert_eq!(
+            required_permission(&Method::PATCH, "/api/v1/recon/lines/12/settle"),
+            Requirement::Permission("recon:write")
+        );
+        assert_eq!(
+            required_permission(&Method::POST, "/api/v1/recon/lines/12/receipt"),
+            Requirement::Permission("recon:write")
+        );
+        assert_eq!(
+            required_permission(&Method::DELETE, "/api/v1/recon/lines/12/receipt"),
+            Requirement::Permission("recon:write")
         );
         assert_eq!(
             required_permission(&Method::PATCH, "/api/v1/warehouses/3"),
