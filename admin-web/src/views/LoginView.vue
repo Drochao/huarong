@@ -1,7 +1,7 @@
 ﻿<template>
   <div class="login-page">
     <div class="login-card">
-      <div class="brand-mark">华荣仓储</div>
+      <img :src="logoOnLight" alt="GLORY 华荣物流" class="login-logo" width="188" height="82" />
       <h1>运营后台</h1>
       <p class="muted">仓库 · 仓租 · 对账一站管理</p>
 
@@ -68,6 +68,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { signIn } from '../stores/auth'
 import { ApiError } from '../api/http'
+import logoOnLight from '../assets/brand/logo-on-light.png'
 
 const REMEMBER_KEY = 'huarong_remember_username'
 const REMEMBER_AT = 'huarong_remember_at'
