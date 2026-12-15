@@ -3,41 +3,92 @@
    设计基线：仓库后台管理系统原型.html（:root 变量与组件样式）
    ============================================================ */
 :root {
+  /* ---------- 品牌色 ----------
+     取自 logo 实际像素：主色 #0C155A / #0E1658（GLORY 字标与上弧箭头），
+     辅助墨绿 #1F2D1A（左下弧箭头，原图仅 194×110，暗部被压黑，取色后按同色相提亮至可用亮度）。
+     详见 docs/UI设计规范.md */
+  --brand: #0c1b55; /* 主色 深藏青：侧栏、主按钮、链接、选中态 */
+  --brand-strong: #091240; /* 主色深阶：active / 按下 */
+  --brand-soft: #e9edf8; /* 主色浅底：选中背景、胶囊底色 */
+  --brand-line: #c9d3ec; /* 主色浅底描边 */
+  --green: #245b33; /* 辅助色 墨绿：强调、成功态 */
+  --green-strong: #1a4526;
+  --green-soft: #e7f0e9;
+  --accent: #1f4a9e; /* 信息蓝：主色同族提亮，仅用于信息类提示 */
+  --accent-soft: #eaeef8;
+  --accent-line: #c6d2ea;
+  --warn: #9c5c00; /* 警告：沿用语义色，压暗至 AA */
+  --warn-soft: #fdf4e3;
+  --warn-line: #eddcb8;
+  --danger: #c0392b;
+  --danger-soft: #fdecea;
+  --danger-line: #f0cfca;
+
+  /* ---------- 中性色 ---------- */
   --bg: #f4f6f9;
   --panel: #ffffff;
   --line: #e4e8ef;
   --line-soft: #eef1f6;
   --ink: #151a21;
   --ink-2: #5b6572;
-  --ink-3: #8b95a3;
-  --brand: #0f6b4f;
-  --brand-soft: #e6f4ee;
-  --accent: #1f5fd0;
-  --accent-soft: #eaf0fc;
-  --warn: #b26a00;
-  --warn-soft: #fdf4e3;
-  --danger: #c0392b;
-  --danger-soft: #fdecea;
-  --nav: #0f1720;
-  --nav-2: #18222e;
+  --ink-3: #656e7a;
+
+  /* ---------- 侧栏（深藏青） ---------- */
+  --nav: #070f38;
+  --nav-2: #131c4e;
+  --nav-on: #1c3a8c;
+  --nav-ink: #b4c1d4;
+  --nav-ink-2: #8e9db1;
+  --nav-line: rgba(255, 255, 255, 0.09);
+
   --mono: "SF Mono", Menlo, Consolas, monospace;
 
-  /* Element Plus 主题覆盖：主色换成原型的仓储绿 */
-  --el-color-primary: #0f6b4f;
-  --el-color-primary-light-3: #3d8a72;
-  --el-color-primary-light-5: #6aa992;
-  --el-color-primary-light-7: #9cc7b8;
-  --el-color-primary-light-8: #c3ded4;
-  --el-color-primary-light-9: #e6f4ee;
-  --el-color-primary-dark-2: #0b5340;
-  --el-color-success: #0f6b4f;
-  --el-color-warning: #b26a00;
+  /* Element Plus 主题覆盖：主色 = logo 深藏青，成功 = logo 墨绿 */
+  --el-color-primary: #0c1b55;
+  --el-color-primary-light-3: #555f88;
+  --el-color-primary-light-5: #868daa;
+  --el-color-primary-light-7: #b6bbcc;
+  --el-color-primary-light-8: #ced1dd;
+  --el-color-primary-light-9: #e7e8ee;
+  --el-color-primary-dark-2: #091240;
+  --el-color-success: #245b33;
+  --el-color-success-light-3: #668c70;
+  --el-color-success-light-5: #92ad99;
+  --el-color-success-light-7: #bdcec2;
+  --el-color-success-light-8: #d3ded6;
+  --el-color-success-light-9: #e9efeb;
+  --el-color-success-dark-2: #1a4526;
+  --el-color-warning: #9c5c00;
+  --el-color-warning-light-3: #ba8d4d;
+  --el-color-warning-light-5: #cdad80;
+  --el-color-warning-light-7: #e1ceb3;
+  --el-color-warning-light-8: #ebdecc;
+  --el-color-warning-light-9: #f5efe6;
+  --el-color-warning-dark-2: #7c4a00;
   --el-color-danger: #c0392b;
+  --el-color-danger-light-3: #d3746b;
+  --el-color-danger-light-5: #df9c96;
+  --el-color-danger-light-7: #ecc4c1;
+  --el-color-danger-light-8: #f2d6d4;
+  --el-color-danger-light-9: #f8e8e7;
+  --el-color-danger-dark-2: #9c2d22;
   --el-color-error: #c0392b;
-  --el-color-info: #8b95a3;
+  --el-color-error-light-3: #d3746b;
+  --el-color-error-light-5: #df9c96;
+  --el-color-error-light-7: #ecc4c1;
+  --el-color-error-light-8: #f2d6d4;
+  --el-color-error-light-9: #f8e8e7;
+  --el-color-error-dark-2: #9c2d22;
+  --el-color-info: #656e7a;
+  --el-color-info-light-3: #979ea7;
+  --el-color-info-light-5: #b5bac0;
+  --el-color-info-light-7: #d3d6da;
+  --el-color-info-light-8: #e1e3e6;
+  --el-color-info-light-9: #f0f1f3;
+  --el-color-info-dark-2: #565d66;
   --el-text-color-primary: #151a21;
   --el-text-color-regular: #5b6572;
-  --el-text-color-secondary: #8b95a3;
+  --el-text-color-secondary: #656e7a;
   --el-text-color-placeholder: #a8b1bd;
   --el-border-color: #e4e8ef;
   --el-border-color-light: #eef1f6;
@@ -107,8 +158,8 @@ code {
   justify-content: center;
   padding: 24px;
   background:
-    radial-gradient(circle at 12% 18%, rgba(15, 107, 79, 0.12), transparent 34%),
-    radial-gradient(circle at 88% 82%, rgba(31, 95, 208, 0.1), transparent 32%),
+    radial-gradient(circle at 12% 18%, rgba(12, 27, 85, 0.12), transparent 34%),
+    radial-gradient(circle at 88% 82%, rgba(36, 91, 51, 0.1), transparent 32%),
     var(--bg);
 }
 
@@ -127,19 +178,13 @@ code {
   max-width: 500px;
 }
 
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  margin-bottom: 16px;
-  border-radius: 20px;
-  background: var(--brand-soft);
-  border: 1px solid #cfe9dd;
-  color: var(--brand);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+/* 登录卡品牌标识：彩色版 logo（透明底），按原图比例显示 */
+.login-logo {
+  display: block;
+  width: 188px;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 18px;
 }
 
 .login-card h1 {
@@ -206,31 +251,39 @@ code {
 .side {
   flex: 0 0 216px;
   background: var(--nav);
-  color: #aeb9c7;
+  color: var(--nav-ink);
   display: flex;
   flex-direction: column;
   padding: 20px 12px 14px;
 }
 
 .logo {
-  padding: 0 10px 20px;
-  border-bottom: 1px solid #22303d;
+  padding: 0 10px 18px;
+  border-bottom: 1px solid var(--nav-line);
   margin-bottom: 14px;
 }
 
-.logo b {
+/* 侧栏品牌标识：深底反白版，宽度固定、高度按 183:80 原比例 */
+.logo img {
   display: block;
-  color: #fff;
-  font-size: 16px;
-  letter-spacing: 0.03em;
+  width: 152px;
+  max-width: 100%;
+  height: auto;
+}
+
+/* 窄屏使用的图形标记（双箭头），宽高按 50:80 原比例 */
+.logo .logo-mark {
+  display: none;
+  width: 30px;
+  height: 48px;
 }
 
 .logo small {
   display: block;
   font-size: 10px;
   letter-spacing: 0.18em;
-  color: #66778a;
-  margin-top: 3px;
+  color: var(--nav-ink-2);
+  margin-top: 6px;
 }
 
 .nav {
@@ -255,7 +308,7 @@ code {
   cursor: pointer;
   background: none;
   border: none;
-  color: #a9b6c6;
+  color: var(--nav-ink);
   font-size: 13px;
   padding: 9px 12px;
   border-radius: 7px;
@@ -272,19 +325,21 @@ code {
 
 .nav button:hover {
   background: var(--nav-2);
-  color: #e6edf5;
+  color: #fff;
 }
 
+/* 选中态：主色提亮一阶 + 左侧指示条，深底上仍可辨识 */
 .nav button.on {
-  background: var(--brand);
+  background: var(--nav-on);
   color: #fff;
   font-weight: 600;
+  box-shadow: inset 3px 0 0 0 #8fa4e8;
 }
 
 .side-foot {
   margin-top: auto;
   padding: 12px 10px 0;
-  border-top: 1px solid #22303d;
+  border-top: 1px solid var(--nav-line);
 }
 
 .who {
@@ -297,7 +352,7 @@ code {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--brand);
+  background: var(--nav-on);
   color: #fff;
   display: flex;
   align-items: center;
@@ -317,7 +372,7 @@ code {
 .who span {
   display: block;
   font-size: 10.5px;
-  color: #66778a;
+  color: var(--nav-ink-2);
 }
 
 .side-links {
@@ -331,10 +386,10 @@ code {
   flex: 1 1 0;
   text-align: center;
   font-size: 11px;
-  color: #7c8b9d;
+  color: var(--nav-ink-2);
   text-decoration: none;
   background: none;
-  border: 1px solid #22303d;
+  border: 1px solid var(--nav-line);
   border-radius: 6px;
   padding: 4px 0;
   cursor: pointer;
@@ -343,8 +398,8 @@ code {
 
 .side-links a:hover,
 .side-links button:hover {
-  color: #e6edf5;
-  border-color: #354657;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .main {
@@ -395,7 +450,7 @@ code {
   font-weight: 600;
   color: var(--brand);
   background: var(--brand-soft);
-  border: 1px solid #cfe9dd;
+  border: 1px solid var(--brand-line);
   border-radius: 20px;
   padding: 3px 10px;
   cursor: default;
@@ -405,7 +460,7 @@ code {
 .role-pill.clerk {
   color: var(--accent);
   background: var(--accent-soft);
-  border-color: #d5e2f8;
+  border-color: var(--accent-line);
 }
 
 .bell {
@@ -516,7 +571,7 @@ code {
 }
 
 .kpi .sub b {
-  color: var(--brand);
+  color: var(--green);
   font-weight: 600;
 }
 
@@ -561,7 +616,7 @@ code {
 .card-h .more {
   margin-left: auto;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--brand);
   cursor: pointer;
   background: none;
   border: none;
@@ -671,8 +726,8 @@ code {
 
 .pill.ok,
 .pill.success {
-  background: var(--brand-soft);
-  color: var(--brand);
+  background: var(--green-soft);
+  color: var(--green);
 }
 
 .pill.wait,
@@ -787,7 +842,7 @@ code {
   margin-left: auto;
   align-self: center;
   font-size: 11.5px;
-  color: var(--accent);
+  color: var(--brand);
   cursor: pointer;
   background: none;
   border: none;
@@ -922,8 +977,20 @@ code {
   font-weight: 600;
 }
 
+/* 深藏青主按钮的 hover / active 用同族微调，避免 Element Plus 默认 light-3 跳色过大 */
+.el-button--primary:not(.is-disabled):not(.is-plain):hover,
+.el-button--primary:not(.is-disabled):not(.is-plain):focus-visible {
+  background: #1a2f74;
+  border-color: #1a2f74;
+}
+
+.el-button--primary:not(.is-disabled):not(.is-plain):active {
+  background: var(--brand-strong);
+  border-color: var(--brand-strong);
+}
+
 .el-button.is-link {
-  color: var(--accent);
+  color: var(--brand);
   font-size: 12.5px;
   height: auto;
   padding: 0;
@@ -935,7 +1002,7 @@ code {
 }
 
 .el-button.is-link.el-button--success {
-  color: var(--brand);
+  color: var(--green);
 }
 
 .el-input__wrapper,
@@ -956,7 +1023,7 @@ code {
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused,
 .el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px #9db8e8 inset, 0 0 0 3px rgba(31, 95, 208, 0.08);
+  box-shadow: 0 0 0 1px #7e8fc0 inset, 0 0 0 3px rgba(12, 27, 85, 0.1);
 }
 
 .el-input__inner,
@@ -1126,9 +1193,9 @@ code {
 }
 
 .el-tag--success.el-tag--light {
-  background: var(--brand-soft);
+  background: var(--green-soft);
   border-color: transparent;
-  color: var(--brand);
+  color: var(--green);
 }
 
 .el-tag--warning.el-tag--light {
@@ -1287,7 +1354,7 @@ code {
 }
 
 .el-step__title.is-success {
-  color: var(--brand);
+  color: var(--green);
 }
 
 .el-step__head.is-process {
@@ -1296,8 +1363,8 @@ code {
 }
 
 .el-step__head.is-success {
-  color: var(--brand);
-  border-color: var(--brand);
+  color: var(--green);
+  border-color: var(--green);
 }
 
 .el-step__icon {
@@ -1434,11 +1501,11 @@ code {
 .bdash {
   --d-ink: #1a2530;
   --d-ink2: #5b6673;
-  --d-ink3: #8b96a3;
+  --d-ink3: #656e7a;
   --d-line: #e8edf2;
-  --d-green: #0f7a5a;
-  --d-green-dk: #0b5b43;
-  --d-gold: #b8934a;
+  --d-green: #245b33;
+  --d-green-dk: #1a4526;
+  --d-gold: #a4813f;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -1454,8 +1521,8 @@ code {
   position: relative;
   overflow: hidden;
   padding: 15px 20px 13px;
-  background: linear-gradient(120deg, #f5faf7 0%, #ebf5f0 55%, #e6f1eb 100%);
-  border-bottom: 1px solid #e3ece7;
+  background: linear-gradient(120deg, #f6f8fd 0%, #eef1fa 55%, #e9eef8 100%);
+  border-bottom: 1px solid #e3e9f5;
 }
 
 .bdash-top {
@@ -1469,7 +1536,7 @@ code {
   height: 26px;
   border-radius: 7px;
   background: #fff;
-  border: 1px solid #cde4d9;
+  border: 1px solid #c9d3ec;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1490,7 +1557,7 @@ code {
   font-style: normal;
   font-size: 8px;
   letter-spacing: 0.22em;
-  color: #93a19b;
+  color: #656e7a;
   margin-top: 2px;
 }
 
@@ -1506,7 +1573,7 @@ code {
   letter-spacing: 0.04em;
   color: var(--d-green);
   background: #fff;
-  border: 1px solid #cfe6dc;
+  border: 1px solid #cfe0cd;
 }
 
 .bdash-flag::before {
@@ -1514,18 +1581,18 @@ code {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2aa87a;
-  box-shadow: 0 0 0 3px rgba(42, 168, 122, 0.16);
+  background: #4f8a4c;
+  box-shadow: 0 0 0 3px rgba(79, 138, 76, 0.16);
 }
 
 .bdash-flag.bad {
-  color: #b03a2e;
-  border-color: #f0d3ce;
+  color: var(--danger);
+  border-color: var(--danger-line);
 }
 
 .bdash-flag.bad::before {
-  background: #e0705f;
-  box-shadow: 0 0 0 3px rgba(224, 112, 95, 0.14);
+  background: #d3746b;
+  box-shadow: 0 0 0 3px rgba(211, 116, 107, 0.16);
 }
 
 .bdash-body {
@@ -1543,7 +1610,7 @@ code {
 .bdash-kicker {
   font-size: 9.5px;
   letter-spacing: 0.18em;
-  color: #8b96a3;
+  color: #656e7a;
   font-weight: 700;
 }
 
@@ -1581,7 +1648,7 @@ code {
   padding: 9px 14px 10px;
   border-radius: 11px;
   background: #fff;
-  border: 1px solid #e4eee8;
+  border: 1px solid #e3e9f5;
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
 }
 
@@ -1589,7 +1656,7 @@ code {
   display: block;
   font-size: 9.5px;
   letter-spacing: 0.16em;
-  color: #8b96a3;
+  color: #656e7a;
   font-weight: 700;
 }
 
@@ -1609,7 +1676,7 @@ code {
   align-items: center;
   gap: 0 16px;
   padding: 11px 0 12px;
-  border-top: 1px dashed #dbe7e1;
+  border-top: 1px dashed #dfe4f0;
 }
 
 .bdash-metas .mt {
@@ -1620,13 +1687,13 @@ code {
 
 .bdash-metas .mt + .mt {
   padding-left: 16px;
-  border-left: 1px solid #e2ebe6;
+  border-left: 1px solid #e4e9f4;
 }
 
 .bdash-metas .mt span {
   font-size: 10px;
   letter-spacing: 0.06em;
-  color: #94a19b;
+  color: #656e7a;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1664,7 +1731,7 @@ code {
   gap: 6px;
   font-size: 11px;
   letter-spacing: 0.06em;
-  color: #7c8794;
+  color: #656e7a;
   font-weight: 700;
 }
 
@@ -1672,16 +1739,16 @@ code {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #15805f;
+  background: #245b33;
   flex: 0 0 6px;
 }
 
 .bdash-m .lb i.o {
-  background: #c08f34;
+  background: #a4813f;
 }
 
 .bdash-m .lb i.b {
-  background: #4a7cbf;
+  background: #3e63b5;
 }
 
 .bdash-m .v {
@@ -1696,14 +1763,14 @@ code {
 .bdash-m .v small {
   font-size: 12px;
   font-weight: 700;
-  color: #8b96a3;
+  color: #656e7a;
   margin-left: 3px;
 }
 
 .bdash-m .sub {
   margin-top: 6px;
   font-size: 11px;
-  color: #8b96a3;
+  color: #656e7a;
   font-weight: 500;
 }
 
@@ -1728,14 +1795,14 @@ code {
   width: 3px;
   height: 13px;
   border-radius: 2px;
-  background: #15805f;
+  background: #245b33;
   margin-right: 8px;
 }
 
 .bdash-rent-hd span {
   margin-left: auto;
   font-size: 10.5px;
-  color: #8b96a3;
+  color: #656e7a;
 }
 
 .bdash-rent-b {
@@ -1761,7 +1828,7 @@ code {
 }
 
 .bdash-ln.disc b {
-  color: #0f7a5a;
+  color: #245b33;
 }
 
 .bdash-ln.cn {
@@ -1782,10 +1849,10 @@ code {
   gap: 6px;
   flex-wrap: wrap;
   padding: 10px 20px 12px;
-  background: #f7faf8;
-  border-top: 1px solid #edf2ef;
+  background: #f7f8fc;
+  border-top: 1px solid #edf0f7;
   font-size: 11px;
-  color: #7c8794;
+  color: #656e7a;
   font-weight: 500;
 }
 
@@ -1808,7 +1875,7 @@ code {
 .bdash-calc .rs {
   font-size: 14px;
   font-weight: 800;
-  color: #0b5b43;
+  color: #1a4526;
 }
 
 /* 打印：只保留单据内容 */
@@ -1873,7 +1940,20 @@ code {
     padding: 16px 8px;
   }
 
-  .logo b,
+  .logo {
+    padding: 0 0 12px;
+  }
+
+  /* 窄屏只保留图形标记（双箭头），不压缩横向字标 */
+  .logo .logo-full {
+    display: none;
+  }
+
+  .logo .logo-mark {
+    display: block;
+    margin: 2px auto 0;
+  }
+
   .logo small,
   .nav button span:not(.ico),
   .who div,
