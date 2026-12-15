@@ -1,7 +1,9 @@
 pub mod app;
 pub mod auth;
+pub mod biz;
 pub mod config;
 pub mod db;
+pub mod domain;
 pub mod error;
 pub mod permissions;
 pub mod rbac;

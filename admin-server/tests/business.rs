@@ -1,0 +1,447 @@
+//! 业务闭环集成测试：仓租边界、整单/部分出库、超发与超容拒绝、盘点锁定、作废密码。
+
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{header, HeaderMap, Method, Request, StatusCode};
+use axum::response::Response;
+use axum::Router;
+use huarong_admin_server::app::{router, AppState};
+use huarong_admin_server::config::Config;
+use huarong_admin_server::{auth, db};
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use sqlx::SqlitePool;
+use tower::ServiceExt;
+
+const ADMIN_PASSWORD: &str = "admin12345";
+
+struct Ctx {
+    app: Router,
+    pool: SqlitePool,
+    session: String,
+    csrf: String,
+}
+
+async fn setup() -> Ctx {
+    let pool = db::connect_in_memory().await.expect("memory sqlite");
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("migrations");
+    auth::ensure_admin(&pool, ADMIN_PASSWORD).await.expect("admin");
+
+    let state = AppState {
+        pool: pool.clone(),
+        config: Arc::new(Config {
+            bind_addr: "127.0.0.1:0".to_string(),
+            database_url: "sqlite::memory:".to_string(),
+            cookie_secure: false,
+            admin_password: ADMIN_PASSWORD.to_string(),
+            session_hours: 8,
+        }),
+    };
+    let app = router(state);
+
+    let login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "username": "admin", "password": ADMIN_PASSWORD }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .expect("login");
+    assert_eq!(login.status(), StatusCode::OK);
+    let headers = login.headers().clone();
+    let session = cookie(&headers, "huarong_session").expect("session cookie");
+    let csrf = cookie(&headers, "huarong_csrf").expect("csrf cookie");
+
+    Ctx {
+        app,
+        pool,
+        session,
+        csrf,
+    }
+}
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|raw| {
+            let first = raw.split(';').next()?;
+            let (key, value) = first.split_once('=')?;
+            (key == name && !value.is_empty()).then(|| value.to_string())
+        })
+}
+
+impl Ctx {
+    async fn call(&self, method: Method, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let needs_csrf = method != Method::GET;
+        let mut builder = Request::builder().method(method).uri(path);
+        builder = builder.header(header::COOKIE, format!("huarong_session={}", self.session));
+        if body.is_some() {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+        }
+        if needs_csrf {
+            builder = builder.header("X-CSRF-Token", self.csrf.clone());
+        }
+        let request = builder
+            .body(
+                body.map(|value| Body::from(value.to_string()))
+                    .unwrap_or_else(Body::empty),
+            )
+            .expect("request");
+        let response: Response = self
+            .app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("router call");
+        let status = response.status();
+        (status, json_body(response).await)
+    }
+
+    async fn get(&self, path: &str) -> (StatusCode, Value) {
+        self.call(Method::GET, path, None).await
+    }
+
+    async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        self.call(Method::POST, path, Some(body)).await
+    }
+
+    async fn patch(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        self.call(Method::PATCH, path, Some(body)).await
+    }
+}
+
+async fn json_body(response: Response) -> Value {
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("collect body")
+        .to_bytes();
+    if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    }
+}
+
+/// 建好客户（含费率）、品名、仓库与一个库位，返回各自 id。
+async fn fixtures(ctx: &Ctx, free_days: i64, unit_price: f64) -> (i64, i64, i64, i64) {
+    let (status, customer) = ctx
+        .post(
+            "/api/v1/customers",
+            json!({ "code": "C001", "name": "测试客户", "alias": "测试", "contact": "张三", "phone": "13800000000" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{customer}");
+    let customer_id = customer["id"].as_i64().expect("customer id");
+
+    let (status, _rate) = ctx
+        .post(
+            &format!("/api/v1/customers/{customer_id}/rates"),
+            json!({ "name": "标准仓租", "unitPrice": unit_price, "freeDays": free_days, "billingUnit": "cbm_day", "isDefault": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, product) = ctx
+        .post(
+            "/api/v1/products",
+            json!({ "code": "P001", "name": "测试品名", "spec": "规格", "density": 0.5, "billingUnit": "cbm_day" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{product}");
+    let product_id = product["id"].as_i64().expect("product id");
+
+    let (status, warehouse) = ctx
+        .post(
+            "/api/v1/warehouses",
+            json!({ "code": "WH-A", "name": "一号仓", "address": "上海" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{warehouse}");
+    let warehouse_id = warehouse["id"].as_i64().expect("warehouse id");
+
+    let (status, slot) = ctx
+        .post(
+            &format!("/api/v1/warehouses/{warehouse_id}/slots"),
+            json!({ "code": "A-01", "capacityCbm": 100, "maxWeightTon": 100 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{slot}");
+    let slot_id = slot["id"].as_i64().expect("slot id");
+
+    (customer_id, product_id, warehouse_id, slot_id)
+}
+
+async fn inbound(
+    ctx: &Ctx,
+    customer_id: i64,
+    product_id: i64,
+    warehouse_id: i64,
+    boxes: i64,
+    cbm: f64,
+    inbound_at: &str,
+) -> Value {
+    let (status, body) = ctx
+        .post(
+            "/api/v1/inbound",
+            json!({
+                "customerId": customer_id,
+                "productId": product_id,
+                "warehouseId": warehouse_id,
+                "boxes": boxes,
+                "volumeCbm": cbm,
+                "containerNo": "CONT-001",
+                "inboundAt": inbound_at
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "inbound failed: {body}");
+    body
+}
+
+async fn outbound(ctx: &Ctx, batch_id: i64, boxes: Option<i64>, cbm: Option<f64>, out_at: &str) -> (StatusCode, Value) {
+    ctx.post(
+        "/api/v1/outbound",
+        json!({ "batchId": batch_id, "boxes": boxes, "volumeCbm": cbm, "outAt": out_at }),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn rent_respects_free_days_across_boundary() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 5, 2.0).await;
+
+    // 正好用满免租 5 天：不计费
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-01-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let (status, out) = outbound(&ctx, batch_id, None, None, "2026-01-06").await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    assert_eq!(out["days"], 5);
+    assert_eq!(out["chargeDays"], 0);
+    assert_eq!(out["rent"], 0.0);
+
+    // 超出免租 3 天：3 × 10 × 2.0 = 60
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-02-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let (status, out) = outbound(&ctx, batch_id, None, None, "2026-02-09").await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    assert_eq!(out["days"], 8);
+    assert_eq!(out["chargeDays"], 3);
+    assert!((out["rent"].as_f64().unwrap() - 60.0).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn whole_outbound_clears_stock() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-03-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, out) = outbound(&ctx, batch_id, None, None, "2026-03-03").await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    assert_eq!(out["boxes"], 10);
+    assert_eq!(out["isPartial"], 0);
+    assert!((out["rent"].as_f64().unwrap() - 20.0).abs() < 0.001);
+
+    let (_, stock) = ctx.get("/api/v1/stock").await;
+    assert_eq!(stock["total"], 0, "整单出库后库存应为空: {stock}");
+    assert_eq!(stock["summary"]["totalBoxes"], 0);
+}
+
+#[tokio::test]
+async fn two_partial_outbounds_deduct_proportionally() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 12.0, "2026-04-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, first) = outbound(&ctx, batch_id, Some(4), None, "2026-04-03").await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["isPartial"], 1);
+    assert!((first["volumeCbm"].as_f64().unwrap() - 4.8).abs() < 0.001);
+
+    let (status, second) = outbound(&ctx, batch_id, Some(3), None, "2026-04-04").await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert!((second["volumeCbm"].as_f64().unwrap() - 3.6).abs() < 0.001);
+
+    let (_, stock) = ctx.get("/api/v1/stock").await;
+    assert_eq!(stock["total"], 1);
+    assert_eq!(stock["items"][0]["remainingBoxes"], 3);
+    assert!((stock["items"][0]["remainingCbm"].as_f64().unwrap() - 3.6).abs() < 0.001);
+    assert!((stock["summary"]["totalCbm"].as_f64().unwrap() - 3.6).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn over_issue_is_rejected() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 12.0, "2026-05-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, body) = outbound(&ctx, batch_id, Some(11), None, "2026-05-02").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "BAD_REQUEST");
+
+    let (status, body) = outbound(&ctx, batch_id, Some(5), Some(13.0), "2026-05-02").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // 拒绝后库存保持不变
+    let (_, stock) = ctx.get(&format!("/api/v1/stock?customerId={customer_id}")).await;
+    assert_eq!(stock["items"][0]["remainingBoxes"], 10);
+}
+
+#[tokio::test]
+async fn over_capacity_inbound_is_rejected() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, slot_id) = fixtures(&ctx, 0, 1.0).await;
+
+    // 先放 60 cbm，再放 50 cbm：超出 100 cbm 容量
+    let _ = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 60.0, "2026-06-01").await;
+    let (status, body) = ctx
+        .post(
+            "/api/v1/inbound",
+            json!({
+                "customerId": customer_id,
+                "productId": product_id,
+                "warehouseId": warehouse_id,
+                "slotId": slot_id,
+                "boxes": 10,
+                "volumeCbm": 50.0,
+                "inboundAt": "2026-06-02"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["message"].as_str().unwrap_or_default().contains("超容"));
+}
+
+#[tokio::test]
+async fn stocktake_lock_blocks_movement() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 5.0, "2026-07-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, take) = ctx
+        .post(
+            "/api/v1/stocktakes",
+            json!({ "warehouseId": warehouse_id, "note": "月度盘点" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{take}");
+    assert_eq!(take["status"], "locked");
+    assert_eq!(take["items"].as_array().unwrap().len(), 1);
+
+    let (status, body) = ctx
+        .post(
+            "/api/v1/inbound",
+            json!({
+                "customerId": customer_id, "productId": product_id, "warehouseId": warehouse_id,
+                "boxes": 1, "volumeCbm": 1.0, "inboundAt": "2026-07-02"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    let (status, body) = outbound(&ctx, batch_id, Some(1), None, "2026-07-02").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    // 完成盘点后解锁
+    let take_id = take["id"].as_i64().expect("stocktake id");
+    let (status, finished) = ctx
+        .post(
+            &format!("/api/v1/stocktakes/{take_id}/finish"),
+            json!({ "items": [{ "batchId": batch_id, "actualBoxes": 9 }] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{finished}");
+    assert_eq!(finished["status"], "finished");
+    assert_eq!(finished["items"][0]["diffBoxes"], -1);
+
+    let (_, stock) = ctx.get("/api/v1/stock").await;
+    assert_eq!(stock["items"][0]["remainingBoxes"], 9);
+}
+
+#[tokio::test]
+async fn void_requires_password_and_restores_stock() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 8.0, "2026-08-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, body) = ctx
+        .post(
+            &format!("/api/v1/batches/{batch_id}/void"),
+            json!({ "password": "wrong-password" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let (status, voided) = ctx
+        .post(
+            &format!("/api/v1/batches/{batch_id}/void"),
+            json!({ "password": ADMIN_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{voided}");
+    assert_eq!(voided["status"], "void");
+
+    let (_, stock) = ctx.get("/api/v1/stock").await;
+    assert_eq!(stock["total"], 0, "作废后库存应为空: {stock}");
+
+    let (_, slots) = ctx.get(&format!("/api/v1/warehouses/{warehouse_id}/slots")).await;
+    assert!((slots[0]["usedCbm"].as_f64().unwrap()).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn recon_and_settlement_report_are_consistent() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 2.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 5.0, "2026-09-01").await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    let (status, _) = ctx
+        .post(
+            "/api/v1/fees",
+            json!({ "customerId": customer_id, "category": "other", "item": "装卸费", "amount": 100, "feeDate": "2026-09-02" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, out) = outbound(&ctx, batch_id, None, None, "2026-09-03").await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!((out["rent"].as_f64().unwrap() - 20.0).abs() < 0.001);
+
+    let (_, summary) = ctx.get("/api/v1/recon/summary?month=2026-09").await;
+    let row = &summary["customers"][0];
+    assert_eq!(row["customerId"], customer_id);
+    assert!((row["outboundRent"].as_f64().unwrap() - 20.0).abs() < 0.001);
+    assert!((row["feeTotal"].as_f64().unwrap() - 100.0).abs() < 0.001);
+    // 出库即结算：未收杂费在出库时被标记已收
+    assert!((row["feeUnpaid"].as_f64().unwrap()).abs() < 0.001);
+
+    let (status, detail) = ctx
+        .get("/api/v1/reports/detail?from=2026-09-01&to=2026-09-30&sort=date&order=asc")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["total"], 2, "{detail}");
+
+    let (status, settlement) = ctx
+        .get(&format!("/api/v1/reports/settlement?customerId={customer_id}&month=2026-09"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(settlement["outbounds"].as_array().unwrap().len(), 1);
+    assert!((settlement["total"].as_f64().unwrap() - 120.0).abs() < 0.001);
+}

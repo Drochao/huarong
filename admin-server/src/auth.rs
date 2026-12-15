@@ -280,6 +280,38 @@ pub fn hash_password(password: &str) -> anyhow::Result<String> {
         .map_err(|e| anyhow::anyhow!("hash password: {e}"))
 }
 
+/// 校验当前登录用户的密码，用于作废等敏感操作二次确认。
+pub async fn verify_password(
+    pool: &SqlitePool,
+    user_id: i64,
+    password: &str,
+) -> Result<(), AppError> {
+    let hash: Option<String> =
+        sqlx::query_scalar("SELECT password_hash FROM sys_user WHERE id = ? AND status = 'active'")
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?;
+    let hash = hash.ok_or(AppError::Unauthorized)?;
+
+    let password = password.to_string();
+    let verified = tokio::task::spawn_blocking(move || {
+        PasswordHash::new(&hash)
+            .map(|parsed| {
+                Argon2::default()
+                    .verify_password(password.as_bytes(), &parsed)
+                    .is_ok()
+            })
+            .unwrap_or(false)
+    })
+    .await
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("password verification task: {e}")))?;
+
+    if !verified {
+        return Err(AppError::BadRequest("密码错误，操作未执行".to_string()));
+    }
+    Ok(())
+}
+
 /// 撤销某个用户的全部有效会话（停用账号、重置密码时调用）。
 pub async fn revoke_user_sessions(pool: &SqlitePool, user_id: i64) -> Result<(), sqlx::Error> {
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);

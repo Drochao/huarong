@@ -32,6 +32,82 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         ("POST", ["api", "v1", "users", _, "password"]) => {
             Requirement::Permission("user:write")
         }
+        ("GET", ["api", "v1", "dashboard", "summary"]) => {
+            Requirement::Permission("dashboard:view")
+        }
+        // 客户与费率
+        ("GET", ["api", "v1", "customers"]) => Requirement::Permission("customer:view"),
+        ("POST", ["api", "v1", "customers"]) => Requirement::Permission("customer:write"),
+        ("PATCH", ["api", "v1", "customers", _]) => Requirement::Permission("customer:write"),
+        ("GET", ["api", "v1", "customers", _, "rates"]) => {
+            Requirement::Permission("customer:view")
+        }
+        ("POST", ["api", "v1", "customers", _, "rates"]) => {
+            Requirement::Permission("customer:write")
+        }
+        ("PATCH", ["api", "v1", "customers", _, "rates", _]) => {
+            Requirement::Permission("customer:write")
+        }
+        // 品名
+        ("GET", ["api", "v1", "products"]) => Requirement::Permission("product:view"),
+        ("POST", ["api", "v1", "products"]) => Requirement::Permission("product:write"),
+        ("PATCH", ["api", "v1", "products", _]) => Requirement::Permission("product:write"),
+        // 仓库与库位：读取走 slot:view，写走 warehouse:write
+        ("GET", ["api", "v1", "warehouses"]) => Requirement::Permission("slot:view"),
+        ("POST", ["api", "v1", "warehouses"]) => Requirement::Permission("warehouse:write"),
+        ("PATCH", ["api", "v1", "warehouses", _]) => {
+            Requirement::Permission("warehouse:write")
+        }
+        ("GET", ["api", "v1", "warehouses", _, "slots"]) => {
+            Requirement::Permission("slot:view")
+        }
+        ("POST", ["api", "v1", "warehouses", _, "slots"]) => {
+            Requirement::Permission("warehouse:write")
+        }
+        ("GET", ["api", "v1", "slots"]) => Requirement::Permission("slot:view"),
+        ("PATCH", ["api", "v1", "slots", _]) => Requirement::Permission("warehouse:write"),
+        // 出入库
+        ("GET", ["api", "v1", "inbound"]) => Requirement::Permission("record:view"),
+        ("POST", ["api", "v1", "inbound"]) => Requirement::Permission("movement:create"),
+        ("GET", ["api", "v1", "outbound"]) => Requirement::Permission("record:view"),
+        ("POST", ["api", "v1", "outbound"]) => Requirement::Permission("movement:create"),
+        ("POST", ["api", "v1", "outbound", _, "void"]) => {
+            Requirement::Permission("movement:create")
+        }
+        ("PATCH", ["api", "v1", "batches", _]) => {
+            Requirement::Permission("movement:create")
+        }
+        ("POST", ["api", "v1", "batches", _, "void"]) => {
+            Requirement::Permission("movement:create")
+        }
+        // 库存与盘点
+        ("GET", ["api", "v1", "stock"]) => Requirement::Permission("stock:view"),
+        ("GET", ["api", "v1", "stocktakes"]) => Requirement::Permission("stocktake:view"),
+        ("POST", ["api", "v1", "stocktakes"]) => Requirement::Permission("stocktake:view"),
+        ("GET", ["api", "v1", "stocktakes", _]) => Requirement::Permission("stocktake:view"),
+        ("POST", ["api", "v1", "stocktakes", _, "finish"]) => {
+            Requirement::Permission("stocktake:view")
+        }
+        ("POST", ["api", "v1", "stocktakes", _, "void"]) => {
+            Requirement::Permission("stocktake:view")
+        }
+        // 对账与杂费
+        ("GET", ["api", "v1", "recon", "summary"]) => Requirement::Permission("recon:view"),
+        ("GET", ["api", "v1", "fees"]) => Requirement::Permission("recon:view"),
+        ("POST", ["api", "v1", "fees"]) => Requirement::Permission("recon:write"),
+        ("PATCH", ["api", "v1", "fees", _]) => Requirement::Permission("recon:write"),
+        ("POST", ["api", "v1", "fees", _, "adjust"]) => {
+            Requirement::Permission("recon:write")
+        }
+        // 报表与结算单
+        ("GET", ["api", "v1", "reports", "detail"]) => Requirement::Permission("report:view"),
+        ("GET", ["api", "v1", "reports", "settlement"]) => {
+            Requirement::Permission("report:view")
+        }
+        // 设备绑定
+        ("GET", ["api", "v1", "devices"]) => Requirement::Permission("device:view"),
+        ("POST", ["api", "v1", "devices"]) => Requirement::Permission("device:write"),
+        ("PATCH", ["api", "v1", "devices", _]) => Requirement::Permission("device:write"),
         _ => Requirement::Unmapped,
     }
 }
