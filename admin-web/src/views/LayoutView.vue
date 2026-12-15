@@ -2,8 +2,7 @@
   <div class="app">
     <aside class="side">
       <div class="logo">
-        <img class="logo-full" :src="logoOnDark" alt="GLORY 华荣物流" width="152" height="66" />
-        <img class="logo-mark" :src="logoMarkOnDark" alt="" aria-hidden="true" width="30" height="48" />
+        <b>华荣仓储</b>
         <small>WAREHOUSE CONSOLE</small>
       </div>
 
@@ -74,8 +73,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { authState, hasPermission, signOut } from '../stores/auth'
 import { errorMessage } from '../utils/format'
-import logoOnDark from '../assets/brand/logo-on-dark.png'
-import logoMarkOnDark from '../assets/brand/logo-mark-on-dark.png'
 
 interface NavItem {
   path: string

@@ -178,13 +178,20 @@ code {
   max-width: 500px;
 }
 
-/* 登录卡品牌标识：彩色版 logo（透明底），按原图比例显示 */
-.login-logo {
-  display: block;
-  width: 188px;
-  max-width: 100%;
-  height: auto;
-  margin: 0 0 18px;
+/* 登录卡品牌标识：文字胶囊，使用新品牌色（logo 仅作配色参考，不在界面展示） */
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  margin-bottom: 16px;
+  border-radius: 20px;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .login-card h1 {
@@ -258,24 +265,16 @@ code {
 }
 
 .logo {
-  padding: 0 10px 18px;
+  padding: 0 10px 20px;
   border-bottom: 1px solid var(--nav-line);
   margin-bottom: 14px;
 }
 
-/* 侧栏品牌标识：深底反白版，宽度固定、高度按 183:80 原比例 */
-.logo img {
+.logo b {
   display: block;
-  width: 152px;
-  max-width: 100%;
-  height: auto;
-}
-
-/* 窄屏使用的图形标记（双箭头），宽高按 50:80 原比例 */
-.logo .logo-mark {
-  display: none;
-  width: 30px;
-  height: 48px;
+  color: #fff;
+  font-size: 16px;
+  letter-spacing: 0.03em;
 }
 
 .logo small {
@@ -283,7 +282,7 @@ code {
   font-size: 10px;
   letter-spacing: 0.18em;
   color: var(--nav-ink-2);
-  margin-top: 6px;
+  margin-top: 3px;
 }
 
 .nav {
@@ -1944,16 +1943,7 @@ code {
     padding: 0 0 12px;
   }
 
-  /* 窄屏只保留图形标记（双箭头），不压缩横向字标 */
-  .logo .logo-full {
-    display: none;
-  }
-
-  .logo .logo-mark {
-    display: block;
-    margin: 2px auto 0;
-  }
-
+  .logo b,
   .logo small,
   .nav button span:not(.ico),
   .who div,
