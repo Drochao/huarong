@@ -1,13 +1,5 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>品名管理</h1>
-        <p class="muted">维护品名编码、规格与密度，密度用于入库时按体积自动折算重量。</p>
-      </div>
-      <el-button v-if="canWrite" type="primary" @click="openCreate">新建品名</el-button>
-    </div>
-
     <el-alert
       v-if="error"
       :title="error"
@@ -19,8 +11,8 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
+    <div class="toolbar">
+      <div class="search">
         <el-input
           v-model="keyword"
           placeholder="编码 / 品名 / 规格"
@@ -28,61 +20,66 @@
           @keyup.enter="onSearch"
           @clear="onSearch"
         />
-        <el-button type="primary" plain @click="onSearch">搜索</el-button>
-        <el-button @click="onReset">重置</el-button>
-        <span class="spacer" />
-        <span class="muted">共 {{ total }} 个品名</span>
       </div>
+      <el-button type="primary" @click="onSearch">搜索</el-button>
+      <el-button @click="onReset">重置</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ total }} 个品名</span>
+      <el-button v-if="canWrite" type="primary" @click="openCreate">新增品名</el-button>
+    </div>
 
-      <el-table v-loading="loading" :data="rows" border stripe>
-        <el-table-column prop="code" label="编码" width="120" />
-        <el-table-column prop="name" label="品名" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="spec" label="规格" min-width="140" show-overflow-tooltip />
-        <el-table-column label="密度" width="100" align="right">
-          <template #default="{ row }">{{ measure(row.density) }}</template>
-        </el-table-column>
-        <el-table-column label="默认计费" width="110">
-          <template #default="{ row }">{{ billingLabel(row.billingUnit) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.status === 'active' ? '启用' : '停用' }}
-            </el-tag>
+    <div class="card">
+      <div class="card-b flush">
+        <el-table v-loading="loading" :data="rows">
+          <el-table-column label="品名" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">
+              <b>{{ row.name }}</b>
+            </template>
+          </el-table-column>
+          <el-table-column prop="code" label="编码" width="120" class-name="mono" />
+          <el-table-column prop="spec" label="规格" min-width="140" show-overflow-tooltip />
+          <el-table-column label="密度" width="100" align="right">
+            <template #default="{ row }">{{ measure(row.density) }}</template>
+          </el-table-column>
+          <el-table-column label="默认计费" width="110">
+            <template #default="{ row }">{{ billingLabel(row.billingUnit) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'active' ? 'ok' : 'mute'">
+                {{ row.status === 'active' ? '启用' : '停用' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="canWrite" label="操作" width="140" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button
+                link
+                :type="row.status === 'active' ? 'danger' : 'success'"
+                @click="toggleStatus(row)"
+              >
+                {{ row.status === 'active' ? '停用' : '启用' }}
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无数据</b>换个筛选条件试试</div>
           </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="140" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button
-              link
-              :type="row.status === 'active' ? 'danger' : 'success'"
-              @click="toggleStatus(row)"
-            >
-              {{ row.status === 'active' ? '停用' : '启用' }}
-            </el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无品名数据" />
-        </template>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          layout="total, sizes, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          @current-change="onPageChange"
-          @size-change="onSizeChange"
-        />
+        </el-table>
+        <div class="pager">
+          <el-pagination
+            layout="total, sizes, prev, pager, next"
+            :total="total"
+            :current-page="page"
+            :page-size="pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            @current-change="onPageChange"
+            @size-change="onSizeChange"
+          />
+        </div>
       </div>
-    </el-card>
+    </div>
 
     <el-dialog
       v-model="dialogVisible"
@@ -133,7 +130,7 @@ import {
   type ProductInput
 } from '../api/business'
 import { hasPermission } from '../stores/auth'
-import { dateTime, errorMessage, measure } from '../utils/format'
+import { errorMessage, measure } from '../utils/format'
 
 const canWrite = computed(() => hasPermission('product:write'))
 

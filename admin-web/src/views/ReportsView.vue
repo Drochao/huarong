@@ -1,13 +1,25 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>明细报表与结算单</h1>
-        <p class="muted">按日期、客户、品名与类型查询出入库明细，支持导出 CSV 与客户月度结算单预览。</p>
+    <div class="kpis">
+      <div class="kpi">
+        <div class="lb">明细笔数</div>
+        <div class="val">{{ total }}<small>笔</small></div>
+        <div class="sub">{{ dateRange[0] }} 至 {{ dateRange[1] }}</div>
       </div>
-      <div>
-        <el-button :loading="exporting" @click="exportCsv">导出 CSV</el-button>
-        <el-button type="primary" @click="openSettlement">结算单预览</el-button>
+      <div class="kpi">
+        <div class="lb">总箱数</div>
+        <div class="val">{{ rows.reduce((sum, row) => sum + row.boxes, 0) }}<small>箱</small></div>
+        <div class="sub">当前页明细合计</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">总体积</div>
+        <div class="val">{{ measure(rows.reduce((sum, row) => sum + row.volumeCbm, 0)) }}<small>m³</small></div>
+        <div class="sub">当前页明细合计</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">总金额</div>
+        <div class="val">{{ money(rows.reduce((sum, row) => sum + row.amount, 0)) }}<small>元</small></div>
+        <div class="sub">当前页明细合计</div>
       </div>
     </div>
 
@@ -22,73 +34,80 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          style="width: 260px"
-        />
-        <el-select v-model="filters.customerId" placeholder="全部客户" clearable filterable style="width: 170px">
-          <el-option v-for="item in customers" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-        <el-select v-model="filters.productId" placeholder="全部品名" clearable filterable style="width: 170px">
-          <el-option v-for="item in products" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-        <el-select v-model="filters.type" placeholder="全部类型" clearable style="width: 130px">
-          <el-option label="全部类型" value="all" />
-          <el-option label="入库" value="in" />
-          <el-option label="出库" value="out" />
-        </el-select>
-        <el-button type="primary" plain @click="onSearch">查询</el-button>
-        <el-button @click="onReset">重置</el-button>
+    <div class="toolbar">
+      <el-date-picker
+        v-model="dateRange"
+        type="daterange"
+        value-format="YYYY-MM-DD"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        style="width: 250px"
+      />
+      <el-select v-model="filters.customerId" placeholder="全部客户" clearable filterable style="width: 160px">
+        <el-option v-for="item in customers" :key="item.id" :label="item.name" :value="item.id" />
+      </el-select>
+      <el-select v-model="filters.productId" placeholder="全部品名" clearable filterable style="width: 150px">
+        <el-option v-for="item in products" :key="item.id" :label="item.name" :value="item.id" />
+      </el-select>
+      <el-select v-model="filters.type" placeholder="全部类型" clearable style="width: 120px">
+        <el-option label="全部类型" value="all" />
+        <el-option label="入库" value="in" />
+        <el-option label="出库" value="out" />
+      </el-select>
+      <el-button type="primary" plain @click="onSearch">查询</el-button>
+      <el-button @click="onReset">重置</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ total }} 条</span>
+      <el-button :loading="exporting" @click="exportCsv">导出 CSV</el-button>
+      <el-button type="primary" @click="openSettlement">结算单预览</el-button>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>出入库明细</h2>
+        <span class="hint">点击表头排序：升序 → 降序 → 取消</span>
       </div>
-
-      <el-table
-        v-loading="loading"
-        :data="rows"
-        border
-        stripe
-        size="small"
-        @sort-change="onSortChange"
-      >
-        <el-table-column label="类型" width="80">
-          <template #default="{ row }">
-            <el-tag :type="row.type === 'in' ? 'success' : 'warning'" size="small" effect="plain">
-              {{ row.type === 'in' ? '入库' : '出库' }}
-            </el-tag>
+      <div class="card-b flush">
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          size="small"
+          @sort-change="onSortChange"
+        >
+          <el-table-column label="类型" width="72">
+            <template #default="{ row }">
+              <span class="pill" :class="row.type === 'in' ? 'info' : 'ok'">
+                {{ row.type === 'in' ? '入库' : '出库' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="no" label="单号" width="158" sortable="custom" class-name="mono" />
+          <el-table-column prop="date" label="日期" width="106" sortable="custom" class-name="mono" />
+          <el-table-column prop="customerName" label="客户" min-width="112" sortable="custom" show-overflow-tooltip />
+          <el-table-column prop="productName" label="品名" min-width="100" sortable="custom" show-overflow-tooltip />
+          <el-table-column prop="containerNo" label="柜号" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="boxes" label="箱数" width="78" align="right" sortable="custom" />
+          <el-table-column prop="volumeCbm" label="体积" width="88" align="right" sortable="custom">
+            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="重量" width="88" align="right">
+            <template #default="{ row }">{{ measure(row.weightTon) }}</template>
+          </el-table-column>
+          <el-table-column prop="amount" label="金额" width="102" align="right" sortable="custom">
+            <template #default="{ row }"><span class="amount">{{ money(row.amount) }}</span></template>
+          </el-table-column>
+          <el-table-column label="状态" width="82">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'void' ? 'mute' : 'ok'">
+                {{ row.status === 'void' ? '已作废' : '已确认' }}
+              </span>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无数据</b>调整筛选后再看</div>
           </template>
-        </el-table-column>
-        <el-table-column prop="no" label="单号" width="170" sortable="custom" />
-        <el-table-column prop="date" label="日期" width="115" sortable="custom" />
-        <el-table-column prop="customerName" label="客户" min-width="130" sortable="custom" show-overflow-tooltip />
-        <el-table-column prop="productName" label="品名" min-width="110" sortable="custom" show-overflow-tooltip />
-        <el-table-column prop="containerNo" label="柜号" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="boxes" label="箱数" width="90" align="right" sortable="custom" />
-        <el-table-column prop="volumeCbm" label="体积" width="110" align="right" sortable="custom">
-          <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-        </el-table-column>
-        <el-table-column label="重量" width="110" align="right">
-          <template #default="{ row }">{{ measure(row.weightTon) }}</template>
-        </el-table-column>
-        <el-table-column prop="amount" label="金额" width="110" align="right" sortable="custom">
-          <template #default="{ row }">{{ money(row.amount) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'void' ? 'danger' : 'success'" size="small" effect="plain">
-              {{ row.status === 'void' ? '已作废' : '已确认' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="没有符合条件的明细" />
-        </template>
-      </el-table>
-
+        </el-table>
+      </div>
       <div class="pager">
         <el-pagination
           layout="total, sizes, prev, pager, next"
@@ -100,7 +119,7 @@
           @size-change="onSizeChange"
         />
       </div>
-    </el-card>
+    </div>
 
     <el-dialog v-model="settlementVisible" title="结算单预览" width="900px" top="5vh">
       <div class="filters no-print">

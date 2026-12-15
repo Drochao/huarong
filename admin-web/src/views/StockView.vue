@@ -1,12 +1,5 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>库存查询</h1>
-        <p class="muted">按客户、品名、仓库、库位与关键字筛选在库批次，汇总口径与列表筛选一致。</p>
-      </div>
-    </div>
-
     <el-alert
       v-if="error"
       :title="error"
@@ -18,119 +11,132 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <div class="summary-bar">
-      <div class="summary-item">
-        <span class="summary-label">总箱数</span>
-        <strong>{{ summary?.totalBoxes ?? 0 }}</strong>
+    <div class="kpis">
+      <div class="kpi">
+        <div class="lb">总箱数</div>
+        <div class="val">{{ summary?.totalBoxes ?? 0 }}<small>箱</small></div>
+        <div class="sub">当前筛选口径合计</div>
       </div>
-      <div class="summary-item">
-        <span class="summary-label">总体积（m³）</span>
-        <strong>{{ measure(summary?.totalCbm) }}</strong>
+      <div class="kpi">
+        <div class="lb">总体积</div>
+        <div class="val">{{ measure(summary?.totalCbm) }}<small>m³</small></div>
+        <div class="sub">剩余体积汇总</div>
       </div>
-      <div class="summary-item">
-        <span class="summary-label">总重量（吨）</span>
-        <strong>{{ measure(summary?.totalWeightTon) }}</strong>
+      <div class="kpi">
+        <div class="lb">总重量</div>
+        <div class="val">{{ measure(summary?.totalWeightTon) }}<small>吨</small></div>
+        <div class="sub">剩余重量汇总</div>
       </div>
-      <div class="summary-item">
-        <span class="summary-label">批次数</span>
-        <strong>{{ summary?.batches ?? 0 }}</strong>
+      <div class="kpi">
+        <div class="lb">批次数</div>
+        <div class="val">{{ summary?.batches ?? 0 }}<small>笔</small></div>
+        <div class="sub">符合筛选的在库批次</div>
       </div>
     </div>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
-        <el-select v-model="filters.customerId" placeholder="全部客户" clearable filterable style="width: 180px">
-          <el-option
-            v-for="item in customers"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id"
-          />
-        </el-select>
-        <el-select v-model="filters.productId" placeholder="全部品名" clearable filterable style="width: 180px">
-          <el-option
-            v-for="item in products"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id"
-          />
-        </el-select>
-        <el-select
-          v-model="filters.warehouseId"
-          placeholder="全部仓库"
-          clearable
-          filterable
-          style="width: 170px"
-          @change="onWarehouseChange"
-        >
-          <el-option
-            v-for="item in warehouses"
-            :key="item.id"
-            :label="`${item.code} · ${item.name}`"
-            :value="item.id"
-          />
-        </el-select>
-        <el-select
-          v-model="filters.slotId"
-          placeholder="全部库位"
-          clearable
-          :disabled="!filters.warehouseId"
-          style="width: 150px"
-        >
-          <el-option v-for="item in slotOptions" :key="item.id" :label="item.code" :value="item.id" />
-        </el-select>
+    <div class="toolbar">
+      <el-select v-model="filters.customerId" placeholder="全部客户" clearable filterable style="width: 160px">
+        <el-option
+          v-for="item in customers"
+          :key="item.id"
+          :label="item.name"
+          :value="item.id"
+        />
+      </el-select>
+      <el-select v-model="filters.productId" placeholder="全部品名" clearable filterable style="width: 160px">
+        <el-option
+          v-for="item in products"
+          :key="item.id"
+          :label="item.name"
+          :value="item.id"
+        />
+      </el-select>
+      <el-select
+        v-model="filters.warehouseId"
+        placeholder="全部仓库"
+        clearable
+        filterable
+        style="width: 160px"
+        @change="onWarehouseChange"
+      >
+        <el-option
+          v-for="item in warehouses"
+          :key="item.id"
+          :label="`${item.code} · ${item.name}`"
+          :value="item.id"
+        />
+      </el-select>
+      <el-select
+        v-model="filters.slotId"
+        placeholder="全部库位"
+        clearable
+        :disabled="!filters.warehouseId"
+        style="width: 140px"
+      >
+        <el-option v-for="item in slotOptions" :key="item.id" :label="item.code" :value="item.id" />
+      </el-select>
+      <div class="search">
         <el-input
           v-model="filters.keyword"
           placeholder="柜号 / 批次号 / 唛头"
           clearable
-          class="filter-wide"
           @keyup.enter="onSearch"
           @clear="onSearch"
         />
-        <el-button type="primary" plain @click="onSearch">查询</el-button>
-        <el-button @click="onReset">重置</el-button>
       </div>
+      <el-button type="primary" @click="onSearch">查询</el-button>
+      <el-button @click="onReset">重置</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ total }} 条</span>
+    </div>
 
-      <el-table v-loading="loading" :data="rows" border stripe>
-        <el-table-column prop="batchNo" label="批次号" width="170" />
-        <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="productName" label="品名" min-width="120" show-overflow-tooltip />
-        <el-table-column label="仓库/库位" width="150">
-          <template #default="{ row }">{{ row.warehouseCode }} / {{ row.slotCode }}</template>
-        </el-table-column>
-        <el-table-column prop="containerNo" label="柜号" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="markNo" label="唛头" min-width="110" show-overflow-tooltip />
-        <el-table-column label="剩余箱数" width="100" align="right">
-          <template #default="{ row }">{{ row.remainingBoxes }}</template>
-        </el-table-column>
-        <el-table-column label="剩余体积" width="110" align="right">
-          <template #default="{ row }">{{ measure(row.remainingCbm) }}</template>
-        </el-table-column>
-        <el-table-column label="剩余重量" width="110" align="right">
-          <template #default="{ row }">{{ measure(row.remainingWeightTon) }}</template>
-        </el-table-column>
-        <el-table-column label="单价" width="90" align="right">
-          <template #default="{ row }">{{ money(row.unitPrice) }}</template>
-        </el-table-column>
-        <el-table-column prop="freeDays" label="免租天数" width="95" align="right" />
-        <el-table-column prop="inboundAt" label="入库日期" width="115" />
-        <template #empty>
-          <el-empty description="没有符合条件的在库批次" />
-        </template>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          layout="total, sizes, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          @current-change="onPageChange"
-          @size-change="onSizeChange"
-        />
+    <div class="card">
+      <div class="card-b flush">
+        <el-table v-loading="loading" :data="rows">
+          <el-table-column prop="batchNo" label="批次" width="134" class-name="mono" />
+          <el-table-column label="仓库" width="116">
+            <template #default="{ row }">
+              <span style="white-space: nowrap">
+                <span class="wh-tag">{{ row.warehouseCode }}</span>
+                <span class="muted"> {{ row.slotCode }}</span>
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="customerName" label="客户" min-width="100" show-overflow-tooltip />
+          <el-table-column prop="productName" label="品名" min-width="88" show-overflow-tooltip />
+          <el-table-column prop="containerNo" label="柜号" min-width="100" class-name="mono" show-overflow-tooltip />
+          <el-table-column prop="markNo" label="唛头" min-width="74" show-overflow-tooltip />
+          <el-table-column label="剩余箱数" width="76" align="right">
+            <template #default="{ row }">{{ row.remainingBoxes }}</template>
+          </el-table-column>
+          <el-table-column label="剩余体积" width="82" align="right">
+            <template #default="{ row }">{{ measure(row.remainingCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="剩余重量" width="82" align="right">
+            <template #default="{ row }">{{ measure(row.remainingWeightTon) }}</template>
+          </el-table-column>
+          <el-table-column label="单价" width="70" align="right">
+            <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+          </el-table-column>
+          <el-table-column prop="freeDays" label="免租天数" width="74" align="right" />
+          <el-table-column prop="inboundAt" label="入库日期" width="96" class-name="mono" />
+          <template #empty>
+            <div class="empty"><b>暂无数据</b>换个筛选条件试试</div>
+          </template>
+        </el-table>
+        <div class="pager">
+          <el-pagination
+            layout="total, sizes, prev, pager, next"
+            :total="total"
+            :current-page="page"
+            :page-size="pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            @current-change="onPageChange"
+            @size-change="onSizeChange"
+          />
+        </div>
       </div>
-    </el-card>
+    </div>
   </div>
 </template>
 

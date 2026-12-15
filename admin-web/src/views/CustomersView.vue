@@ -1,10 +1,20 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>客户与费率</h1>
-        <p class="muted">维护客户档案与仓租费率，入库时按客户默认费率计费。</p>
+    <div class="toolbar">
+      <span class="note">维护客户档案与仓租费率，入库时按客户默认费率计费。</span>
+      <div class="search">
+        <el-input
+          v-model="keyword"
+          placeholder="编码 / 名称 / 联系人 / 电话"
+          clearable
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
       </div>
+      <el-button type="primary" plain @click="onSearch">搜索</el-button>
+      <el-button @click="onReset">重置</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ total }} 个客户</span>
       <el-button v-if="canWrite" type="primary" @click="openCreate">新建客户</el-button>
     </div>
 
@@ -19,55 +29,57 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
-        <el-input
-          v-model="keyword"
-          placeholder="编码 / 名称 / 联系人 / 电话"
-          clearable
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <el-button type="primary" plain @click="onSearch">搜索</el-button>
-        <el-button @click="onReset">重置</el-button>
-        <span class="spacer" />
-        <span class="muted">共 {{ total }} 个客户</span>
+    <div class="card">
+      <div class="card-b flush">
+        <el-table v-loading="loading" :data="rows">
+          <el-table-column prop="code" label="编码" width="120" class-name="mono" />
+          <el-table-column prop="name" label="客户名称" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }"><b>{{ row.name }}</b></template>
+          </el-table-column>
+          <el-table-column prop="alias" label="别名" width="130" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span :class="row.alias ? '' : 'muted'">{{ row.alias || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="contact" label="联系人" width="110">
+            <template #default="{ row }">
+              <span :class="row.contact ? '' : 'muted'">{{ row.contact || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="phone" label="电话" width="140">
+            <template #default="{ row }">
+              <span :class="row.phone ? 'mono' : 'muted'">{{ row.phone || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'active' ? 'ok' : 'mute'">
+                {{ row.status === 'active' ? '启用' : '停用' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="170">
+            <template #default="{ row }"><span class="muted">{{ dateTime(row.createdAt) }}</span></template>
+          </el-table-column>
+          <el-table-column label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openRates(row)">费率</el-button>
+              <el-button v-if="canWrite" link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button
+                v-if="canWrite"
+                link
+                :type="row.status === 'active' ? 'danger' : 'success'"
+                @click="toggleStatus(row)"
+              >
+                {{ row.status === 'active' ? '停用' : '启用' }}
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无客户数据</b>调整关键词后再看</div>
+          </template>
+        </el-table>
       </div>
-
-      <el-table v-loading="loading" :data="rows" border stripe>
-        <el-table-column prop="code" label="编码" width="120" />
-        <el-table-column prop="name" label="客户名称" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="alias" label="别名" width="130" show-overflow-tooltip />
-        <el-table-column prop="contact" label="联系人" width="110" />
-        <el-table-column prop="phone" label="电话" width="140" />
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" effect="plain" size="small">
-              {{ row.status === 'active' ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openRates(row)">费率</el-button>
-            <el-button v-if="canWrite" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button
-              v-if="canWrite"
-              link
-              :type="row.status === 'active' ? 'danger' : 'success'"
-              @click="toggleStatus(row)"
-            >
-              {{ row.status === 'active' ? '停用' : '启用' }}
-            </el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无客户数据" />
-        </template>
-      </el-table>
 
       <div class="pager">
         <el-pagination
@@ -80,7 +92,7 @@
           @size-change="onSizeChange"
         />
       </div>
-    </el-card>
+    </div>
 
     <el-dialog
       v-model="dialogVisible"
@@ -114,43 +126,49 @@
     </el-dialog>
 
     <el-drawer v-model="rateDrawer" :title="`费率 · ${rateCustomer?.name ?? ''}`" size="620px">
-      <div class="filters">
+      <div class="toolbar">
         <el-button v-if="canWrite" type="primary" size="small" @click="openRateCreate">新增费率</el-button>
-        <span class="spacer" />
-        <span class="muted">共 {{ rates.length }} 条费率</span>
+        <span class="grow" />
+        <span class="note">共 {{ rates.length }} 条费率</span>
       </div>
 
-      <el-table v-loading="rateLoading" :data="rates" border size="small">
-        <el-table-column prop="name" label="费率名称" min-width="120" show-overflow-tooltip />
-        <el-table-column label="单价" width="100" align="right">
-          <template #default="{ row }">{{ money(row.unitPrice) }}</template>
-        </el-table-column>
-        <el-table-column prop="freeDays" label="免租天数" width="90" align="right" />
-        <el-table-column label="计费单位" width="110">
-          <template #default="{ row }">{{ billingLabel(row.billingUnit) }}</template>
-        </el-table-column>
-        <el-table-column label="默认" width="80">
-          <template #default="{ row }">
-            <el-tag v-if="row.isDefault === 1" size="small" type="success" effect="plain">默认</el-tag>
-            <span v-else class="muted">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="80">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.status === 'active' ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="70" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openRateEdit(row)">编辑</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="该客户暂无费率" />
-        </template>
-      </el-table>
+      <div class="card">
+        <div class="card-b flush">
+          <el-table v-loading="rateLoading" :data="rates" size="small">
+            <el-table-column prop="name" label="费率名称" min-width="120" show-overflow-tooltip>
+              <template #default="{ row }"><b>{{ row.name }}</b></template>
+            </el-table-column>
+            <el-table-column label="单价" width="100" align="right">
+              <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+            </el-table-column>
+            <el-table-column prop="freeDays" label="免租天数" width="90" align="right" />
+            <el-table-column label="计费单位" width="110">
+              <template #default="{ row }">{{ billingLabel(row.billingUnit) }}</template>
+            </el-table-column>
+            <el-table-column label="默认" width="80">
+              <template #default="{ row }">
+                <span v-if="row.isDefault === 1" class="pill ok">默认</span>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="80">
+              <template #default="{ row }">
+                <span class="pill" :class="row.status === 'active' ? 'ok' : 'mute'">
+                  {{ row.status === 'active' ? '启用' : '停用' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="canWrite" label="操作" width="70" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openRateEdit(row)">编辑</el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty"><b>暂无费率</b>可为该客户新增计费方案</div>
+            </template>
+          </el-table>
+        </div>
+      </div>
 
       <p class="form-tip">计费单位 cbm_day 按体积立方米计费，ton_day 按重量吨计费。</p>
     </el-drawer>

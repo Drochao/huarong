@@ -1,15 +1,5 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>实时看板</h1>
-        <p class="muted">
-          {{ lastUpdated ? `数据更新于 ${lastUpdated}` : '数据来自后端汇总接口' }}
-        </p>
-      </div>
-      <el-button :loading="loading" @click="load">刷新</el-button>
-    </div>
-
     <el-alert
       v-if="error"
       :title="error"
@@ -18,59 +8,104 @@
       show-icon
       class="page-alert"
     >
-      <el-button size="small" type="primary" plain class="retry-button" @click="load">重试</el-button>
+      <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <div v-if="loading && !summary" class="stat-grid">
-      <div v-for="n in 6" :key="n" class="stat-card">
+    <div v-if="loading && !summary" class="kpis">
+      <div v-for="n in 4" :key="n" class="kpi">
         <el-skeleton :rows="2" animated />
       </div>
     </div>
 
     <template v-else>
-      <div class="stat-grid">
-        <div class="stat-card">
-          <span class="stat-label">在库批次</span>
-          <strong>{{ summary?.inStockBatches ?? 0 }}</strong>
-          <span class="stat-note">状态已确认且仍有库存</span>
+      <div class="kpis">
+        <div class="kpi">
+          <div class="lb">在库批次</div>
+          <div class="val">{{ summary?.inStockBatches ?? 0 }}<small>笔</small></div>
+          <div class="sub">状态已确认且仍有库存</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">在库箱数</span>
-          <strong>{{ summary?.inStockBoxes ?? 0 }}</strong>
-          <span class="stat-note">所有在库批次剩余箱数合计</span>
+        <div class="kpi">
+          <div class="lb">在库箱数</div>
+          <div class="val">{{ summary?.inStockBoxes ?? 0 }}<small>箱</small></div>
+          <div class="sub">所有在库批次剩余箱数合计</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">今日出库</span>
-          <strong>{{ summary?.todayOutbound ?? 0 }}</strong>
-          <span class="stat-note">今日已确认出库单</span>
+        <div class="kpi">
+          <div class="lb">今日出库</div>
+          <div class="val">{{ summary?.todayOutbound ?? 0 }}<small>单</small></div>
+          <div class="sub">今日已确认出库单</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">盘点锁定</span>
-          <strong>{{ summary?.lockedStocktakes ?? 0 }}</strong>
-          <span class="stat-note">进行中的盘点单</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">未收杂费</span>
-          <strong>{{ summary?.unpaidFees ?? 0 }}</strong>
-          <span class="stat-note">未收杂费笔数</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">客户数</span>
-          <strong>{{ summary?.totalCustomers ?? 0 }}</strong>
-          <span class="stat-note">已建档客户总数</span>
+        <div class="kpi">
+          <div class="lb">盘点锁定</div>
+          <div class="val">{{ summary?.lockedStocktakes ?? 0 }}<small>单</small></div>
+          <div class="sub">
+            {{ summary?.lockedStocktakes ? '盘点期间禁止出入库' : '当前无盘点锁定' }}
+          </div>
         </div>
       </div>
 
-      <el-card shadow="never" class="panel-card">
-        <template #header>
-          <span>常用入口</span>
-        </template>
-        <div class="quick-links">
-          <el-button v-for="link in quickLinks" :key="link.path" plain @click="router.push(link.path)">
-            {{ link.label }}
-          </el-button>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h">
+            <h2>业务概览</h2>
+            <span class="hint">数据来自后端汇总接口</span>
+            <button class="more" type="button" :disabled="loading" @click="load">
+              {{ loading ? '刷新中…' : '刷新 ›' }}
+            </button>
+          </div>
+          <div class="card-b">
+            <dl class="kv2">
+              <dt>已建档客户</dt>
+              <dd><b>{{ summary?.totalCustomers ?? 0 }}</b> 个</dd>
+              <dt>未收杂费</dt>
+              <dd>
+                <b :style="{ color: summary?.unpaidFees ? 'var(--danger)' : 'var(--brand)' }">
+                  {{ summary?.unpaidFees ?? 0 }}
+                </b>
+                笔
+              </dd>
+              <dt>今日出库</dt>
+              <dd>{{ summary?.todayOutbound ?? 0 }} 单</dd>
+              <dt>盘点锁定</dt>
+              <dd>{{ summary?.lockedStocktakes ?? 0 }} 单</dd>
+            </dl>
+            <p class="form-tip" style="margin: 12px 0 0">
+              数据更新于 {{ lastUpdated || '——' }}，仓租金额随在库天数每日递增。
+            </p>
+          </div>
         </div>
-      </el-card>
+
+        <div class="card">
+          <div class="card-h">
+            <h2>待处理</h2>
+            <span class="hint">{{ issues.length }} 项</span>
+          </div>
+          <div class="card-b" style="padding-top: 4px; padding-bottom: 6px">
+            <div v-if="!issues.length" class="empty">暂无待处理事项</div>
+            <div v-for="item in issues" :key="item.title" class="issue">
+              <span class="dot" :class="item.tone" />
+              <div>
+                <b>{{ item.title }}</b>
+                <span>{{ item.desc }}</span>
+              </div>
+              <button class="go" type="button" @click="router.push(item.path)">查看 ›</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <h2>常用入口</h2>
+          <span class="hint">按当前账号权限显示</span>
+        </div>
+        <div class="card-b">
+          <div class="quick-links">
+            <el-button v-for="link in quickLinks" :key="link.path" plain @click="router.push(link.path)">
+              {{ link.label }}
+            </el-button>
+          </div>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -81,6 +116,13 @@ import { useRouter } from 'vue-router'
 import { getDashboardSummary, type DashboardSummary } from '../api/business'
 import { hasPermission } from '../stores/auth'
 import { errorMessage } from '../utils/format'
+
+interface Issue {
+  title: string
+  desc: string
+  tone: string
+  path: string
+}
 
 const router = useRouter()
 const summary = ref<DashboardSummary | null>(null)
@@ -97,6 +139,28 @@ const quickLinks = computed(() =>
     { path: '/stocktakes', label: '盘点记录', permission: 'stocktake:view' }
   ].filter((link) => hasPermission(link.permission))
 )
+
+const issues = computed<Issue[]>(() => {
+  const list: Issue[] = []
+  if (!summary.value) return list
+  if (summary.value.lockedStocktakes > 0) {
+    list.push({
+      title: `${summary.value.lockedStocktakes} 个仓库处于盘点锁定`,
+      desc: '锁定期间禁止出入库，完成盘点后自动解除',
+      tone: 'blue',
+      path: '/stocktakes'
+    })
+  }
+  if (summary.value.unpaidFees > 0) {
+    list.push({
+      title: `${summary.value.unpaidFees} 笔杂费尚未收款`,
+      desc: '在对账与杂费中标记已收',
+      tone: 'red',
+      path: '/recon'
+    })
+  }
+  return list
+})
 
 async function load() {
   loading.value = true

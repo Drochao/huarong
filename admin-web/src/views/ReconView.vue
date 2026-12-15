@@ -1,10 +1,17 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>对账与杂费</h1>
-        <p class="muted">按月查看各客户出库仓租、杂费与在库预估租金，并维护杂费台账。</p>
-      </div>
+    <div class="toolbar">
+      <el-date-picker
+        v-model="month"
+        type="month"
+        value-format="YYYY-MM"
+        placeholder="选择月份"
+        style="width: 150px"
+      />
+      <el-button type="primary" plain @click="loadRecon">查询</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ reconRows.length }} 位客户 · 按月结算</span>
+      <el-button v-if="canWrite" type="primary" @click="openCreate">代开杂费</el-button>
     </div>
 
     <el-alert
@@ -18,49 +25,76 @@
       <el-button size="small" plain class="retry-button" @click="loadRecon">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <div class="section-title">
-          <span>对账汇总</span>
-          <div class="filters" style="margin-bottom: 0">
-            <el-date-picker
-              v-model="month"
-              type="month"
-              value-format="YYYY-MM"
-              placeholder="选择月份"
-              style="width: 150px"
-            />
-            <el-button type="primary" plain @click="loadRecon">查询</el-button>
-          </div>
-        </div>
-      </template>
+    <div class="kpis">
+      <div class="kpi">
+        <div class="lb">出库客户</div>
+        <div class="val">{{ reconTotals.customers }}<small>家</small></div>
+        <div class="sub">{{ month }} · 按客户汇总</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">系统仓租</div>
+        <div class="val">{{ money(reconTotals.outboundRent) }}<small>元</small></div>
+        <div class="sub">出库时按计费方案锁定</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">结算金额</div>
+        <div class="val">{{ money(reconTotals.total) }}<small>元</small></div>
+        <div class="sub">含杂费合计与在库预估</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">未收金额</div>
+        <div class="val">{{ money(reconTotals.feeUnpaid) }}<small>元</small></div>
+        <div class="sub">{{ reconTotals.feeUnpaid > 0 ? '存在未收杂费，需跟进收款' : '杂费已全部收清' }}</div>
+      </div>
+    </div>
 
-      <el-table v-loading="reconLoading" :data="reconRows" border stripe show-summary :summary-method="reconSummaryMethod">
-        <el-table-column prop="customerName" label="客户" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="outboundRent" label="出库仓租" width="130" align="right">
-          <template #default="{ row }">{{ money(row.outboundRent) }}</template>
-        </el-table-column>
-        <el-table-column prop="feeTotal" label="杂费合计" width="130" align="right">
-          <template #default="{ row }">{{ money(row.feeTotal) }}</template>
-        </el-table-column>
-        <el-table-column prop="feeUnpaid" label="未收杂费" width="130" align="right">
-          <template #default="{ row }">
-            <span :class="row.feeUnpaid > 0 ? 'unpaid-text' : ''">{{ money(row.feeUnpaid) }}</span>
+    <div class="card">
+      <div class="card-h">
+        <h2>按客户汇总</h2>
+        <span class="hint">{{ month }} · 仓租于出库时锁定，占比按结算金额</span>
+      </div>
+      <div class="card-b flush">
+        <el-table v-loading="reconLoading" :data="reconRows">
+          <el-table-column prop="customerName" label="客户" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }"><b>{{ row.customerName }}</b></template>
+          </el-table-column>
+          <el-table-column prop="outboundRent" label="系统仓租" width="130" align="right">
+            <template #default="{ row }">{{ money(row.outboundRent) }}</template>
+          </el-table-column>
+          <el-table-column prop="feeTotal" label="杂费合计" width="120" align="right">
+            <template #default="{ row }">{{ money(row.feeTotal) }}</template>
+          </el-table-column>
+          <el-table-column prop="feeUnpaid" label="未收" width="120" align="right">
+            <template #default="{ row }">
+              <b v-if="row.feeUnpaid > 0" class="unpaid-text">{{ money(row.feeUnpaid) }}</b>
+              <span v-else class="muted">已收清</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="pendingRent" label="在库预估" width="120" align="right">
+            <template #default="{ row }">{{ money(row.pendingRent) }}</template>
+          </el-table-column>
+          <el-table-column prop="total" label="结算金额" width="130" align="right">
+            <template #default="{ row }"><span class="amount">{{ money(row.total) }}</span></template>
+          </el-table-column>
+          <el-table-column label="占比" width="170">
+            <template #default="{ row }">
+              <div class="bar-cell">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill"
+                    :style="{ width: (reconTotals.max ? Math.round(row.total / reconTotals.max * 100) : 0) + '%' }"
+                  />
+                </div>
+                <span>{{ reconTotals.total ? Math.round(row.total / reconTotals.total * 100) : 0 }}%</span>
+              </div>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>该月没有对账数据</b>换个月份再看看</div>
           </template>
-        </el-table-column>
-        <el-table-column prop="pendingRent" label="在库预估" width="130" align="right">
-          <template #default="{ row }">{{ money(row.pendingRent) }}</template>
-        </el-table-column>
-        <el-table-column prop="total" label="合计" width="140" align="right">
-          <template #default="{ row }">
-            <span class="amount">{{ money(row.total) }}</span>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="该月份没有对账数据" />
-        </template>
-      </el-table>
-    </el-card>
+        </el-table>
+      </div>
+    </div>
 
     <el-alert
       v-if="feeError"
@@ -73,85 +107,83 @@
       <el-button size="small" plain class="retry-button" @click="loadFees">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <div class="section-title">
-          <span>
-            杂费台账
-            <span class="muted">· 共 {{ feeTotalCount }} 笔</span>
-          </span>
-          <el-button v-if="canWrite" type="primary" size="small" @click="openCreate">新增杂费</el-button>
-        </div>
-      </template>
-
-      <div class="filters">
-        <el-select v-model="feeFilters.customerId" placeholder="全部客户" clearable filterable style="width: 180px">
-          <el-option v-for="item in customers" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-        <el-date-picker
-          v-model="feeFilters.month"
-          type="month"
-          value-format="YYYY-MM"
-          placeholder="全部月份"
-          clearable
-          style="width: 150px"
-        />
-        <el-select v-model="feeFilters.paid" placeholder="全部收费状态" clearable style="width: 140px">
-          <el-option label="未收" :value="0" />
-          <el-option label="已收" :value="1" />
-        </el-select>
-        <el-input
-          v-model="feeFilters.keyword"
-          placeholder="单号 / 项目 / 备注"
-          clearable
-          style="width: 200px"
-          @keyup.enter="onFeeSearch"
-          @clear="onFeeSearch"
-        />
-        <el-button type="primary" plain @click="onFeeSearch">查询</el-button>
-        <el-button @click="onFeeReset">重置</el-button>
+    <div class="card">
+      <div class="card-h">
+        <h2>杂费台账</h2>
+        <span class="hint">共 {{ feeTotalCount }} 笔 · 入库 / 出库 / 其他杂费</span>
       </div>
-
-      <el-table v-loading="feeLoading" :data="fees" border stripe size="small">
-        <el-table-column prop="feeNo" label="单号" width="165" />
-        <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
-        <el-table-column label="类别" width="90">
-          <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
-        </el-table-column>
-        <el-table-column prop="item" label="费用项目" min-width="140" show-overflow-tooltip />
-        <el-table-column label="金额" width="110" align="right">
-          <template #default="{ row }">{{ money(row.amount) }}</template>
-        </el-table-column>
-        <el-table-column label="收费状态" width="95">
-          <template #default="{ row }">
-            <el-tag :type="row.paid === 1 ? 'success' : 'warning'" size="small" effect="plain">
-              {{ row.paid === 1 ? '已收' : '未收' }}
-            </el-tag>
+      <div class="card-b">
+        <div class="filters" style="margin-bottom: 0">
+          <el-select v-model="feeFilters.customerId" placeholder="全部客户" clearable filterable style="width: 180px">
+            <el-option v-for="item in customers" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <el-date-picker
+            v-model="feeFilters.month"
+            type="month"
+            value-format="YYYY-MM"
+            placeholder="全部月份"
+            clearable
+            style="width: 150px"
+          />
+          <el-select v-model="feeFilters.paid" placeholder="全部收费状态" clearable style="width: 140px">
+            <el-option label="未收" :value="0" />
+            <el-option label="已收" :value="1" />
+          </el-select>
+          <el-input
+            v-model="feeFilters.keyword"
+            placeholder="单号 / 项目 / 备注"
+            clearable
+            style="width: 200px"
+            @keyup.enter="onFeeSearch"
+            @clear="onFeeSearch"
+          />
+          <el-button type="primary" plain @click="onFeeSearch">查询</el-button>
+          <el-button @click="onFeeReset">重置</el-button>
+        </div>
+      </div>
+      <div class="card-b flush">
+        <el-table v-loading="feeLoading" :data="fees" size="small">
+          <el-table-column prop="feeNo" label="单号" width="158" class-name="mono" />
+          <el-table-column prop="customerName" label="客户" min-width="112" show-overflow-tooltip />
+          <el-table-column label="类别" width="82">
+            <template #default="{ row }">
+              <span
+                class="pill"
+                :class="row.category === 'in' ? 'info' : row.category === 'out' ? 'ok' : 'mute'"
+              >
+                {{ categoryLabel(row.category) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="item" label="费用项目" min-width="122" show-overflow-tooltip />
+          <el-table-column label="金额" width="100" align="right">
+            <template #default="{ row }"><span class="amount">{{ money(row.amount) }}</span></template>
+          </el-table-column>
+          <el-table-column label="收费状态" width="88">
+            <template #default="{ row }">
+              <span class="pill" :class="row.paid === 1 ? 'ok' : 'wait'">
+                {{ row.paid === 1 ? '已收' : '未收' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="feeDate" label="费用日期" width="106" class-name="mono" />
+          <el-table-column prop="note" label="备注" min-width="118" show-overflow-tooltip />
+          <el-table-column label="结算单号" width="118">
+            <template #default="{ row }">{{ row.settleRef || '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="canWrite" label="操作" width="146" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="row.paid === 0" link type="success" @click="markPaid(row)">
+                标记已收
+              </el-button>
+              <el-button link type="primary" @click="openAdjust(row)">一口价</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无杂费记录</b>调整筛选后再看</div>
           </template>
-        </el-table-column>
-        <el-table-column prop="feeDate" label="费用日期" width="115" />
-        <el-table-column prop="note" label="备注" min-width="150" show-overflow-tooltip />
-        <el-table-column label="结算单号" width="150">
-          <template #default="{ row }">{{ row.settleRef || '-' }}</template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="row.paid === 0"
-              link
-              type="success"
-              @click="markPaid(row)"
-            >
-              标记已收
-            </el-button>
-            <el-button link type="primary" @click="openAdjust(row)">一口价</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无杂费记录" />
-        </template>
-      </el-table>
-
+        </el-table>
+      </div>
       <div class="pager">
         <el-pagination
           layout="total, sizes, prev, pager, next"
@@ -163,7 +195,7 @@
           @size-change="onFeeSizeChange"
         />
       </div>
-    </el-card>
+    </div>
 
     <el-dialog v-model="createVisible" title="新增杂费" width="540px" :close-on-click-modal="false">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="90px">
@@ -257,6 +289,20 @@ const month = ref(monthText())
 const reconRows = ref<ReconCustomer[]>([])
 const reconLoading = ref(false)
 const reconError = ref('')
+
+// 仅用于 KPI 与占比条的展示合计，数据口径与表格一致
+const reconTotals = computed(() => {
+  const rows = reconRows.value
+  return {
+    customers: rows.length,
+    outboundRent: rows.reduce((sum, row) => sum + row.outboundRent, 0),
+    feeTotal: rows.reduce((sum, row) => sum + row.feeTotal, 0),
+    feeUnpaid: rows.reduce((sum, row) => sum + row.feeUnpaid, 0),
+    pendingRent: rows.reduce((sum, row) => sum + row.pendingRent, 0),
+    total: rows.reduce((sum, row) => sum + row.total, 0),
+    max: Math.max(0, ...rows.map((row) => row.total))
+  }
+})
 
 const customers = ref<Customer[]>([])
 
@@ -494,7 +540,7 @@ onMounted(() => {
 
 <style scoped>
 .unpaid-text {
-  color: #d97706;
+  color: var(--danger);
   font-weight: 600;
 }
 </style>

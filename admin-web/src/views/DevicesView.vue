@@ -1,13 +1,5 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>设备绑定</h1>
-        <p class="muted">维护现场设备编号并绑定到仓库，解绑后设备不再归属任何仓库。</p>
-      </div>
-      <el-button v-if="canWrite" type="primary" @click="openCreate">新建设备</el-button>
-    </div>
-
     <el-alert
       v-if="error"
       :title="error"
@@ -19,8 +11,9 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
+    <div class="toolbar">
+      <span class="note">设备绑定哪个仓，就只能录哪个仓的单；换仓必须解绑后重绑。</span>
+      <div class="search">
         <el-input
           v-model="keyword"
           placeholder="设备编号 / 仓库名称"
@@ -28,57 +21,69 @@
           @keyup.enter="onSearch"
           @clear="onSearch"
         />
-        <el-button type="primary" plain @click="onSearch">搜索</el-button>
-        <el-button @click="onReset">重置</el-button>
-        <span class="spacer" />
-        <span class="muted">共 {{ total }} 台设备</span>
       </div>
+      <el-button type="primary" @click="onSearch">搜索</el-button>
+      <el-button @click="onReset">重置</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ total }} 台设备</span>
+      <el-button v-if="canWrite" type="primary" @click="openCreate">新建设备</el-button>
+    </div>
 
-      <el-table v-loading="loading" :data="rows" border stripe>
-        <el-table-column prop="deviceNo" label="设备编号" min-width="160" show-overflow-tooltip />
-        <el-table-column label="绑定仓库" min-width="160">
-          <template #default="{ row }">
-            {{ row.warehouseName || '未绑定' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'bound' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.status === 'bound' ? '已绑定' : '未绑定' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="绑定时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.boundAt) }}</template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="160" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openBind(row)">
-              {{ row.status === 'bound' ? '改绑' : '绑定' }}
-            </el-button>
-            <el-button v-if="row.status === 'bound'" link type="danger" @click="unbind(row)">解绑</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无设备数据" />
-        </template>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          layout="total, sizes, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          @current-change="onPageChange"
-          @size-change="onSizeChange"
-        />
+    <div class="card">
+      <div class="card-h">
+        <h2>一体机设备</h2>
+        <span class="hint">解绑后设备上的历史单据仍保留在原仓库</span>
       </div>
-    </el-card>
+      <div class="card-b flush">
+        <el-table v-loading="loading" :data="rows">
+          <el-table-column prop="deviceNo" label="设备编号" min-width="160" class-name="mono" show-overflow-tooltip />
+          <el-table-column label="绑定仓库" min-width="180">
+            <template #default="{ row }">
+              <template v-if="row.warehouseName">
+                <span class="wh-tag">{{ warehouseOptions.find((w) => w.id === row.warehouseId)?.code ?? '—' }}</span>
+                {{ row.warehouseName }}
+              </template>
+              <span v-else class="muted">未绑定</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="绑定时间" width="170">
+            <template #default="{ row }">{{ dateTime(row.boundAt) }}</template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="170">
+            <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'bound' ? 'ok' : 'wait'">
+                {{ row.status === 'bound' ? '已绑定' : '未绑定' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="canWrite" label="操作" width="160" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openBind(row)">
+                {{ row.status === 'bound' ? '改绑' : '绑定' }}
+              </el-button>
+              <el-button v-if="row.status === 'bound'" link type="danger" @click="unbind(row)">解绑</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无数据</b>换个筛选条件试试</div>
+          </template>
+        </el-table>
+        <div class="pager">
+          <el-pagination
+            layout="total, sizes, prev, pager, next"
+            :total="total"
+            :current-page="page"
+            :page-size="pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            @current-change="onPageChange"
+            @size-change="onSizeChange"
+          />
+        </div>
+      </div>
+    </div>
 
     <el-dialog v-model="createVisible" title="新建设备" width="460px" :close-on-click-modal="false">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="100px">

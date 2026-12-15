@@ -1,34 +1,66 @@
 <template>
-  <div class="app-shell admin-layout">
-    <aside class="sidebar">
-      <div class="sidebar-brand">
-        <strong>华荣仓储</strong>
-        <span>管理后台</span>
+  <div class="app">
+    <aside class="side">
+      <div class="logo">
+        <b>华荣仓储</b>
+        <small>WAREHOUSE CONSOLE</small>
       </div>
-      <el-menu :default-active="activePath" class="sidebar-menu" @select="onSelect">
-        <el-menu-item v-for="item in visibleMenus" :key="item.path" :index="item.path">
+
+      <nav class="nav">
+        <button
+          v-for="item in visibleMenus"
+          :key="item.path"
+          type="button"
+          :class="{ on: activePath === item.path }"
+          @click="onSelect(item.path)"
+        >
+          <span class="ico">{{ item.icon }}</span>
           <span>{{ item.label }}</span>
-          <el-tag v-if="item.readOnly" size="small" type="info" effect="plain" class="menu-readonly">
-            只读
-          </el-tag>
-        </el-menu-item>
-      </el-menu>
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="who">
+          <div class="avatar">{{ avatarText }}</div>
+          <div>
+            <b>{{ displayName }}</b>
+            <span>{{ roleDetail }}</span>
+          </div>
+        </div>
+        <div class="side-links">
+          <router-link v-if="hasPermission('user:view')" to="/users">账号权限</router-link>
+          <button type="button" :disabled="signingOut" @click="onLogout">退出登录</button>
+        </div>
+      </div>
     </aside>
 
-    <div class="main-column">
+    <div class="main">
       <header class="topbar">
-        <div class="topbar-title">
-          <strong>{{ currentTitle }}</strong>
-          <span>仓储业务管理</span>
-        </div>
-        <div class="topbar-user">
-          <el-tag size="small" effect="plain">{{ roleLabel }}</el-tag>
-          <span class="user-name">{{ authState.user?.displayName ?? authState.user?.username ?? '未登录' }}</span>
-          <el-button link type="primary" :loading="signingOut" @click="onLogout">退出登录</el-button>
+        <h1>{{ currentTitle }}</h1>
+        <span class="crumb">{{ currentCrumb }}</span>
+        <div class="right">
+          <button class="bell" type="button" title="通知" @click="onBell">
+            🔔<i />
+          </button>
+          <span class="role-pill" :class="{ clerk: authState.user?.role !== 'admin' }">
+            {{ rolePill }}
+          </span>
+          <el-dropdown trigger="click" @command="onUserCommand">
+            <span class="user-menu">
+              <span class="avatar">{{ avatarText }}</span>
+              <span class="user-name">{{ displayName }}</span>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="users" v-if="hasPermission('user:view')">账号与权限</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </header>
 
-      <main class="page">
+      <main class="content">
         <router-view />
       </main>
     </div>
@@ -45,55 +77,61 @@ import { errorMessage } from '../utils/format'
 interface NavItem {
   path: string
   label: string
+  icon: string
+  crumb: string
   permission: string
-  writePermission?: string
 }
 
+/* 菜单顺序对齐原型：看板 → 在库 → 库位 → 记录 → 盘点 → 对账 → 报表 → 客户 → 品名 → 设备 */
 const NAV_ITEMS: NavItem[] = [
-  { path: '/dashboard', label: '实时看板', permission: 'dashboard:view' },
-  { path: '/stock', label: '库存查询', permission: 'stock:view' },
-  { path: '/slots', label: '仓库与库位', permission: 'slot:view', writePermission: 'warehouse:write' },
-  { path: '/inbound', label: '入库', permission: 'movement:create' },
-  { path: '/outbound', label: '出库', permission: 'movement:create' },
-  { path: '/records', label: '出入库记录', permission: 'record:view' },
-  { path: '/stocktakes', label: '盘点记录', permission: 'stocktake:view' },
-  { path: '/recon', label: '对账与杂费', permission: 'recon:view' },
-  { path: '/reports', label: '报表与结算单', permission: 'report:view' },
-  { path: '/customers', label: '客户与费率', permission: 'customer:view', writePermission: 'customer:write' },
-  { path: '/products', label: '品名管理', permission: 'product:view', writePermission: 'product:write' },
-  { path: '/devices', label: '设备绑定', permission: 'device:view', writePermission: 'device:write' },
-  { path: '/users', label: '账号与权限', permission: 'user:view', writePermission: 'user:write' }
+  { path: '/dashboard', label: '实时看板', icon: '▦', crumb: '全仓 / 今日', permission: 'dashboard:view' },
+  { path: '/stock', label: '库存查询', icon: '▤', crumb: '全仓 / 当前在库', permission: 'stock:view' },
+  { path: '/slots', label: '仓库与库位', icon: '▩', crumb: '全仓 / 容量与库位', permission: 'slot:view' },
+  { path: '/inbound', label: '入库', icon: '⇣', crumb: '仓储作业 / 入库登记', permission: 'movement:create' },
+  { path: '/outbound', label: '出库', icon: '⇡', crumb: '仓储作业 / 出库登记', permission: 'movement:create' },
+  { path: '/records', label: '出入库记录', icon: '⇄', crumb: '全仓 / 全部时间', permission: 'record:view' },
+  { path: '/stocktakes', label: '盘点记录', icon: '☑', crumb: '全仓 / 盘点锁定', permission: 'stocktake:view' },
+  { path: '/recon', label: '对账与杂费', icon: '¥', crumb: '全仓 / 按月结算', permission: 'recon:view' },
+  { path: '/reports', label: '报表与结算单', icon: '≡', crumb: '全仓 / 明细报表', permission: 'report:view' },
+  { path: '/customers', label: '客户与费率', icon: '☺', crumb: '全仓 / 计费规则', permission: 'customer:view' },
+  { path: '/products', label: '品名管理', icon: '◫', crumb: '全仓 / 常用品', permission: 'product:view' },
+  { path: '/devices', label: '设备绑定', icon: '⌨', crumb: '全仓 / 设备与仓库', permission: 'device:view' },
+  { path: '/users', label: '账号与权限', icon: '☰', crumb: '系统 / 账号与权限', permission: 'user:view' }
 ]
 
 const route = useRoute()
 const router = useRouter()
 const signingOut = ref(false)
 
-const visibleMenus = computed(() =>
-  NAV_ITEMS.filter((item) => hasPermission(item.permission)).map((item) => ({
-    ...item,
-    readOnly: !!item.writePermission && !hasPermission(item.writePermission)
-  }))
-)
-
+const visibleMenus = computed(() => NAV_ITEMS.filter((item) => hasPermission(item.permission)))
 const activePath = computed(() => route.path)
-const currentTitle = computed(
-  () => NAV_ITEMS.find((item) => item.path === route.path)?.label ?? '管理后台'
-)
+const currentItem = computed(() => NAV_ITEMS.find((item) => item.path === route.path))
+const currentTitle = computed(() => currentItem.value?.label ?? '管理后台')
+const currentCrumb = computed(() => currentItem.value?.crumb ?? '华荣仓储 / 运营后台')
 
-const roleLabel = computed(() => {
-  switch (authState.user?.role) {
-    case 'admin':
-      return '管理员'
-    case 'clerk':
-      return '文员'
-    default:
-      return '未知角色'
-  }
-})
+const displayName = computed(
+  () => authState.user?.displayName ?? authState.user?.username ?? '未登录'
+)
+const avatarText = computed(() => displayName.value.trim().charAt(0) || '华')
+const rolePill = computed(() => (authState.user?.role === 'admin' ? '管理员视图' : '文员视图'))
+const roleDetail = computed(() =>
+  authState.user?.role === 'admin' ? '管理员 · 全仓权限' : '办公室文员 · 业务权限'
+)
 
 function onSelect(path: string) {
   if (path !== route.path) void router.push(path)
+}
+
+function onBell() {
+  ElMessage.info('暂无新的系统通知')
+}
+
+async function onUserCommand(command: string) {
+  if (command === 'users') {
+    await router.push('/users')
+    return
+  }
+  if (command === 'logout') await onLogout()
 }
 
 async function onLogout() {

@@ -1,10 +1,41 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>盘点记录</h1>
-        <p class="muted">新建盘点即锁定仓库禁止出入库，录入实盘箱数完成后自动回写批次与库位占用。</p>
+    <div class="kpis">
+      <div class="kpi">
+        <div class="lb">盘点单数</div>
+        <div class="val">{{ total }}<small>单</small></div>
+        <div class="sub">当前搜索条件下的全部盘点单</div>
       </div>
+      <div class="kpi">
+        <div class="lb">锁定中</div>
+        <div class="val">{{ rows.filter((row) => row.status === 'locked').length }}<small>单</small></div>
+        <div class="sub">本页进行中 · 锁定期间禁止出入库</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">本页明细数</div>
+        <div class="val">{{ rows.reduce((sum, row) => sum + row.itemCount, 0) }}<small>项</small></div>
+        <div class="sub">批次 × 库位逐项核对</div>
+      </div>
+      <div class="kpi">
+        <div class="lb">已完成</div>
+        <div class="val">{{ rows.filter((row) => row.status === 'finished').length }}<small>单</small></div>
+        <div class="sub">本页已回写批次与库位占用</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search">
+        <el-input
+          v-model="keyword"
+          placeholder="盘点单号 / 仓库名称"
+          clearable
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
+      </div>
+      <el-button type="primary" plain @click="onSearch">搜索</el-button>
+      <el-button @click="onReset">重置</el-button>
+      <span class="grow"></span>
       <el-button type="primary" @click="openCreate">新建盘点</el-button>
     </div>
 
@@ -19,67 +50,72 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
-        <el-input
-          v-model="keyword"
-          placeholder="盘点单号 / 仓库名称"
-          clearable
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <el-button type="primary" plain @click="onSearch">搜索</el-button>
-        <el-button @click="onReset">重置</el-button>
-        <span class="spacer" />
-        <span class="muted">共 {{ total }} 条盘点单</span>
+    <div class="card">
+      <div class="card-h">
+        <h2>盘点单</h2>
+        <span class="hint">新建盘点即锁定仓库，录入实盘箱数后回写批次库存</span>
+        <span class="grow"></span>
+        <span class="hint">共 {{ total }} 条</span>
       </div>
-
-      <el-table v-loading="loading" :data="rows" border stripe>
-        <el-table-column prop="stocktakeNo" label="盘点单号" width="175" />
-        <el-table-column prop="warehouseName" label="仓库" min-width="150" show-overflow-tooltip />
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="statusTag(row.status)" size="small" effect="plain">
-              {{ statusLabel(row.status) }}
-            </el-tag>
+      <div class="card-b flush">
+        <el-table v-loading="loading" :data="rows">
+          <el-table-column label="盘点单号" width="175">
+            <template #default="{ row }">
+              <span class="mono">{{ row.stocktakeNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="warehouseName" label="仓库" min-width="150" show-overflow-tooltip />
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <span
+                class="pill"
+                :class="row.status === 'locked' ? 'wait' : row.status === 'finished' ? 'ok' : 'mute'"
+              >
+                {{ statusLabel(row.status) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="itemCount" label="明细数" width="90" align="right" />
+          <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
+          <el-table-column label="锁定时间" width="170">
+            <template #default="{ row }">
+              <span class="mono">{{ dateTime(row.lockedAt) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="完成时间" width="170">
+            <template #default="{ row }">
+              <span class="mono">{{ dateTime(row.finishedAt) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="150" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openDetail(row.id)">详情</el-button>
+              <el-button
+                link
+                type="danger"
+                :disabled="row.status === 'void'"
+                @click="voidOne(row)"
+              >
+                作废
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无盘点单</b>新建盘点后在此查看进度</div>
           </template>
-        </el-table-column>
-        <el-table-column prop="itemCount" label="明细数" width="90" align="right" />
-        <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column label="锁定时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.lockedAt) }}</template>
-        </el-table-column>
-        <el-table-column label="完成时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.finishedAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">详情</el-button>
-            <el-button
-              link
-              type="danger"
-              :disabled="row.status === 'void'"
-              @click="voidOne(row)"
-            >
-              作废
-            </el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无盘点单" />
-        </template>
-      </el-table>
+        </el-table>
 
-      <div class="pager">
-        <el-pagination
-          layout="total, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          @current-change="onPageChange"
-        />
+        <div class="pager">
+          <el-pagination
+            layout="total, prev, pager, next"
+            :total="total"
+            :current-page="page"
+            :page-size="pageSize"
+            @current-change="onPageChange"
+          />
+        </div>
       </div>
-    </el-card>
+    </div>
 
     <el-dialog v-model="createVisible" title="新建盘点" width="520px" :close-on-click-modal="false">
       <el-alert
@@ -123,16 +159,29 @@
       <div v-if="detailLoading" v-loading="true" style="height: 180px" />
       <template v-else-if="detail">
         <el-descriptions :column="3" border size="small" class="page-alert">
-          <el-descriptions-item label="盘点单号">{{ detail.stocktakeNo }}</el-descriptions-item>
+          <el-descriptions-item label="盘点单号">
+            <span class="mono">{{ detail.stocktakeNo }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="仓库">{{ detail.warehouseName }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ statusLabel(detail.status) }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <span
+              class="pill"
+              :class="detail.status === 'locked' ? 'wait' : detail.status === 'finished' ? 'ok' : 'mute'"
+            >
+              {{ statusLabel(detail.status) }}
+            </span>
+          </el-descriptions-item>
           <el-descriptions-item label="锁定时间">{{ dateTime(detail.lockedAt) }}</el-descriptions-item>
           <el-descriptions-item label="完成时间">{{ dateTime(detail.finishedAt) }}</el-descriptions-item>
           <el-descriptions-item label="备注">{{ detail.note || '-' }}</el-descriptions-item>
         </el-descriptions>
 
-        <el-table :data="detail.items" border size="small" max-height="380">
-          <el-table-column prop="batchNo" label="批次号" width="165" />
+        <el-table :data="detail.items" class="detail-table" size="small" max-height="380">
+          <el-table-column label="批次号" width="165">
+            <template #default="{ row }">
+              <span class="mono">{{ row.batchNo }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
           <el-table-column prop="containerNo" label="柜号" min-width="120" show-overflow-tooltip />
           <el-table-column prop="bookBoxes" label="账面箱数" width="95" align="right" />
@@ -167,7 +216,7 @@
             <template #default="{ row }">{{ measure(row.actualCbm - row.bookCbm) }}</template>
           </el-table-column>
           <template #empty>
-            <el-empty description="该盘点单没有明细" />
+            <div class="empty"><b>暂无明细</b>该盘点单没有需要核对的批次</div>
           </template>
         </el-table>
       </template>
@@ -398,7 +447,11 @@ onMounted(() => {
 
 <style scoped>
 .diff-text {
-  color: #dc2626;
+  color: var(--danger);
   font-weight: 600;
+}
+
+.detail-table :deep(.el-table__cell) {
+  font-variant-numeric: tabular-nums;
 }
 </style>

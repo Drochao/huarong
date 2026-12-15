@@ -1,13 +1,5 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>仓库与库位</h1>
-        <p class="muted">选择左侧仓库查看其库位占用情况，入库时库位可留空由系统自动推荐。</p>
-      </div>
-      <el-button v-if="canWrite" type="primary" @click="openWarehouseCreate">新建仓库</el-button>
-    </div>
-
     <el-alert
       v-if="warehouseError"
       :title="warehouseError"
@@ -19,15 +11,19 @@
       <el-button size="small" plain class="retry-button" @click="loadWarehouses">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <div class="section-title">
-          <span>仓库列表</span>
-          <span class="muted">共 {{ warehouseTotal }} 个仓库</span>
-        </div>
-      </template>
+    <el-alert
+      v-if="slotError"
+      :title="slotError"
+      type="error"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    >
+      <el-button size="small" plain class="retry-button" @click="loadSlots">重试</el-button>
+    </el-alert>
 
-      <div class="filters">
+    <div class="toolbar">
+      <div class="search">
         <el-input
           v-model="warehouseKeyword"
           placeholder="编码 / 名称 / 地址"
@@ -35,39 +31,45 @@
           @keyup.enter="onWarehouseSearch"
           @clear="onWarehouseSearch"
         />
-        <el-button type="primary" plain @click="onWarehouseSearch">搜索</el-button>
       </div>
+      <el-button @click="onWarehouseSearch">搜索</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ warehouseTotal }} 个仓库</span>
+      <el-button v-if="canWrite" type="primary" @click="openWarehouseCreate">新建仓库</el-button>
+    </div>
 
-      <el-table
-        v-loading="warehouseLoading"
-        :data="warehouses"
-        border
-        highlight-current-row
-        :current-row-key="selectedWarehouse?.id"
-        row-key="id"
-        @current-change="onWarehouseSelect"
-      >
-        <el-table-column prop="code" label="编码" width="110" />
-        <el-table-column prop="name" label="仓库名称" min-width="160" />
-        <el-table-column prop="address" label="地址" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="slotCount" label="库位数" width="90" align="right" />
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.status === 'active' ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="90" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click.stop="openWarehouseEdit(row)">编辑</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无仓库数据" />
-        </template>
-      </el-table>
-
+    <div class="card">
+      <div class="card-h">
+        <h2>仓库</h2>
+        <span class="hint">点击卡片选中仓库，下方查看该仓库库位占用</span>
+      </div>
+      <div v-loading="warehouseLoading" class="card-b">
+        <div v-if="warehouses.length" class="wh-cards">
+          <div
+            v-for="item in warehouses"
+            :key="item.id"
+            class="wh-card"
+            :class="{ off: item.status !== 'active', on: selectedWarehouse?.id === item.id }"
+            @click="onWarehouseSelect(item)"
+          >
+            <div class="code">
+              {{ item.name }}
+              <span class="wh-code">{{ item.code }}</span>
+              <span class="pill" :class="item.status === 'active' ? 'ok' : 'mute'">
+                {{ item.status === 'active' ? '启用' : '停用' }}
+              </span>
+            </div>
+            <div class="addr">{{ item.address || '—' }}</div>
+            <div class="stat">
+              <div><b>{{ item.slotCount }}</b>库位数</div>
+            </div>
+            <div class="act">
+              <el-button v-if="canWrite" size="small" @click.stop="openWarehouseEdit(item)">编辑</el-button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty"><b>暂无数据</b>换个筛选条件试试</div>
+      </div>
       <div class="pager">
         <el-pagination
           layout="total, prev, pager, next"
@@ -77,79 +79,80 @@
           @current-change="onWarehousePageChange"
         />
       </div>
-    </el-card>
+    </div>
 
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <div class="section-title">
-          <span>
-            库位列表
-            <span v-if="selectedWarehouse" class="muted">
-              · {{ selectedWarehouse.name }}（{{ selectedWarehouse.code }}）
-            </span>
-          </span>
-          <el-button
-            v-if="canWrite && selectedWarehouse"
-            size="small"
-            type="primary"
-            @click="openSlotCreate"
-          >
-            新建库位
-          </el-button>
-        </div>
-      </template>
-
-      <el-alert
-        v-if="slotError"
-        :title="slotError"
-        type="error"
-        :closable="false"
-        show-icon
-        class="page-alert"
+    <div class="toolbar">
+      <span class="note">库位按仓 / 区 / 位维护，体积上限按方数、承重上限按吨填。</span>
+      <span class="grow" />
+      <span v-if="selectedWarehouse" class="note">共 {{ slots.length }} 个库位</span>
+      <el-button
+        v-if="canWrite && selectedWarehouse"
+        type="primary"
+        @click="openSlotCreate"
       >
-        <el-button size="small" plain class="retry-button" @click="loadSlots">重试</el-button>
-      </el-alert>
+        新建库位
+      </el-button>
+    </div>
 
-      <el-empty v-if="!selectedWarehouse" description="请选择上方仓库查看库位" />
-      <el-table v-else v-loading="slotLoading" :data="slots" border stripe>
-        <el-table-column prop="code" label="库位编码" width="120" />
-        <el-table-column label="容量（m³）" width="120" align="right">
-          <template #default="{ row }">{{ measure(row.capacityCbm) }}</template>
-        </el-table-column>
-        <el-table-column label="承重（吨）" width="120" align="right">
-          <template #default="{ row }">{{ measure(row.maxWeightTon) }}</template>
-        </el-table-column>
-        <el-table-column label="已用体积" width="120" align="right">
-          <template #default="{ row }">{{ measure(row.usedCbm) }}</template>
-        </el-table-column>
-        <el-table-column label="已用重量" width="120" align="right">
-          <template #default="{ row }">{{ measure(row.usedWeightTon) }}</template>
-        </el-table-column>
-        <el-table-column label="使用率" min-width="180">
-          <template #default="{ row }">
-            <el-progress
-              :percentage="usagePercent(row.usedCbm, row.capacityCbm)"
-              :status="usagePercent(row.usedCbm, row.capacityCbm) >= 90 ? 'exception' : undefined"
-            />
+    <div class="card">
+      <div class="card-h">
+        <h2>库位</h2>
+        <span v-if="selectedWarehouse" class="hint">
+          {{ selectedWarehouse.name }}（{{ selectedWarehouse.code }}）
+        </span>
+        <span v-else class="hint">请先选择仓库</span>
+      </div>
+      <div class="card-b flush">
+        <div v-if="!selectedWarehouse" class="empty"><b>请选择仓库</b>点击上方仓库卡片查看库位</div>
+        <el-table v-else v-loading="slotLoading" :data="slots">
+          <el-table-column label="库位" width="120">
+            <template #default="{ row }">
+              <b>{{ row.code }}</b>
+            </template>
+          </el-table-column>
+          <el-table-column label="容量（m³）" width="120" align="right">
+            <template #default="{ row }">{{ measure(row.capacityCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="承重（吨）" width="120" align="right">
+            <template #default="{ row }">{{ measure(row.maxWeightTon) }}</template>
+          </el-table-column>
+          <el-table-column label="已用体积" width="120" align="right">
+            <template #default="{ row }">{{ measure(row.usedCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="已用重量" width="120" align="right">
+            <template #default="{ row }">{{ measure(row.usedWeightTon) }}</template>
+          </el-table-column>
+          <el-table-column label="使用率" min-width="180">
+            <template #default="{ row }">
+              <div class="bar-cell">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill"
+                    :style="{ width: usagePercent(row.usedCbm, row.capacityCbm) + '%' }"
+                  />
+                </div>
+                <span>{{ usagePercent(row.usedCbm, row.capacityCbm) }}%</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'active' ? 'ok' : 'mute'">
+                {{ row.status === 'active' ? '启用' : '停用' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="canWrite" label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openSlotEdit(row)">编辑</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无数据</b>该仓库还没有库位</div>
           </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.status === 'active' ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="90" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openSlotEdit(row)">编辑</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="该仓库暂无库位" />
-        </template>
-      </el-table>
-    </el-card>
+        </el-table>
+      </div>
+    </div>
 
     <el-dialog
       v-model="warehouseDialogVisible"
@@ -434,3 +437,30 @@ async function submitSlot() {
 
 onMounted(loadWarehouses)
 </script>
+
+<style scoped>
+.wh-cards {
+  margin-bottom: 0;
+}
+
+.wh-card {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wh-card.on {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+
+.wh-code {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.wh-card .code .pill {
+  font-size: 10px;
+  margin-left: 4px;
+}
+</style>

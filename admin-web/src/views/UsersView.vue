@@ -1,10 +1,12 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>账号与权限</h1>
-        <p class="muted">维护后台账号、角色与状态；停用账号会立即撤销其登录会话。</p>
+    <div class="toolbar">
+      <div class="search">
+        <el-input v-model="keyword" placeholder="用户名 / 显示名称" clearable />
       </div>
+      <el-button @click="load">刷新</el-button>
+      <span class="grow" />
+      <span class="note">共 {{ filteredRows.length }} 个账号</span>
       <el-button v-if="canWrite" type="primary" @click="openCreate">新建账号</el-button>
     </div>
 
@@ -19,58 +21,56 @@
       <el-button size="small" plain class="retry-button" @click="load">重试</el-button>
     </el-alert>
 
-    <el-card shadow="never" class="panel-card">
-      <div class="filters">
-        <el-input v-model="keyword" placeholder="用户名 / 显示名称" clearable style="width: 220px" />
-        <span class="spacer" />
-        <span class="muted">共 {{ filteredRows.length }} 个账号</span>
+    <div class="card">
+      <div class="card-b flush">
+        <el-table v-loading="loading" :data="pagedRows">
+          <el-table-column prop="username" label="用户名" width="170" class-name="mono" />
+          <el-table-column prop="displayName" label="姓名" min-width="150" show-overflow-tooltip />
+          <el-table-column label="角色" width="190">
+            <template #default="{ row }">
+              <el-select
+                v-if="canWrite && !isSelf(row)"
+                :model-value="row.role"
+                size="small"
+                style="width: 128px"
+                @change="(value: string) => changeRole(row, value)"
+              >
+                <el-option label="管理员" value="admin" />
+                <el-option label="文员" value="clerk" />
+              </el-select>
+              <span v-else class="pill" :class="row.role === 'admin' ? 'ok' : 'info'">
+                {{ roleLabel(row.role) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="95">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'active' ? 'ok' : 'mute'">
+                {{ row.status === 'active' ? '启用' : '停用' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="170">
+            <template #default="{ row }"><span class="muted">{{ dateTime(row.createdAt) }}</span></template>
+          </el-table-column>
+          <el-table-column v-if="canWrite" label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                link
+                :type="row.status === 'active' ? 'danger' : 'success'"
+                :disabled="isSelf(row)"
+                @click="toggleStatus(row)"
+              >
+                {{ row.status === 'active' ? '停用' : '启用' }}
+              </el-button>
+              <el-button link type="primary" @click="openReset(row)">重置密码</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无账号数据</b>调整关键词后再看</div>
+          </template>
+        </el-table>
       </div>
-
-      <el-table v-loading="loading" :data="pagedRows" border stripe>
-        <el-table-column prop="username" label="用户名" width="150" />
-        <el-table-column prop="displayName" label="显示名称" min-width="140" />
-        <el-table-column label="角色" width="180">
-          <template #default="{ row }">
-            <el-select
-              v-if="canWrite && !isSelf(row)"
-              :model-value="row.role"
-              size="small"
-              style="width: 130px"
-              @change="(value: string) => changeRole(row, value)"
-            >
-              <el-option label="管理员" value="admin" />
-              <el-option label="文员" value="clerk" />
-            </el-select>
-            <span v-else>{{ roleLabel(row.role) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="95">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.status === 'active' ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="220" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              link
-              :type="row.status === 'active' ? 'danger' : 'success'"
-              :disabled="isSelf(row)"
-              @click="toggleStatus(row)"
-            >
-              {{ row.status === 'active' ? '停用' : '启用' }}
-            </el-button>
-            <el-button link type="primary" @click="openReset(row)">重置密码</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无账号数据" />
-        </template>
-      </el-table>
 
       <div class="pager">
         <el-pagination
@@ -81,7 +81,7 @@
           @current-change="onPageChange"
         />
       </div>
-    </el-card>
+    </div>
 
     <el-dialog v-model="createVisible" title="新建账号" width="520px" :close-on-click-modal="false">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="90px">

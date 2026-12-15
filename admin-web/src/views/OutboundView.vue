@@ -1,155 +1,223 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>出库</h1>
-        <p class="muted">选择在库批次办理出库，体积留空时按箱数比例自动折算，仓租由后端按费率计算。</p>
+    <div class="toolbar">
+      <span class="note">
+        选择在库批次办理出库，体积留空时按箱数比例自动折算，仓租由后端按费率计算。
+      </span>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>新建出库单</h2>
+        <span class="hint">默认整批出库，出库箱数不允许超过剩余箱数</span>
+      </div>
+      <div class="card-b">
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-width="110px"
+          style="max-width: 720px"
+        >
+          <el-form-item label="在库批次" prop="batchId">
+            <el-select
+              v-model="form.batchId"
+              placeholder="搜索批次号 / 柜号 / 唛头"
+              filterable
+              remote
+              clearable
+              :remote-method="searchBatches"
+              :loading="batchLoading"
+              style="width: 100%"
+              @change="onBatchChange"
+            >
+              <el-option
+                v-for="item in batchOptions"
+                :key="item.id"
+                :label="`${item.batchNo} · ${item.customerName} · ${item.productName} · 余 ${item.remainingBoxes} 箱`"
+                :value="item.id"
+              />
+            </el-select>
+            <span v-if="selectedBatch" class="form-tip">
+              剩余 {{ selectedBatch.remainingBoxes }} 箱 / {{ measure(selectedBatch.remainingCbm) }} m³ /
+              {{ measure(selectedBatch.remainingWeightTon) }} 吨 · 库位 {{ selectedBatch.slotCode }}
+            </span>
+          </el-form-item>
+          <el-form-item label="出库箱数" prop="boxes">
+            <el-input-number
+              v-model="form.boxes"
+              :min="1"
+              :max="selectedBatch?.remainingBoxes ?? undefined"
+              :step="1"
+              :precision="0"
+            />
+            <span class="form-tip">默认全部出库，不允许超过剩余箱数</span>
+          </el-form-item>
+          <el-form-item label="出库体积">
+            <el-input-number v-model="form.volumeCbm" :min="0" :step="1" :precision="3" />
+            <span class="form-tip">
+              留空按比例自动折算
+              <template v-if="autoVolume !== null">，预计 {{ measure(autoVolume) }} m³</template>
+            </span>
+          </el-form-item>
+          <el-form-item label="出库日期">
+            <el-date-picker
+              v-model="form.outAt"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="默认今天"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" :loading="submitting" @click="submit">提交出库</el-button>
+            <el-button @click="resetForm">清空</el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-alert
+          v-if="result"
+          type="success"
+          :closable="false"
+          show-icon
+          title="出库成功"
+          style="margin-bottom: 0"
+        >
+          <el-descriptions :column="3" border size="small" style="margin-top: 8px">
+            <el-descriptions-item label="出库单号">{{ result.outNo }}</el-descriptions-item>
+            <el-descriptions-item label="批次号">{{ result.batchNo }}</el-descriptions-item>
+            <el-descriptions-item label="箱数">{{ result.boxes }}</el-descriptions-item>
+            <el-descriptions-item label="体积">{{ measure(result.volumeCbm) }} m³</el-descriptions-item>
+            <el-descriptions-item label="重量">{{ measure(result.weightTon) }} 吨</el-descriptions-item>
+            <el-descriptions-item label="存放天数">{{ result.days }} 天</el-descriptions-item>
+            <el-descriptions-item label="计费天数">{{ result.chargeDays }} 天</el-descriptions-item>
+            <el-descriptions-item label="仓租">{{ money(result.rent) }} 元</el-descriptions-item>
+            <el-descriptions-item label="部分出库">{{ result.isPartial === 1 ? '是' : '否' }}</el-descriptions-item>
+          </el-descriptions>
+        </el-alert>
       </div>
     </div>
 
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <span>新建出库单</span>
-      </template>
-
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" style="max-width: 720px">
-        <el-form-item label="在库批次" prop="batchId">
-          <el-select
-            v-model="form.batchId"
-            placeholder="搜索批次号 / 柜号 / 唛头"
-            filterable
-            remote
-            clearable
-            :remote-method="searchBatches"
-            :loading="batchLoading"
-            style="width: 100%"
-            @change="onBatchChange"
-          >
-            <el-option
-              v-for="item in batchOptions"
-              :key="item.id"
-              :label="`${item.batchNo} · ${item.customerName} · ${item.productName} · 余 ${item.remainingBoxes} 箱`"
-              :value="item.id"
-            />
-          </el-select>
-          <span v-if="selectedBatch" class="form-tip">
-            剩余 {{ selectedBatch.remainingBoxes }} 箱 / {{ measure(selectedBatch.remainingCbm) }} m³ /
-            {{ measure(selectedBatch.remainingWeightTon) }} 吨 · 库位 {{ selectedBatch.slotCode }}
-          </span>
-        </el-form-item>
-        <el-form-item label="出库箱数" prop="boxes">
-          <el-input-number
-            v-model="form.boxes"
-            :min="1"
-            :max="selectedBatch?.remainingBoxes ?? undefined"
-            :step="1"
-            :precision="0"
-          />
-          <span class="form-tip">默认全部出库，不允许超过剩余箱数</span>
-        </el-form-item>
-        <el-form-item label="出库体积">
-          <el-input-number v-model="form.volumeCbm" :min="0" :step="1" :precision="3" />
-          <span class="form-tip">
-            留空按比例自动折算
-            <template v-if="autoVolume !== null">，预计 {{ measure(autoVolume) }} m³</template>
-          </span>
-        </el-form-item>
-        <el-form-item label="出库日期">
-          <el-date-picker
-            v-model="form.outAt"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="默认今天"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="submitting" @click="submit">提交出库</el-button>
-          <el-button @click="resetForm">清空</el-button>
-        </el-form-item>
-      </el-form>
-
-      <el-alert
-        v-if="result"
-        type="success"
-        :closable="false"
-        show-icon
-        title="出库成功"
-        class="page-alert"
-      >
-        <el-descriptions :column="3" border size="small" style="margin-top: 8px">
-          <el-descriptions-item label="出库单号">{{ result.outNo }}</el-descriptions-item>
-          <el-descriptions-item label="批次号">{{ result.batchNo }}</el-descriptions-item>
-          <el-descriptions-item label="箱数">{{ result.boxes }}</el-descriptions-item>
-          <el-descriptions-item label="体积">{{ measure(result.volumeCbm) }} m³</el-descriptions-item>
-          <el-descriptions-item label="重量">{{ measure(result.weightTon) }} 吨</el-descriptions-item>
-          <el-descriptions-item label="存放天数">{{ result.days }} 天</el-descriptions-item>
-          <el-descriptions-item label="计费天数">{{ result.chargeDays }} 天</el-descriptions-item>
-          <el-descriptions-item label="仓租">{{ money(result.rent) }} 元</el-descriptions-item>
-          <el-descriptions-item label="部分出库">{{ result.isPartial === 1 ? '是' : '否' }}</el-descriptions-item>
-        </el-descriptions>
-      </el-alert>
-    </el-card>
-
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <div class="section-title">
-          <span>出库记录</span>
-          <span class="muted">共 {{ total }} 条</span>
-        </div>
-      </template>
-
-      <el-alert
-        v-if="listError"
-        :title="listError"
-        type="error"
-        :closable="false"
-        show-icon
-        class="page-alert"
-      >
-        <el-button size="small" plain class="retry-button" @click="loadList">重试</el-button>
-      </el-alert>
-
-      <el-table v-loading="listLoading" :data="rows" border stripe size="small">
-        <el-table-column prop="outNo" label="出库单号" width="170" />
-        <el-table-column prop="batchNo" label="批次号" width="170" />
-        <el-table-column prop="customerName" label="客户" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
-        <el-table-column label="箱数" width="80" align="right">
-          <template #default="{ row }">{{ row.boxes }}</template>
-        </el-table-column>
-        <el-table-column label="体积" width="100" align="right">
-          <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-        </el-table-column>
-        <el-table-column label="天数/计费" width="110" align="right">
-          <template #default="{ row }">{{ row.days }} / {{ row.chargeDays }}</template>
-        </el-table-column>
-        <el-table-column label="仓租" width="110" align="right">
-          <template #default="{ row }">{{ money(row.rent) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'confirmed' ? 'success' : 'danger'" size="small" effect="plain">
-              {{ row.status === 'confirmed' ? '已确认' : '已作废' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="outAt" label="出库日期" width="115" />
-        <template #empty>
-          <el-empty description="暂无出库记录" />
-        </template>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          layout="total, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          @current-change="onPageChange"
-        />
+    <div class="card">
+      <div class="card-h">
+        <h2>可选批次</h2>
+        <span class="hint">在库批次剩余量，可远程搜索后选用</span>
+        <span class="grow"></span>
+        <span class="hint">{{ batchOptions.length }} 个批次</span>
       </div>
-    </el-card>
+      <div class="card-b flush">
+        <el-table v-loading="batchLoading" :data="batchOptions" size="small" max-height="300">
+          <el-table-column label="批次号" width="170">
+            <template #default="{ row }">
+              <span class="mono">{{ row.batchNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
+          <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
+          <el-table-column label="仓库/库位" min-width="130">
+            <template #default="{ row }">
+              <span class="wh-tag">{{ row.warehouseCode }}</span>
+              <span class="mono">{{ row.slotCode }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="containerNo" label="柜号" min-width="120" show-overflow-tooltip />
+          <el-table-column label="剩余箱数" width="100" align="right">
+            <template #default="{ row }">{{ row.remainingBoxes }}</template>
+          </el-table-column>
+          <el-table-column label="剩余体积" width="110" align="right">
+            <template #default="{ row }">{{ measure(row.remainingCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="剩余重量" width="110" align="right">
+            <template #default="{ row }">{{ measure(row.remainingWeightTon) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="80">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="form.batchId = row.id; onBatchChange()">
+                选用
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无可选批次</b>调整搜索词或先办理入库</div>
+          </template>
+        </el-table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>最近出库记录</h2>
+        <span class="hint">按出库时间倒序</span>
+        <span class="grow"></span>
+        <span class="hint">共 {{ total }} 条</span>
+      </div>
+
+      <div v-if="listError" class="card-b" style="padding-bottom: 0">
+        <el-alert
+          :title="listError"
+          type="error"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 0"
+        >
+          <el-button size="small" plain class="retry-button" @click="loadList">重试</el-button>
+        </el-alert>
+      </div>
+
+      <div class="card-b flush">
+        <el-table v-loading="listLoading" :data="rows" size="small">
+          <el-table-column label="出库单号" width="170">
+            <template #default="{ row }">
+              <span class="mono">{{ row.outNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="批次号" width="170">
+            <template #default="{ row }">
+              <span class="mono">{{ row.batchNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="customerName" label="客户" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
+          <el-table-column label="箱数" width="80" align="right">
+            <template #default="{ row }">{{ row.boxes }}</template>
+          </el-table-column>
+          <el-table-column label="体积" width="100" align="right">
+            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="天数/计费" width="110" align="right">
+            <template #default="{ row }">{{ row.days }} / {{ row.chargeDays }}</template>
+          </el-table-column>
+          <el-table-column label="仓租" width="110" align="right">
+            <template #default="{ row }">{{ money(row.rent) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span class="pill" :class="row.status === 'confirmed' ? 'ok' : 'mute'">
+                {{ row.status === 'confirmed' ? '已确认' : '已作废' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="出库日期" width="115">
+            <template #default="{ row }">
+              <span class="mono">{{ row.outAt }}</span>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无出库记录</b>提交出库后在此查看明细</div>
+          </template>
+        </el-table>
+
+        <div class="pager">
+          <el-pagination
+            layout="total, prev, pager, next"
+            :total="total"
+            :current-page="page"
+            :page-size="pageSize"
+            @current-change="onPageChange"
+          />
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 

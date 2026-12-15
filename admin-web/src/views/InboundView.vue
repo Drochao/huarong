@@ -1,213 +1,242 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1>入库</h1>
-        <p class="muted">按客户、品名、仓库登记入库批次，库位可留空由系统按容量自动推荐。</p>
+    <div class="toolbar">
+      <span class="note">按客户、品名、仓库登记入库批次，库位可留空由系统按容量自动推荐。</span>
+      <span class="grow"></span>
+      <span class="note">第 {{ step + 1 }} 步 / 共 3 步</span>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>新建入库</h2>
+        <span class="hint">提交后生成批次号并占用库位容量</span>
+      </div>
+      <div class="card-b">
+        <el-steps :active="step" finish-status="success" align-center>
+          <el-step title="选择客户与品名" />
+          <el-step title="库位与货物信息" />
+          <el-step title="确认并提交" />
+        </el-steps>
+
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-width="110px"
+          class="step-panel"
+          style="max-width: 720px"
+        >
+          <div v-show="step === 0">
+            <el-form-item label="客户" prop="customerId">
+              <el-select
+                v-model="form.customerId"
+                placeholder="请选择客户"
+                filterable
+                style="width: 100%"
+                :loading="optionsLoading"
+              >
+                <el-option
+                  v-for="item in activeCustomers"
+                  :key="item.id"
+                  :label="`${item.code} · ${item.name}`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="品名" prop="productId">
+              <el-select
+                v-model="form.productId"
+                placeholder="请选择品名"
+                filterable
+                style="width: 100%"
+                :loading="optionsLoading"
+              >
+                <el-option
+                  v-for="item in activeProducts"
+                  :key="item.id"
+                  :label="`${item.code} · ${item.name}${item.spec ? `（${item.spec}）` : ''}`"
+                  :value="item.id"
+                />
+              </el-select>
+              <span v-if="selectedProduct" class="form-tip">
+                密度 {{ measure(selectedProduct.density) }} 吨/m³，默认计费 {{ billingLabel(selectedProduct.billingUnit) }}
+              </span>
+            </el-form-item>
+            <el-form-item label="仓库" prop="warehouseId">
+              <el-select
+                v-model="form.warehouseId"
+                placeholder="请选择仓库"
+                filterable
+                style="width: 100%"
+                :loading="optionsLoading"
+                @change="onWarehouseChange"
+              >
+                <el-option
+                  v-for="item in activeWarehouses"
+                  :key="item.id"
+                  :label="`${item.code} · ${item.name}`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+
+          <div v-show="step === 1">
+            <el-form-item label="库位">
+              <el-select
+                v-model="form.slotId"
+                placeholder="留空由系统自动推荐库位"
+                clearable
+                filterable
+                style="width: 100%"
+                :loading="slotLoading"
+                :disabled="!form.warehouseId"
+              >
+                <el-option
+                  v-for="item in slots"
+                  :key="item.id"
+                  :label="`${item.code} · 余 ${measure(item.capacityCbm - item.usedCbm)} m³`"
+                  :value="item.id"
+                />
+              </el-select>
+              <span class="form-tip">不选择库位时，系统按「可容纳且剩余容量最小」自动推荐。</span>
+            </el-form-item>
+            <el-form-item label="柜号">
+              <el-input v-model="form.containerNo" placeholder="选填" maxlength="64" />
+            </el-form-item>
+            <el-form-item label="唛头">
+              <el-input v-model="form.markNo" placeholder="选填" maxlength="64" />
+            </el-form-item>
+            <el-form-item label="箱数" prop="boxes">
+              <el-input-number v-model="form.boxes" :min="1" :step="1" :precision="0" />
+            </el-form-item>
+            <el-form-item label="体积（m³）" prop="volumeCbm">
+              <el-input-number v-model="form.volumeCbm" :min="0.001" :step="1" :precision="3" />
+            </el-form-item>
+            <el-form-item label="重量（吨）">
+              <el-input-number v-model="form.weightTon" :min="0" :step="0.1" :precision="3" />
+              <span class="form-tip">
+                留空按 体积 × 密度 自动计算
+                <template v-if="autoWeight !== null">，预计 {{ measure(autoWeight) }} 吨</template>
+              </span>
+            </el-form-item>
+            <el-form-item label="入库日期">
+              <el-date-picker
+                v-model="form.inboundAt"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="默认今天"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </div>
+
+          <div v-show="step === 2">
+            <el-descriptions :column="2" border>
+              <el-descriptions-item label="客户">{{ selectedCustomerLabel }}</el-descriptions-item>
+              <el-descriptions-item label="品名">{{ selectedProductLabel }}</el-descriptions-item>
+              <el-descriptions-item label="仓库">{{ selectedWarehouseLabel }}</el-descriptions-item>
+              <el-descriptions-item label="库位">{{ selectedSlotLabel }}</el-descriptions-item>
+              <el-descriptions-item label="柜号">{{ form.containerNo || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="唛头">{{ form.markNo || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="箱数">{{ form.boxes }}</el-descriptions-item>
+              <el-descriptions-item label="体积">{{ measure(form.volumeCbm) }} m³</el-descriptions-item>
+              <el-descriptions-item label="重量">
+                {{ measure(form.weightTon ?? autoWeight) }} 吨
+                <span v-if="form.weightTon === undefined" class="muted">（自动计算）</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="入库日期">{{ form.inboundAt || '今天' }}</el-descriptions-item>
+            </el-descriptions>
+          </div>
+        </el-form>
+
+        <div class="step-actions">
+          <el-button v-if="step > 0" @click="step -= 1">上一步</el-button>
+          <el-button v-if="step < 2" type="primary" @click="nextStep">下一步</el-button>
+          <el-button v-if="step === 2" type="primary" :loading="submitting" @click="submit">提交入库</el-button>
+          <el-button v-if="step === 2" @click="resetForm">重新填写</el-button>
+        </div>
       </div>
     </div>
 
-    <el-card shadow="never" class="panel-card">
-      <el-steps :active="step" finish-status="success" align-center>
-        <el-step title="选择客户与品名" />
-        <el-step title="库位与货物信息" />
-        <el-step title="确认并提交" />
-      </el-steps>
-
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="step-panel">
-        <div v-show="step === 0">
-          <el-form-item label="客户" prop="customerId">
-            <el-select
-              v-model="form.customerId"
-              placeholder="请选择客户"
-              filterable
-              style="width: 100%"
-              :loading="optionsLoading"
-            >
-              <el-option
-                v-for="item in activeCustomers"
-                :key="item.id"
-                :label="`${item.code} · ${item.name}`"
-                :value="item.id"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="品名" prop="productId">
-            <el-select
-              v-model="form.productId"
-              placeholder="请选择品名"
-              filterable
-              style="width: 100%"
-              :loading="optionsLoading"
-            >
-              <el-option
-                v-for="item in activeProducts"
-                :key="item.id"
-                :label="`${item.code} · ${item.name}${item.spec ? `（${item.spec}）` : ''}`"
-                :value="item.id"
-              />
-            </el-select>
-            <span v-if="selectedProduct" class="form-tip">
-              密度 {{ measure(selectedProduct.density) }} 吨/m³，默认计费 {{ billingLabel(selectedProduct.billingUnit) }}
-            </span>
-          </el-form-item>
-          <el-form-item label="仓库" prop="warehouseId">
-            <el-select
-              v-model="form.warehouseId"
-              placeholder="请选择仓库"
-              filterable
-              style="width: 100%"
-              :loading="optionsLoading"
-              @change="onWarehouseChange"
-            >
-              <el-option
-                v-for="item in activeWarehouses"
-                :key="item.id"
-                :label="`${item.code} · ${item.name}`"
-                :value="item.id"
-              />
-            </el-select>
-          </el-form-item>
-        </div>
-
-        <div v-show="step === 1">
-          <el-form-item label="库位">
-            <el-select
-              v-model="form.slotId"
-              placeholder="留空由系统自动推荐库位"
-              clearable
-              filterable
-              style="width: 100%"
-              :loading="slotLoading"
-              :disabled="!form.warehouseId"
-            >
-              <el-option
-                v-for="item in slots"
-                :key="item.id"
-                :label="`${item.code} · 余 ${measure(item.capacityCbm - item.usedCbm)} m³`"
-                :value="item.id"
-              />
-            </el-select>
-            <span class="form-tip">不选择库位时，系统按「可容纳且剩余容量最小」自动推荐。</span>
-          </el-form-item>
-          <el-form-item label="柜号">
-            <el-input v-model="form.containerNo" placeholder="选填" maxlength="64" />
-          </el-form-item>
-          <el-form-item label="唛头">
-            <el-input v-model="form.markNo" placeholder="选填" maxlength="64" />
-          </el-form-item>
-          <el-form-item label="箱数" prop="boxes">
-            <el-input-number v-model="form.boxes" :min="1" :step="1" :precision="0" />
-          </el-form-item>
-          <el-form-item label="体积（m³）" prop="volumeCbm">
-            <el-input-number v-model="form.volumeCbm" :min="0.001" :step="1" :precision="3" />
-          </el-form-item>
-          <el-form-item label="重量（吨）">
-            <el-input-number v-model="form.weightTon" :min="0" :step="0.1" :precision="3" />
-            <span class="form-tip">
-              留空按 体积 × 密度 自动计算
-              <template v-if="autoWeight !== null">，预计 {{ measure(autoWeight) }} 吨</template>
-            </span>
-          </el-form-item>
-          <el-form-item label="入库日期">
-            <el-date-picker
-              v-model="form.inboundAt"
-              type="date"
-              value-format="YYYY-MM-DD"
-              placeholder="默认今天"
-              style="width: 100%"
-            />
-          </el-form-item>
-        </div>
-
-        <div v-show="step === 2">
-          <el-descriptions :column="2" border>
-            <el-descriptions-item label="客户">{{ selectedCustomerLabel }}</el-descriptions-item>
-            <el-descriptions-item label="品名">{{ selectedProductLabel }}</el-descriptions-item>
-            <el-descriptions-item label="仓库">{{ selectedWarehouseLabel }}</el-descriptions-item>
-            <el-descriptions-item label="库位">{{ selectedSlotLabel }}</el-descriptions-item>
-            <el-descriptions-item label="柜号">{{ form.containerNo || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="唛头">{{ form.markNo || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="箱数">{{ form.boxes }}</el-descriptions-item>
-            <el-descriptions-item label="体积">{{ measure(form.volumeCbm) }} m³</el-descriptions-item>
-            <el-descriptions-item label="重量">
-              {{ measure(form.weightTon ?? autoWeight) }} 吨
-              <span v-if="form.weightTon === undefined" class="muted">（自动计算）</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="入库日期">{{ form.inboundAt || '今天' }}</el-descriptions-item>
-          </el-descriptions>
-        </div>
-      </el-form>
-
-      <div class="step-actions">
-        <el-button v-if="step > 0" @click="step -= 1">上一步</el-button>
-        <el-button v-if="step < 2" type="primary" @click="nextStep">下一步</el-button>
-        <el-button v-if="step === 2" type="primary" :loading="submitting" @click="submit">提交入库</el-button>
-        <el-button v-if="step === 2" @click="resetForm">重新填写</el-button>
+    <div class="card">
+      <div class="card-h">
+        <h2>最近入库批次</h2>
+        <span class="hint">按入库时间倒序</span>
+        <span class="grow"></span>
+        <span class="hint">共 {{ total }} 条</span>
       </div>
-    </el-card>
 
-    <el-card shadow="never" class="panel-card">
-      <template #header>
-        <div class="section-title">
-          <span>最近入库批次</span>
-          <span class="muted">共 {{ total }} 条</span>
-        </div>
-      </template>
-
-      <el-alert
-        v-if="listError"
-        :title="listError"
-        type="error"
-        :closable="false"
-        show-icon
-        class="page-alert"
-      >
-        <el-button size="small" plain class="retry-button" @click="loadList">重试</el-button>
-      </el-alert>
-
-      <el-table v-loading="listLoading" :data="rows" border stripe size="small">
-        <el-table-column prop="batchNo" label="批次号" width="170" />
-        <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
-        <el-table-column label="仓库/库位" min-width="130">
-          <template #default="{ row }">{{ row.warehouseCode }} / {{ row.slotCode }}</template>
-        </el-table-column>
-        <el-table-column prop="containerNo" label="柜号" min-width="120" show-overflow-tooltip />
-        <el-table-column label="箱数" width="90" align="right">
-          <template #default="{ row }">
-            {{ row.remainingBoxes }} / {{ row.boxes }}
-          </template>
-        </el-table-column>
-        <el-table-column label="体积" width="110" align="right">
-          <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-        </el-table-column>
-        <el-table-column label="重量" width="110" align="right">
-          <template #default="{ row }">{{ measure(row.weightTon) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="statusTag(row.status)" size="small" effect="plain">
-              {{ statusLabel(row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="inboundAt" label="入库日期" width="120" />
-        <template #empty>
-          <el-empty description="暂无入库记录" />
-        </template>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          layout="total, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          @current-change="onPageChange"
-        />
+      <div v-if="listError" class="card-b" style="padding-bottom: 0">
+        <el-alert
+          :title="listError"
+          type="error"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 0"
+        >
+          <el-button size="small" plain class="retry-button" @click="loadList">重试</el-button>
+        </el-alert>
       </div>
-    </el-card>
+
+      <div class="card-b flush">
+        <el-table v-loading="listLoading" :data="rows" size="small">
+          <el-table-column label="批次号" width="170">
+            <template #default="{ row }">
+              <span class="mono">{{ row.batchNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
+          <el-table-column prop="productName" label="品名" min-width="110" show-overflow-tooltip />
+          <el-table-column label="仓库/库位" min-width="130">
+            <template #default="{ row }">
+              <span class="wh-tag">{{ row.warehouseCode }}</span>
+              <span class="mono">{{ row.slotCode }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="containerNo" label="柜号" min-width="120" show-overflow-tooltip />
+          <el-table-column label="箱数" width="90" align="right">
+            <template #default="{ row }">
+              {{ row.remainingBoxes }} / {{ row.boxes }}
+            </template>
+          </el-table-column>
+          <el-table-column label="体积" width="110" align="right">
+            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+          </el-table-column>
+          <el-table-column label="重量" width="110" align="right">
+            <template #default="{ row }">{{ measure(row.weightTon) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span
+                class="pill"
+                :class="row.status === 'confirmed' ? 'ok' : row.status === 'void' ? 'mute' : 'wait'"
+              >
+                {{ statusLabel(row.status) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="入库日期" width="120">
+            <template #default="{ row }">
+              <span class="mono">{{ row.inboundAt }}</span>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty"><b>暂无入库记录</b>提交入库后在此查看最近批次</div>
+          </template>
+        </el-table>
+
+        <div class="pager">
+          <el-pagination
+            layout="total, prev, pager, next"
+            :total="total"
+            :current-page="page"
+            :page-size="pageSize"
+            @current-change="onPageChange"
+          />
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 

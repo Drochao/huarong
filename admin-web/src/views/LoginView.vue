@@ -2,8 +2,8 @@
   <div class="login-page">
     <div class="login-card">
       <div class="brand-mark">华荣仓储</div>
-      <h1>管理后台</h1>
-      <p class="muted">MVP 骨架 · 登录验证</p>
+      <h1>运营后台</h1>
+      <p class="muted">仓库 · 仓租 · 对账一站管理</p>
 
       <el-alert
         v-if="error"
@@ -38,7 +38,7 @@
       </el-form>
 
       <div class="login-hint">
-        默认账号：<code>admin</code> / <code>admin12345</code>
+        演示账号：<code>admin / admin12345</code> · <code>clerk / clerk12345</code>
       </div>
     </div>
   </div>
