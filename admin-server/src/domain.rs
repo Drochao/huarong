@@ -7,9 +7,14 @@
 
 use chrono::NaiveDate;
 
-/// 金额保留两位小数。
+/// 金额保留两位小数。空求和会得到 -0.0，这里归一为 0.0，避免显示成 -0.00。
 pub fn round2(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    let rounded = (value * 100.0).round() / 100.0;
+    if rounded == 0.0 {
+        0.0
+    } else {
+        rounded
+    }
 }
 
 /// 重量保留三位小数。
