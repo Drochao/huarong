@@ -751,9 +751,15 @@ async fn next_transfer_batch_no(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     source_batch_no: &str,
 ) -> Result<String, AppError> {
-    let existing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM biz_batch WHERE batch_no LIKE ?")
-        .bind(format!("{source_batch_no}-T%"))
-        .fetch_one(&mut **tx)
-        .await?;
-    Ok(format!("{source_batch_no}-T{}", existing + 1))
+    let head = format!("{source_batch_no}-T");
+    let pattern = format!("{head}%");
+    let existing: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(CAST(substr(batch_no, ?) AS INTEGER)), 0) \
+         FROM biz_batch WHERE batch_no LIKE ?",
+    )
+    .bind(head.chars().count() as i64 + 1)
+    .bind(&pattern)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(format!("{head}{}", existing + 1))
 }

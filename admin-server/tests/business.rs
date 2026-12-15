@@ -1,6 +1,7 @@
 //! 业务闭环集成测试：仓租边界、整单/部分出库、超发拒绝、超限允许并标记、
 //! 出库作废重算、设备自动解绑、盘点锁定、作废密码与写接口幂等。
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -8,6 +9,7 @@ use axum::http::{header, HeaderMap, Method, Request, StatusCode};
 use axum::response::Response;
 use axum::Router;
 use huarong_admin_server::app::{router, AppState};
+use huarong_admin_server::biz::next_doc_no;
 use huarong_admin_server::config::Config;
 use huarong_admin_server::{auth, db};
 use http_body_util::BodyExt;
@@ -801,6 +803,150 @@ async fn transfer_idempotent_create_returns_same_pending_order() {
 
     let (_, list) = ctx.get("/api/v1/transfers").await;
     assert_eq!(list["total"], 1, "重复提交不能生成两张转仓单: {list}");
+}
+
+#[tokio::test]
+async fn doc_numbers_skip_deleted_holes_and_increase() {
+    let ctx = setup().await;
+    let (customer_id, product_id, warehouse_id, _slot) = fixtures(&ctx, 0, 1.0).await;
+
+    let first = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-09-01").await;
+    let second = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-09-01").await;
+    assert!(first["batchNo"].as_str().unwrap().ends_with("-0001"));
+    assert!(second["batchNo"].as_str().unwrap().ends_with("-0002"));
+
+    // 造出中间号段空洞：直接删除第一张入库单后，新单必须取最大序号 +1。
+    sqlx::query("DELETE FROM biz_batch WHERE id = ?")
+        .bind(first["id"].as_i64().unwrap())
+        .execute(&ctx.pool)
+        .await
+        .expect("delete hole");
+    let third = inbound(&ctx, customer_id, product_id, warehouse_id, 10, 10.0, "2026-09-01").await;
+    assert!(third["batchNo"].as_str().unwrap().ends_with("-0003"), "{third}");
+
+    // 出库：作废后再新建，单号继续递增；删除作废行后也不撞唯一键。
+    let batch_id = second["id"].as_i64().unwrap();
+    let (status, out1) = outbound(&ctx, batch_id, Some(1), Some(1.0), "2026-09-01").await;
+    assert_eq!(status, StatusCode::CREATED, "{out1}");
+    assert!(out1["outNo"].as_str().unwrap().ends_with("-0001"));
+    let (status, _) = ctx
+        .post(
+            &format!("/api/v1/outbound/{}/void", out1["id"].as_i64().unwrap()),
+            json!({ "password": ADMIN_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, out2) = outbound(&ctx, batch_id, Some(1), Some(1.0), "2026-09-01").await;
+    assert_eq!(status, StatusCode::CREATED, "{out2}");
+    assert!(out2["outNo"].as_str().unwrap().ends_with("-0002"), "{out2}");
+
+    sqlx::query("DELETE FROM biz_outbound WHERE id = ?")
+        .bind(out1["id"].as_i64().unwrap())
+        .execute(&ctx.pool)
+        .await
+        .expect("delete voided outbound");
+    let (status, out3) = outbound(&ctx, batch_id, Some(1), Some(1.0), "2026-09-01").await;
+    assert_eq!(status, StatusCode::CREATED, "{out3}");
+    assert!(out3["outNo"].as_str().unwrap().ends_with("-0003"), "{out3}");
+}
+
+#[tokio::test]
+async fn doc_numbers_are_unified_across_all_types() {
+    let ctx = setup().await;
+    for (prefix, table, column) in [
+        ("IN", "biz_batch", "batch_no"),
+        ("OUT", "biz_outbound", "out_no"),
+        ("TR", "biz_transfer", "transfer_no"),
+        ("TRR", "biz_transfer", "transfer_no"),
+        ("PD", "biz_stocktake", "stocktake_no"),
+        ("FY", "biz_fee", "fee_no"),
+    ] {
+        let first = next_doc_no(&ctx.pool, table, column, prefix, "2026-10-01")
+            .await
+            .unwrap();
+        let second = next_doc_no(&ctx.pool, table, column, prefix, "2026-10-01")
+            .await
+            .unwrap();
+        assert!(first.ends_with("-0001"), "{prefix}: {first}");
+        assert!(second.ends_with("-0002"), "{prefix}: {second}");
+    }
+}
+
+#[tokio::test]
+async fn doc_number_generation_is_concurrency_safe() {
+    let ctx = setup().await;
+    let mut tasks = Vec::new();
+    for _ in 0..10 {
+        let pool = ctx.pool.clone();
+        tasks.push(tokio::spawn(async move {
+            next_doc_no(&pool, "biz_outbound", "out_no", "OUT", "2026-11-11")
+                .await
+                .unwrap()
+        }));
+    }
+    let mut numbers = HashSet::new();
+    for task in tasks {
+        let number = task.await.expect("join");
+        assert!(numbers.insert(number.clone()), "重复单号: {number}");
+    }
+    assert_eq!(numbers.len(), 10);
+    let mut suffixes: Vec<i64> = numbers
+        .iter()
+        .map(|number| number.rsplit('-').next().unwrap().parse().unwrap())
+        .collect();
+    suffixes.sort_unstable();
+    assert_eq!(suffixes, (1..=10).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn transfer_partial_batch_numbers_skip_holes() {
+    let ctx = setup().await;
+    let (customer_id, product_id, source_wh, _source_slot) = fixtures(&ctx, 0, 1.0).await;
+    let (target_wh, _target_slot) = add_warehouse(&ctx, "WH-B", "二号仓", "B-01", 100.0).await;
+    let batch = inbound(&ctx, customer_id, product_id, source_wh, 10, 10.0, "2026-12-01").await;
+    let batch_id = batch["id"].as_i64().unwrap();
+    let batch_no = batch["batchNo"].as_str().unwrap().to_string();
+
+    let (status, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({ "sourceBatchId": batch_id, "targetWarehouseId": target_wh, "boxes": 2, "volumeCbm": 2.0 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, done) = ctx
+        .post(
+            &format!("/api/v1/transfers/{}/confirm", created["id"].as_i64().unwrap()),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["targetBatchNo"], format!("{batch_no}-T1"));
+    let target_batch_id = done["targetBatchId"].as_i64().unwrap();
+
+    // 人为把 T1 改成 T2 制造空洞，下一次部分转仓必须取 T3 而不是撞车的 T2。
+    sqlx::query("UPDATE biz_batch SET batch_no = ? WHERE id = ?")
+        .bind(format!("{batch_no}-T2"))
+        .bind(target_batch_id)
+        .execute(&ctx.pool)
+        .await
+        .expect("rename hole");
+
+    let (status, created) = ctx
+        .post(
+            "/api/v1/transfers",
+            json!({ "sourceBatchId": batch_id, "targetWarehouseId": target_wh, "boxes": 2, "volumeCbm": 2.0 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, done) = ctx
+        .post(
+            &format!("/api/v1/transfers/{}/confirm", created["id"].as_i64().unwrap()),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["targetBatchNo"], format!("{batch_no}-T3"), "{done}");
 }
 
 #[tokio::test]

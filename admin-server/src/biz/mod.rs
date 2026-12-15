@@ -93,6 +93,10 @@ pub fn month_end(month: &str) -> Result<String, AppError> {
 }
 
 /// 生成当日流水单号，如 `IN-20260101-0003`。
+///
+/// 统一口径：以 `biz_doc_seq` 中「前缀 + 日期」的序列为准，首次从该前缀当日
+/// 已有单号的最大序号初始化，之后通过 UPSERT 原子递增。作废、删除都不会回退，
+/// 并发请求也不会拿到相同序号。
 pub async fn next_doc_no(
     pool: &sqlx::SqlitePool,
     table: &str,
@@ -102,14 +106,21 @@ pub async fn next_doc_no(
 ) -> Result<String, AppError> {
     let head = format!("{prefix}-{}-", date.replace('-', ""));
     let pattern = format!("{head}%");
+    let suffix_start = head.chars().count() as i64 + 1;
     let sql = format!(
-        "SELECT COUNT(*) FROM {table} WHERE {column} LIKE ?"
+        "INSERT INTO biz_doc_seq (prefix, seq_date, next_no) \
+         VALUES (?, ?, COALESCE((SELECT MAX(CAST(substr({column}, {suffix_start}) AS INTEGER)) \
+           FROM {table} WHERE {column} LIKE ?), 0) + 1) \
+         ON CONFLICT(prefix, seq_date) DO UPDATE SET next_no = next_no + 1 \
+         RETURNING next_no"
     );
-    let count: i64 = sqlx::query_scalar(&sql)
+    let seq: i64 = sqlx::query_scalar(&sql)
+        .bind(prefix)
+        .bind(date)
         .bind(&pattern)
         .fetch_one(pool)
         .await?;
-    Ok(format!("{head}{:04}", count + 1))
+    Ok(format!("{head}{seq:04}"))
 }
 
 pub fn require_text(value: &str, field: &str, max: usize) -> Result<String, AppError> {
