@@ -375,27 +375,23 @@ code {
 }
 
 .side-links {
-  display: flex;
-  gap: 6px;
   margin-top: 10px;
 }
 
-.side-links a,
 .side-links button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  width: 100%;
   text-align: center;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--nav-ink-2);
-  text-decoration: none;
   background: none;
   border: 1px solid var(--nav-line);
   border-radius: 6px;
-  padding: 4px 0;
+  padding: 6px 0;
   cursor: pointer;
   transition: 0.14s;
 }
 
-.side-links a:hover,
 .side-links button:hover {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.24);

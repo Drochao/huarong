@@ -28,7 +28,6 @@
           </div>
         </div>
         <div class="side-links">
-          <router-link v-if="hasPermission('user:view')" to="/users">账号权限</router-link>
           <button type="button" :disabled="signingOut" @click="onLogout">退出登录</button>
         </div>
       </div>
@@ -52,8 +51,7 @@
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="users" v-if="hasPermission('user:view')">账号与权限</el-dropdown-item>
-                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -130,10 +128,6 @@ function onBell() {
 }
 
 async function onUserCommand(command: string) {
-  if (command === 'users') {
-    await router.push('/users')
-    return
-  }
   if (command === 'logout') await onLogout()
 }
 
