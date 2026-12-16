@@ -40,15 +40,6 @@
           {{ loading ? '正在验证账号与权限…' : '登录' }}
         </el-button>
       </el-form>
-
-      <p class="login-note">
-        首次空库启动时才会创建默认管理员；生产环境的口令由服务端
-        <code>ADMIN_PASSWORD</code> 决定。
-      </p>
-      <div v-if="isDev" class="login-hint">
-        开发环境演示账号见 <code>seed</code> 输出与
-        <code>docs/管理后台MVP启动说明.md</code>，仅用于演示库。
-      </div>
     </div>
 
     <el-dialog v-model="forgotVisible" title="忘记密码" width="460px">
@@ -64,19 +55,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { signIn } from '../stores/auth'
 import { ApiError } from '../api/http'
 
-const REMEMBER_KEY = 'huarong_remember_username'
-const REMEMBER_AT = 'huarong_remember_at'
-const REMEMBER_DAYS = 7
-
 const router = useRouter()
 const route = useRoute()
 
-const isDev = import.meta.env.DEV
 const username = ref('')
 const password = ref('')
 const remember = ref(false)
@@ -84,18 +70,6 @@ const error = ref('')
 const errorTone = ref<'error' | 'warning'>('error')
 const loading = ref(false)
 const forgotVisible = ref(false)
-
-onMounted(() => {
-  const saved = localStorage.getItem(REMEMBER_KEY)
-  const savedAt = Number(localStorage.getItem(REMEMBER_AT) || 0)
-  if (saved && Date.now() - savedAt < REMEMBER_DAYS * 24 * 3600 * 1000) {
-    username.value = saved
-    remember.value = true
-  } else {
-    localStorage.removeItem(REMEMBER_KEY)
-    localStorage.removeItem(REMEMBER_AT)
-  }
-})
 
 async function onSubmit() {
   if (loading.value) return
@@ -109,13 +83,6 @@ async function onSubmit() {
   error.value = ''
   try {
     await signIn(username.value.trim(), password.value, remember.value)
-    if (remember.value) {
-      localStorage.setItem(REMEMBER_KEY, username.value.trim())
-      localStorage.setItem(REMEMBER_AT, String(Date.now()))
-    } else {
-      localStorage.removeItem(REMEMBER_KEY)
-      localStorage.removeItem(REMEMBER_AT)
-    }
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
     await router.replace(redirect)
   } catch (e) {
@@ -146,14 +113,5 @@ async function onSubmit() {
 
 .link:hover {
   text-decoration: underline;
-}
-
-.login-note {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--line);
-  color: var(--ink-3);
-  font-size: 12px;
-  line-height: 1.6;
 }
 </style>

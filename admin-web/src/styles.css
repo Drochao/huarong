@@ -214,22 +214,6 @@ code {
   margin-top: 4px;
 }
 
-.login-hint {
-  margin-top: 22px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--line);
-  color: var(--ink-3);
-  font-size: 12px;
-  text-align: center;
-}
-
-.login-hint code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #f3f5f8;
-  color: var(--ink-2);
-}
-
 .forbidden-card .el-result {
   padding: 12px 0;
 }
