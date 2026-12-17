@@ -594,6 +594,9 @@ export interface ReconSummary {
 export interface ReconLine {
   outboundId: number
   outNo: string
+  batchId: number
+  batchNo: string
+  productName: string
   customerId: number
   customerName: string
   warehouseCode: string
@@ -635,6 +638,65 @@ export interface ReconLineList {
 
 export function getReconLines(params: { month: string; customerId?: number }): Promise<ReconLineList> {
   return api<ReconLineList>(`/api/v1/recon/lines${query({ ...params })}`)
+}
+
+/** 批次父行：金额由同一组出库单逐笔加总，不作批次级重新计价。 */
+export interface ReconBatch {
+  batchId: number
+  batchNo: string
+  productName: string
+  containerNo: string
+  markNo: string
+  customerId: number
+  customerName: string
+  warehouseCode: string
+  rateName: string
+  inboundAt: string
+  freeDays: number
+  outboundCount: number
+  voidCount: number
+  firstOutAt: string
+  lastOutAt: string
+  volumeCbm: number
+  systemRent: number
+  settleAmount: number
+  diff: number
+  feeTotal: number
+  feeUnpaid: number
+  receivedAmount: number
+  unreceived: number
+  remainingCbm: number
+  remainingBoxes: number
+  pendingRent: number
+  lines: ReconLine[]
+}
+
+export interface ReconBatchTotals {
+  batchCount: number
+  outboundCount: number
+  voidCount: number
+  volumeCbm: number
+  systemRent: number
+  settleAmount: number
+  diff: number
+  feeTotal: number
+  feeUnpaid: number
+  receivedAmount: number
+  unreceived: number
+  pendingRent: number
+}
+
+export interface ReconBatchList {
+  month: string
+  batches: ReconBatch[]
+  totals: ReconBatchTotals
+}
+
+export function getReconBatches(params: {
+  month: string
+  customerId?: number
+}): Promise<ReconBatchList> {
+  return api<ReconBatchList>(`/api/v1/recon/batches${query({ ...params })}`)
 }
 
 export function setSettleOverride(
@@ -944,6 +1006,8 @@ export interface OutboundBill {
   outboundId: number
   outNo: string
   outAt: string
+  batchId: number
+  batchNo: string
   status: string
   customerId: number
   customerName: string
@@ -979,6 +1043,64 @@ export interface OutboundBill {
 
 export function getOutboundBill(outboundId: number): Promise<OutboundBill> {
   return api<OutboundBill>(`/api/v1/reports/settlement${query({ outboundId })}`)
+}
+
+export interface BatchBillFee {
+  outNo: string
+  feeNo: string
+  feeDate: string
+  item: string
+  category: string
+  direction: string
+  amount: number
+  paidAmount: number
+}
+
+/** 批次账单：出库单账单的汇总视图，金额全部来自子单，不新增批次级结算实体。 */
+export interface BatchBill {
+  batchId: number
+  batchNo: string
+  customerId: number
+  customerName: string
+  customerAlias: string
+  productName: string
+  containerNo: string
+  markNo: string
+  warehouseCode: string
+  warehouseName: string
+  slotCode: string
+  rateName: string
+  billingUnit: string
+  unitPrice: number
+  freeDays: number
+  inboundAt: string
+  month: string
+  status: string
+  originalBoxes: number
+  originalCbm: number
+  remainingCbm: number
+  remainingBoxes: number
+  pendingRent: number
+  outboundCount: number
+  voidCount: number
+  voidNos: string[]
+  boxes: number
+  volumeCbm: number
+  systemRent: number
+  settleAmount: number
+  diff: number
+  feeTotal: number
+  feeUnpaid: number
+  payableTotal: number
+  total: number
+  receivedAmount: number
+  unreceived: number
+  lines: OutboundBill[]
+  fees: BatchBillFee[]
+}
+
+export function getBatchBill(batchId: number, month: string): Promise<BatchBill> {
+  return api<BatchBill>(`/api/v1/reports/settlement/batch${query({ batchId, month })}`)
 }
 
 // ---------- 账号管理 ----------

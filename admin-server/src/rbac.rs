@@ -119,6 +119,7 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         // 对账与杂费
         ("GET", ["api", "v1", "recon", "summary"]) => Requirement::Permission("recon:view"),
         ("GET", ["api", "v1", "recon", "lines"]) => Requirement::Permission("recon:view"),
+        ("GET", ["api", "v1", "recon", "batches"]) => Requirement::Permission("recon:view"),
         ("PATCH", ["api", "v1", "recon", "lines", _, "settle"]) => {
             Requirement::Permission("recon:write")
         }
@@ -140,6 +141,9 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         // 报表与结算单
         ("GET", ["api", "v1", "reports", "detail"]) => Requirement::Permission("report:view"),
         ("GET", ["api", "v1", "reports", "settlement"]) => {
+            Requirement::Permission("report:view")
+        }
+        ("GET", ["api", "v1", "reports", "settlement", "batch"]) => {
             Requirement::Permission("report:view")
         }
         // 设备绑定

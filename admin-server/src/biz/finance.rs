@@ -564,6 +564,13 @@ struct StockRentRow {
 pub struct ReconLine {
     pub outbound_id: i64,
     pub out_no: String,
+    /// 所属批次：批次视图与批次账单互跳用。
+    #[serde(default)]
+    pub batch_id: i64,
+    #[serde(default)]
+    pub batch_no: String,
+    #[serde(default)]
+    pub product_name: String,
     pub customer_id: i64,
     pub customer_name: String,
     pub warehouse_code: String,
@@ -622,6 +629,15 @@ pub struct ReconLineQuery {
 struct ReconLineRow {
     outbound_id: i64,
     out_no: String,
+    batch_id: i64,
+    batch_no: String,
+    product_name: String,
+    container_no: String,
+    mark_no: String,
+    inbound_at: String,
+    remaining_cbm: f64,
+    remaining_weight_ton: f64,
+    remaining_boxes: i64,
     customer_id: i64,
     customer_name: String,
     warehouse_code: String,
@@ -644,7 +660,11 @@ struct ReconLineRow {
     received_at: Option<String>,
 }
 
-const RECON_LINE_SELECT: &str = "SELECT o.id AS outbound_id, o.out_no, o.customer_id, \
+const RECON_LINE_SELECT: &str = "SELECT o.id AS outbound_id, o.out_no, b.id AS batch_id, \
+     b.batch_no, p.name AS product_name, b.container_no, b.mark_no, b.inbound_at, \
+     CAST(b.remaining_cbm AS REAL) AS remaining_cbm, \
+     CAST(b.remaining_weight_ton AS REAL) AS remaining_weight_ton, b.remaining_boxes, \
+     o.customer_id, \
      c.name AS customer_name, w.code AS warehouse_code, COALESCE(r.name, '') AS rate_name, \
      o.out_at, CAST(o.volume_cbm AS REAL) AS volume_cbm, \
      CAST(o.weight_ton AS REAL) AS weight_ton, o.days, b.free_days, \
@@ -662,6 +682,7 @@ const RECON_LINE_SELECT: &str = "SELECT o.id AS outbound_id, o.out_no, o.custome
           AND rc.reversed_at IS NULL) AS received_at \
      FROM biz_outbound o \
      JOIN biz_batch b ON b.id = o.batch_id \
+     JOIN biz_product p ON p.id = o.product_id \
      JOIN biz_customer c ON c.id = o.customer_id \
      JOIN biz_warehouse w ON w.id = o.warehouse_id \
      LEFT JOIN biz_customer_rate r ON r.id = b.rate_id";
@@ -680,6 +701,9 @@ fn build_recon_line(row: ReconLineRow) -> ReconLine {
     ReconLine {
         outbound_id: row.outbound_id,
         out_no: row.out_no,
+        batch_id: row.batch_id,
+        batch_no: row.batch_no,
+        product_name: row.product_name,
         customer_id: row.customer_id,
         customer_name: row.customer_name,
         warehouse_code: row.warehouse_code,
@@ -771,6 +795,520 @@ pub async fn recon_lines(
         lines,
         totals,
     }))
+}
+
+// ---------- 对账：按批次聚合 ----------
+
+/// 批次父行：金额一律由同一组出库单逐笔算好后加总，不按批次总量重新计价。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReconBatch {
+    pub batch_id: i64,
+    pub batch_no: String,
+    pub product_name: String,
+    pub container_no: String,
+    pub mark_no: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub warehouse_code: String,
+    pub rate_name: String,
+    pub inbound_at: String,
+    pub free_days: i64,
+    /// 含作废单的出库单数。
+    pub outbound_count: i64,
+    pub void_count: i64,
+    pub first_out_at: String,
+    pub last_out_at: String,
+    pub volume_cbm: f64,
+    pub system_rent: f64,
+    pub settle_amount: f64,
+    pub diff: f64,
+    pub fee_total: f64,
+    pub fee_unpaid: f64,
+    pub received_amount: f64,
+    pub unreceived: f64,
+    /// 在库余量与按同费率、免租规则估算的仓租，不计入本期应收。
+    pub remaining_cbm: f64,
+    pub remaining_boxes: i64,
+    pub pending_rent: f64,
+    pub lines: Vec<ReconLine>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReconBatchTotals {
+    pub batch_count: i64,
+    pub outbound_count: i64,
+    pub void_count: i64,
+    pub volume_cbm: f64,
+    pub system_rent: f64,
+    pub settle_amount: f64,
+    pub diff: f64,
+    pub fee_total: f64,
+    pub fee_unpaid: f64,
+    pub received_amount: f64,
+    pub unreceived: f64,
+    pub pending_rent: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReconBatchList {
+    pub month: String,
+    pub batches: Vec<ReconBatch>,
+    pub totals: ReconBatchTotals,
+}
+
+/// 估算在库预估仓租：剩余货按同一费率与免租规则算到账期末，仅作参考。
+fn batch_pending_rent(
+    inbound_at: &str,
+    free_days: i64,
+    remaining_boxes: i64,
+    remaining_cbm: f64,
+    remaining_weight_ton: f64,
+    billing_unit: &str,
+    unit_price: f64,
+    end: &str,
+) -> f64 {
+    if remaining_boxes <= 0 {
+        return 0.0;
+    }
+    let (Ok(in_date), Ok(end_date)) = (
+        NaiveDate::parse_from_str(inbound_at, "%Y-%m-%d"),
+        NaiveDate::parse_from_str(end, "%Y-%m-%d"),
+    ) else {
+        return 0.0;
+    };
+    let charge = domain::charge_days(domain::days_between(end_date, in_date), free_days);
+    let basis = if billing_unit == "ton_day" {
+        remaining_weight_ton
+    } else {
+        remaining_cbm
+    };
+    domain::rent(charge, basis, unit_price)
+}
+
+struct BatchMeta {
+    batch_id: i64,
+    batch_no: String,
+    product_name: String,
+    container_no: String,
+    mark_no: String,
+    inbound_at: String,
+    free_days: i64,
+    unit_price: f64,
+    billing_unit: String,
+    remaining_cbm: f64,
+    remaining_weight_ton: f64,
+    remaining_boxes: i64,
+}
+
+pub async fn recon_batches(
+    State(state): State<AppState>,
+    Query(query): Query<ReconLineQuery>,
+) -> Result<Json<ReconBatchList>, AppError> {
+    let month = query
+        .month
+        .unwrap_or_else(|| today().chars().take(7).collect::<String>());
+    let end = month_end(&month)?;
+    let start = format!("{month}-01");
+
+    let rows = sqlx::query_as::<_, ReconLineRow>(&format!(
+        "{RECON_LINE_SELECT} WHERE o.out_at >= ? AND o.out_at <= ? \
+         AND o.customer_id = COALESCE(?, o.customer_id) ORDER BY b.id, o.out_at, o.id"
+    ))
+    .bind(&start)
+    .bind(&end)
+    .bind(query.customer_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut batches: Vec<ReconBatch> = Vec::new();
+    for row in rows {
+        let meta = BatchMeta {
+            batch_id: row.batch_id,
+            batch_no: row.batch_no.clone(),
+            product_name: row.product_name.clone(),
+            container_no: row.container_no.clone(),
+            mark_no: row.mark_no.clone(),
+            inbound_at: row.inbound_at.clone(),
+            free_days: row.free_days,
+            unit_price: row.unit_price,
+            billing_unit: row.billing_unit.clone(),
+            remaining_cbm: row.remaining_cbm,
+            remaining_weight_ton: row.remaining_weight_ton,
+            remaining_boxes: row.remaining_boxes,
+        };
+        let line = build_recon_line(row);
+        match batches.last_mut() {
+            Some(batch) if batch.batch_id == meta.batch_id => batch.lines.push(line),
+            _ => batches.push(ReconBatch {
+                batch_id: meta.batch_id,
+                batch_no: meta.batch_no.clone(),
+                product_name: meta.product_name.clone(),
+                container_no: meta.container_no.clone(),
+                mark_no: meta.mark_no.clone(),
+                customer_id: line.customer_id,
+                customer_name: line.customer_name.clone(),
+                warehouse_code: line.warehouse_code.clone(),
+                rate_name: line.rate_name.clone(),
+                inbound_at: meta.inbound_at.clone(),
+                free_days: meta.free_days,
+                outbound_count: 0,
+                void_count: 0,
+                first_out_at: String::new(),
+                last_out_at: String::new(),
+                volume_cbm: 0.0,
+                system_rent: 0.0,
+                settle_amount: 0.0,
+                diff: 0.0,
+                fee_total: 0.0,
+                fee_unpaid: 0.0,
+                received_amount: 0.0,
+                unreceived: 0.0,
+                remaining_cbm: domain::round3(meta.remaining_cbm),
+                remaining_boxes: meta.remaining_boxes,
+                pending_rent: batch_pending_rent(
+                    &meta.inbound_at,
+                    meta.free_days,
+                    meta.remaining_boxes,
+                    meta.remaining_cbm,
+                    meta.remaining_weight_ton,
+                    &meta.billing_unit,
+                    meta.unit_price,
+                    &end,
+                ),
+                lines: vec![line],
+            }),
+        }
+    }
+
+    let mut totals = ReconBatchTotals {
+        batch_count: 0,
+        outbound_count: 0,
+        void_count: 0,
+        volume_cbm: 0.0,
+        system_rent: 0.0,
+        settle_amount: 0.0,
+        diff: 0.0,
+        fee_total: 0.0,
+        fee_unpaid: 0.0,
+        received_amount: 0.0,
+        unreceived: 0.0,
+        pending_rent: 0.0,
+    };
+
+    for batch in batches.iter_mut() {
+        batch.outbound_count = batch.lines.len() as i64;
+        let confirmed: Vec<&ReconLine> = batch
+            .lines
+            .iter()
+            .filter(|line| line.status == "confirmed")
+            .collect();
+        for line in &confirmed {
+            batch.volume_cbm += line.volume_cbm;
+            batch.system_rent += line.system_rent;
+            batch.settle_amount += line.settle_amount;
+            batch.diff += line.diff;
+            batch.fee_total += line.fee_total;
+            batch.fee_unpaid += line.fee_unpaid;
+            batch.received_amount += line.received_amount;
+            batch.unreceived += (line.settle_amount - line.received_amount).max(0.0);
+        }
+        batch.void_count = batch.outbound_count - confirmed.len() as i64;
+        let dated: Vec<&ReconLine> = if confirmed.is_empty() {
+            batch.lines.iter().collect()
+        } else {
+            confirmed.clone()
+        };
+        batch.first_out_at = dated
+            .iter()
+            .map(|line| line.out_at.clone())
+            .min()
+            .unwrap_or_default();
+        batch.last_out_at = dated
+            .iter()
+            .map(|line| line.out_at.clone())
+            .max()
+            .unwrap_or_default();
+        batch.volume_cbm = domain::round3(batch.volume_cbm);
+        batch.system_rent = domain::round2(batch.system_rent);
+        batch.settle_amount = domain::round2(batch.settle_amount);
+        batch.diff = domain::round2(batch.diff);
+        batch.fee_total = domain::round2(batch.fee_total);
+        batch.fee_unpaid = domain::round2(batch.fee_unpaid);
+        batch.received_amount = domain::round2(batch.received_amount);
+        batch.unreceived = domain::round2(batch.unreceived);
+
+        totals.batch_count += 1;
+        totals.outbound_count += confirmed.len() as i64;
+        totals.void_count += batch.void_count;
+        totals.volume_cbm += batch.volume_cbm;
+        totals.system_rent += batch.system_rent;
+        totals.settle_amount += batch.settle_amount;
+        totals.diff += batch.diff;
+        totals.fee_total += batch.fee_total;
+        totals.fee_unpaid += batch.fee_unpaid;
+        totals.received_amount += batch.received_amount;
+        totals.unreceived += batch.unreceived;
+        totals.pending_rent += batch.pending_rent;
+    }
+
+    totals.volume_cbm = domain::round3(totals.volume_cbm);
+    totals.system_rent = domain::round2(totals.system_rent);
+    totals.settle_amount = domain::round2(totals.settle_amount);
+    totals.diff = domain::round2(totals.diff);
+    totals.fee_total = domain::round2(totals.fee_total);
+    totals.fee_unpaid = domain::round2(totals.fee_unpaid);
+    totals.received_amount = domain::round2(totals.received_amount);
+    totals.unreceived = domain::round2(totals.unreceived);
+    totals.pending_rent = domain::round2(totals.pending_rent);
+
+    Ok(Json(ReconBatchList {
+        month,
+        batches,
+        totals,
+    }))
+}
+
+/// 批次账单：纯汇总视图，逐单取账单后加总，不新增批次级结算实体。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchBillQuery {
+    pub batch_id: Option<i64>,
+    #[serde(default)]
+    pub month: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchBillFee {
+    pub out_no: String,
+    pub fee_no: String,
+    pub fee_date: String,
+    pub item: String,
+    pub category: String,
+    pub direction: String,
+    pub amount: f64,
+    pub paid_amount: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchBill {
+    pub batch_id: i64,
+    pub batch_no: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub customer_alias: String,
+    pub product_name: String,
+    pub container_no: String,
+    pub mark_no: String,
+    pub warehouse_code: String,
+    pub warehouse_name: String,
+    pub slot_code: String,
+    pub rate_name: String,
+    pub billing_unit: String,
+    pub unit_price: f64,
+    pub free_days: i64,
+    pub inbound_at: String,
+    pub month: String,
+    pub status: String,
+    pub original_boxes: i64,
+    pub original_cbm: f64,
+    pub remaining_cbm: f64,
+    pub remaining_boxes: i64,
+    /// 在库预估，标注不计入本账单应收。
+    pub pending_rent: f64,
+    pub outbound_count: i64,
+    pub void_count: i64,
+    pub void_nos: Vec<String>,
+    pub boxes: i64,
+    pub volume_cbm: f64,
+    pub system_rent: f64,
+    pub settle_amount: f64,
+    pub diff: f64,
+    pub fee_total: f64,
+    pub fee_unpaid: f64,
+    pub payable_total: f64,
+    /// 应收合计 = 各有效出库单应收合计之和。
+    pub total: f64,
+    pub received_amount: f64,
+    pub unreceived: f64,
+    pub lines: Vec<SettlementBill>,
+    pub fees: Vec<BatchBillFee>,
+}
+
+#[derive(Debug, FromRow)]
+struct BatchMetaRow {
+    batch_id: i64,
+    batch_no: String,
+    customer_id: i64,
+    customer_name: String,
+    customer_alias: String,
+    product_name: String,
+    container_no: String,
+    mark_no: String,
+    warehouse_code: String,
+    warehouse_name: String,
+    slot_code: String,
+    rate_name: String,
+    billing_unit: String,
+    unit_price: f64,
+    free_days: i64,
+    inbound_at: String,
+    status: String,
+    boxes: i64,
+    volume_cbm: f64,
+    remaining_cbm: f64,
+    remaining_weight_ton: f64,
+    remaining_boxes: i64,
+}
+
+pub async fn settlement_batch(
+    State(state): State<AppState>,
+    Query(query): Query<BatchBillQuery>,
+) -> Result<Json<BatchBill>, AppError> {
+    let batch_id = query
+        .batch_id
+        .ok_or_else(|| AppError::BadRequest("需传 batchId".to_string()))?;
+    let month = query
+        .month
+        .unwrap_or_else(|| today().chars().take(7).collect::<String>());
+    let end = month_end(&month)?;
+    let start = format!("{month}-01");
+
+    let meta = sqlx::query_as::<_, BatchMetaRow>(
+        "SELECT b.id AS batch_id, b.batch_no, b.customer_id, c.name AS customer_name, \
+         c.alias AS customer_alias, p.name AS product_name, b.container_no, b.mark_no, \
+         w.code AS warehouse_code, w.name AS warehouse_name, s.code AS slot_code, \
+         COALESCE(r.name, '') AS rate_name, b.billing_unit, \
+         CAST(b.unit_price AS REAL) AS unit_price, b.free_days, b.inbound_at, b.status, \
+         b.boxes, CAST(b.volume_cbm AS REAL) AS volume_cbm, \
+         CAST(b.remaining_cbm AS REAL) AS remaining_cbm, \
+         CAST(b.remaining_weight_ton AS REAL) AS remaining_weight_ton, b.remaining_boxes \
+         FROM biz_batch b JOIN biz_customer c ON c.id = b.customer_id \
+         JOIN biz_product p ON p.id = b.product_id \
+         JOIN biz_warehouse w ON w.id = b.warehouse_id \
+         JOIN biz_slot s ON s.id = b.slot_id \
+         LEFT JOIN biz_customer_rate r ON r.id = b.rate_id \
+         WHERE b.id = ?",
+    )
+    .bind(batch_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("批次不存在".to_string()))?;
+
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM biz_outbound WHERE batch_id = ? AND out_at >= ? AND out_at <= ? \
+         ORDER BY out_at, id",
+    )
+    .bind(batch_id)
+    .bind(&start)
+    .bind(&end)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut lines = Vec::with_capacity(ids.len());
+    for id in ids {
+        lines.push(settlement_bill(&state, id).await?);
+    }
+
+    let mut bill = BatchBill {
+        batch_id: meta.batch_id,
+        batch_no: meta.batch_no,
+        customer_id: meta.customer_id,
+        customer_name: meta.customer_name,
+        customer_alias: meta.customer_alias,
+        product_name: meta.product_name,
+        container_no: meta.container_no,
+        mark_no: meta.mark_no,
+        warehouse_code: meta.warehouse_code,
+        warehouse_name: meta.warehouse_name,
+        slot_code: meta.slot_code,
+        rate_name: meta.rate_name,
+        billing_unit: meta.billing_unit.clone(),
+        unit_price: meta.unit_price,
+        free_days: meta.free_days,
+        inbound_at: meta.inbound_at.clone(),
+        month,
+        status: meta.status,
+        original_boxes: meta.boxes,
+        original_cbm: domain::round3(meta.volume_cbm),
+        remaining_cbm: domain::round3(meta.remaining_cbm),
+        remaining_boxes: meta.remaining_boxes,
+        pending_rent: batch_pending_rent(
+            &meta.inbound_at,
+            meta.free_days,
+            meta.remaining_boxes,
+            meta.remaining_cbm,
+            meta.remaining_weight_ton,
+            &meta.billing_unit,
+            meta.unit_price,
+            &end,
+        ),
+        outbound_count: lines.len() as i64,
+        void_count: 0,
+        void_nos: Vec::new(),
+        boxes: 0,
+        volume_cbm: 0.0,
+        system_rent: 0.0,
+        settle_amount: 0.0,
+        diff: 0.0,
+        fee_total: 0.0,
+        fee_unpaid: 0.0,
+        payable_total: 0.0,
+        total: 0.0,
+        received_amount: 0.0,
+        unreceived: 0.0,
+        lines,
+        fees: Vec::new(),
+    };
+
+    // 作废单展示但不计合计；金额全部来自各出库单账单，逐单四舍五入后相加。
+    for line in &bill.lines {
+        if line.status == "void" {
+            bill.void_count += 1;
+            bill.void_nos.push(line.out_no.clone());
+            continue;
+        }
+        bill.boxes += line.boxes;
+        bill.volume_cbm += line.volume_cbm;
+        bill.system_rent += line.system_rent;
+        bill.settle_amount += line.settle_amount;
+        bill.diff += line.diff;
+        bill.fee_total += line.fee_total;
+        bill.fee_unpaid += line.fee_unpaid;
+        bill.payable_total += line.payable_total;
+        bill.total += line.total;
+        bill.received_amount += line.received_amount;
+        bill.unreceived += line.unreceived;
+        for fee in &line.fees {
+            bill.fees.push(BatchBillFee {
+                out_no: line.out_no.clone(),
+                fee_no: fee.fee_no.clone(),
+                fee_date: fee.fee_date.clone(),
+                item: fee.item.clone(),
+                category: fee.category.clone(),
+                direction: fee.direction.clone(),
+                amount: fee.amount,
+                paid_amount: fee.paid_amount,
+            });
+        }
+    }
+
+    bill.volume_cbm = domain::round3(bill.volume_cbm);
+    bill.system_rent = domain::round2(bill.system_rent);
+    bill.settle_amount = domain::round2(bill.settle_amount);
+    bill.diff = domain::round2(bill.diff);
+    bill.fee_total = domain::round2(bill.fee_total);
+    bill.fee_unpaid = domain::round2(bill.fee_unpaid);
+    bill.payable_total = domain::round2(bill.payable_total);
+    bill.total = domain::round2(bill.total);
+    bill.received_amount = domain::round2(bill.received_amount);
+    bill.unreceived = domain::round2(bill.unreceived);
+
+    Ok(Json(bill))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1214,6 +1752,9 @@ pub struct SettlementBill {
     pub outbound_id: i64,
     pub out_no: String,
     pub out_at: String,
+    /// 所属批次：出库单账单可跳转批次账单。
+    pub batch_id: i64,
+    pub batch_no: String,
     pub status: String,
     pub customer_id: i64,
     pub customer_name: String,
@@ -1253,6 +1794,8 @@ struct BillRow {
     outbound_id: i64,
     out_no: String,
     out_at: String,
+    batch_id: i64,
+    batch_no: String,
     status: String,
     customer_id: i64,
     customer_name: String,
@@ -1278,7 +1821,8 @@ struct BillRow {
 
 async fn settlement_bill(state: &AppState, outbound_id: i64) -> Result<SettlementBill, AppError> {
     let row = sqlx::query_as::<_, BillRow>(
-        "SELECT o.id AS outbound_id, o.out_no, o.out_at, o.status, o.customer_id, \
+        "SELECT o.id AS outbound_id, o.out_no, o.out_at, b.id AS batch_id, b.batch_no, \
+         o.status, o.customer_id, \
          c.name AS customer_name, c.alias AS customer_alias, w.code AS warehouse_code, \
          w.name AS warehouse_name, p.name AS product_name, b.container_no, b.mark_no, \
          o.boxes, CAST(o.volume_cbm AS REAL) AS volume_cbm, \
@@ -1347,6 +1891,8 @@ async fn settlement_bill(state: &AppState, outbound_id: i64) -> Result<Settlemen
         outbound_id: row.outbound_id,
         out_no: row.out_no,
         out_at: row.out_at,
+        batch_id: row.batch_id,
+        batch_no: row.batch_no,
         status: row.status,
         customer_id: row.customer_id,
         customer_name: row.customer_name,

@@ -115,6 +115,7 @@ pub fn router(state: AppState) -> Router {
         // 对账与杂费
         .route("/api/v1/recon/summary", get(finance::recon_summary))
         .route("/api/v1/recon/lines", get(finance::recon_lines))
+        .route("/api/v1/recon/batches", get(finance::recon_batches))
         .route(
             "/api/v1/recon/lines/{outbound_id}/settle",
             patch(finance::set_settle_override),
@@ -133,6 +134,10 @@ pub fn router(state: AppState) -> Router {
         // 报表与结算单
         .route("/api/v1/reports/detail", get(finance::report_detail))
         .route("/api/v1/reports/settlement", get(finance::settlement))
+        .route(
+            "/api/v1/reports/settlement/batch",
+            get(finance::settlement_batch),
+        )
         // 设备绑定
         .route(
             "/api/v1/devices",
