@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>对账出库明细 · 批次树与双粒度账单（静态原型）</title>
+<style>
+  :root{
+    --brand:#0c1b55; --brand-strong:#091240; --brand-soft:#e9edf8; --brand-line:#c9d3ec;
+    --green:#245b33; --green-soft:#e7f0e9; --green-line:#cfe0cd;
+    --accent:#1f4a9e; --accent-soft:#eaeef8; --accent-line:#c6d2ea;
+    --warn:#9c5c00; --warn-soft:#fdf4e3; --warn-line:#eddcb8;
+    --danger:#c0392b; --danger-soft:#fdecea; --danger-line:#f0cfca;
+    --bg:#f4f6f9; --panel:#fff; --line:#e4e8ef; --line-soft:#eef1f6;
+    --ink:#151a21; --ink-2:#5b6572; --ink-3:#6b7480;
+    --mono:"SF Mono",Menlo,Consolas,monospace;
+    --shadow:0 10px 30px -20px rgba(16,24,40,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  button{font:inherit;cursor:pointer}
+  b,strong{font-weight:700}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .muted{color:var(--ink-3);font-size:11.5px}
+  .grow{flex:1}
+  .layout{display:flex;min-height:100vh}
+  .side{width:178px;flex:0 0 178px;background:var(--brand);color:#c7d1e4;padding:18px 12px;position:sticky;top:0;height:100vh}
+  .side-brand{display:flex;align-items:center;gap:9px;padding:2px 6px 18px;border-bottom:1px solid rgba(255,255,255,.1)}
+  .side-mark{width:30px;height:30px;border-radius:8px;background:#fff;color:var(--brand);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+  .side-brand b{display:block;color:#fff;font-size:13px;letter-spacing:.08em}
+  .side-brand i{display:block;font-style:normal;font-size:9px;letter-spacing:.16em;color:#9eacc6;margin-top:1px}
+  .side nav{margin-top:14px;display:grid;gap:3px}
+  .side nav span{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;font-size:12px;color:#b8c4da}
+  .side nav span.on{background:#1c3a8c;color:#fff;font-weight:700}
+  .side nav span em{font-style:normal;width:18px;text-align:center;font-size:11px;color:#93a4c4}
+  .side nav span.on em{color:#d8e1f5}
+  .side-foot{margin-top:26px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;font-size:10.5px;line-height:1.7;color:#9eacc6}
+  .main{flex:1;min-width:0}
+  .topbar{height:52px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 22px;position:sticky;top:0;z-index:20}
+  .topbar h1{font-size:15px;margin:0;font-weight:800}
+  .topbar .crumb{font-size:11.5px;color:var(--ink-3)}
+  .topbar .spacer{flex:1}
+  .protobadge{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:100px;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn);font-size:10.5px;font-weight:700}
+  .protobadge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
+  .page{padding:18px 22px 26px;max-width:1560px}
+  .demo-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;margin-bottom:12px;background:#fff;border:1px dashed var(--brand-line);border-radius:9px}
+  .demo-bar .lb{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--brand);margin-right:2px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:100px;padding:4px 10px;font-size:11px;color:var(--ink-2)}
+  .chip:hover{border-color:var(--brand-line);color:var(--brand);background:var(--brand-soft)}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+  .toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+  .field{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:7px;padding:5px 9px;height:32px}
+  .field label{font-size:10.5px;color:var(--ink-3);white-space:nowrap}
+  .field select,.field input[type=text]{border:0;outline:0;background:transparent;color:var(--ink);font-size:12px;min-width:84px}
+  .field.check{gap:5px;color:var(--ink-2);font-size:11.5px}
+  .seg{display:inline-flex;background:#e9edf4;border-radius:7px;padding:2px;height:32px}
+  .seg button{border:0;background:transparent;padding:0 11px;border-radius:6px;color:var(--ink-2);font-size:11.5px}
+  .seg button.on{background:#fff;color:var(--brand);font-weight:800;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+  .btn{height:32px;padding:0 12px;border:1px solid var(--line);background:#fff;border-radius:7px;font-size:11.5px;color:var(--ink-2);white-space:nowrap}
+  .btn:hover{border-color:var(--brand-line);color:var(--brand)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+  .btn.primary:hover{background:var(--brand-strong)}
+  .btn.on{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand);font-weight:700}
+  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 14px;min-width:0;box-shadow:0 1px 2px rgba(16,24,40,.02)}
+  .kpi .lb{font-size:10.5px;color:var(--ink-3);font-weight:700;letter-spacing:.03em}
+  .kpi .val{font-family:var(--mono);font-size:22px;font-weight:800;letter-spacing:-.4px;margin-top:2px;line-height:1.15}
+  .kpi .val small{font-family:inherit;font-size:10.5px;color:var(--ink-3);font-weight:700;margin-left:3px;letter-spacing:0}
+  .kpi .sub{font-size:10.5px;color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card{background:#fff;border:1px solid var(--line);border-radius:11px;overflow:hidden;box-shadow:var(--shadow)}
+  .card-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 16px 11px;border-bottom:1px solid var(--line-soft)}
+  .card-h h2{margin:0;font-size:14px;font-weight:800}
+  .card-h .hint{font-size:10.5px;color:var(--ink-3)}
+  .legend{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:10.5px;color:var(--ink-3);flex-wrap:wrap}
+  .legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;vertical-align:1px}
+  .legend i.parent{background:var(--brand-soft);border:1px solid var(--brand-line)}
+  .legend i.child{background:#fff;border:1px solid var(--line)}
+  .legend i.stock{background:var(--warn-soft);border:1px solid var(--warn-line)}
+  .table-wrap{overflow:auto;max-height:calc(100vh - 330px);min-height:320px}
+  table.tree{width:100%;min-width:1300px;border-collapse:separate;border-spacing:0;font-size:12px}
+  table.tree thead th{position:sticky;top:0;z-index:2;background:#f7f9fc;color:var(--ink-3);font-size:10.5px;font-weight:800;letter-spacing:.03em;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.tree thead th.num{text-align:right}
+  table.tree td{padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  table.tree td.num{text-align:right}
+  table.tree tr.parent{background:linear-gradient(90deg,#f3f6fd 0%,#f8fafe 60%,#fff 100%)}
+  table.tree tr.parent>td{border-top:1px solid #dce4f3;border-bottom:1px solid #e1e7f3;padding-top:10px;padding-bottom:10px}
+  table.tree tr.parent:hover{background:#eef3fc}
+  table.tree tr.child{background:#fff}
+  table.tree tr.child:hover{background:#fbfcff}
+  table.tree tr.child>td{padding-top:7px;padding-bottom:7px}
+  table.tree tr.void{background:#fafafa}
+  table.tree tr.void td{color:#9aa3af}
+  .idline{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+  .idline b{font-size:12px;white-space:nowrap}
+  .caret{width:18px;height:18px;flex:0 0 18px;border:1px solid var(--brand-line);background:#fff;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;padding:0}
+  .caret::before{content:"";width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--brand);transform:rotate(-90deg);transition:transform .15s ease}
+  .caret.open::before{transform:rotate(0)}
+  .tag-batch{font-size:9.5px;font-weight:800;letter-spacing:.05em;color:var(--brand);background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:4px;padding:1px 5px}
+  .subline{font-size:10.5px;color:var(--ink-3);line-height:1.45;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+  .subline.stock{color:var(--warn);font-weight:600;white-space:normal;overflow:visible;text-overflow:clip}
+  .subline.stock.none{color:var(--ink-3);font-weight:400}
+  .child-indent{padding-left:40px;position:relative}
+  .child-indent::before{content:"";position:absolute;left:24px;top:0;bottom:0;border-left:1px dashed #d5ddec}
+  .child-indent::after{content:"";position:absolute;left:24px;top:15px;width:9px;border-top:1px dashed #d5ddec}
+  .pill{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:100px;font-size:10px;font-weight:700;line-height:1.55;white-space:nowrap;border:1px solid transparent}
+  .pill.info{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+  .pill.ok{background:var(--green-soft);border-color:var(--green-line);color:var(--green)}
+  .pill.wait{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+  .pill.bad{background:var(--danger-soft);border-color:var(--danger-line);color:var(--danger)}
+  .pill.mute{background:#f1f3f6;border-color:#e3e7ee;color:var(--ink-3)}
+  .amount{font-variant-numeric:tabular-nums;font-weight:700}
+  .diff-down{color:var(--green);font-size:11px;font-weight:600}
+  .diff-up{color:var(--warn);font-size:11px;font-weight:600}
+  .unpaid{color:var(--danger);font-weight:700}
+  .ops{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .link{border:0;background:transparent;padding:0;font-size:11px;color:var(--accent);white-space:nowrap}
+  .link:hover{text-decoration:underline}
+  .link.primary{color:var(--brand);font-weight:700}
+  .link.success{color:var(--green)}
+  .link.warn{color:var(--warn)}
+  .link[disabled]{color:#aeb6c2;cursor:not-allowed;text-decoration:none}
+  .totals{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 16px;background:#fafbfe;border-top:1px solid var(--line);font-size:11px;color:var(--ink-2)}
+  .totals b{color:var(--ink);font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .empty-state{padding:52px 20px;text-align:center;color:var(--ink-3)}
+  .empty-box{width:54px;height:54px;margin:0 auto 12px;border:1px dashed #c8d2e4;border-radius:12px;background:#f8fafd;position:relative}
+  .empty-box::before,.empty-box::after{content:"";position:absolute;left:13px;right:13px;height:1px;background:#d5ddec}
+  .empty-box::before{top:20px}.empty-box::after{top:32px}
+  .empty-state b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
+  .empty-state .btn{margin-top:12px}
+  .notes{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:18px 20px}
+  .notes h2{font-size:15px;margin:0 0 4px}
+  .notes .lead{color:var(--ink-2);font-size:12px;margin:0 0 14px}
+  .note-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:18px}
+  .note-block h3{font-size:12px;margin:0 0 7px;color:var(--brand);letter-spacing:.03em}
+  .note-block ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:11.5px;line-height:1.75}
+  .note-block li{margin-bottom:3px}
+  .note-block li b{color:var(--ink)}
+  .compare{width:100%;border-collapse:collapse;font-size:11px;color:var(--ink-2)}
+  .compare th,.compare td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .compare th{background:#f7f9fc;color:var(--ink-3);font-size:10px;letter-spacing:.04em}
+  .compare tr.recommend td{background:#f5f8ff}
+  .compare .yes{color:var(--green);font-weight:800;white-space:nowrap}
+  .compare .no{color:var(--ink-3);white-space:nowrap}
+  .footnote{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:10.5px;color:var(--ink-3)}
+  /* ---------- 账单弹层 ---------- */
+  .modal{position:fixed;inset:0;z-index:80;display:none;background:rgba(8,15,40,.46);padding:28px 18px;overflow:auto}
+  .modal.open{display:block}
+  body.modal-open{overflow:hidden}
+  .dialog{width:960px;max-width:100%;margin:0 auto;background:#fff;border-radius:12px;box-shadow:0 30px 70px -30px rgba(0,0,0,.5);overflow:hidden}
+  .modal-bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:3}
+  .modal-bar h2{font-size:14px;margin:0;font-weight:800}
+  .modal-bar .tag{font-size:10px;font-weight:800;color:var(--brand);background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:100px;padding:2px 8px}
+  .modal-bar .spacer{flex:1}
+  .modal-x{border:1px solid var(--line);background:#fff;border-radius:7px;width:28px;height:28px;color:var(--ink-2);font-size:14px;line-height:1}
+  .bill-stage{padding:14px}
+  .bill-doc{--bill-gold:#a4813f;background:#fff;border:1px solid #e2e7ef;border-radius:12px;overflow:hidden;color:var(--ink);font-variant-numeric:tabular-nums;box-shadow:0 12px 32px -22px rgba(16,24,40,.4)}
+  .bill-hero{padding:16px 22px 0;background:linear-gradient(180deg,#fbfcff 0%,#f4f7fd 100%);border-bottom:1px solid #e3e9f5}
+  .bill-brand{display:flex;align-items:center;gap:10px}
+  .bill-brand-mark{width:30px;height:30px;border-radius:8px;background:#fff;border:1px solid var(--brand-line);color:var(--brand);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex:0 0 30px}
+  .bill-brand-text b{display:block;font-size:12px;font-weight:800;letter-spacing:.12em}
+  .bill-brand-text i{display:block;margin-top:2px;font-style:normal;font-size:8.5px;letter-spacing:.2em;color:var(--ink-3)}
+  .bill-flag{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:100px;background:#fff;font-size:10.5px;font-weight:800;letter-spacing:.04em;white-space:nowrap;border:1px solid var(--line)}
+  .bill-flag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .bill-flag.is-due{color:var(--danger);border-color:var(--danger-line)}
+  .bill-flag.is-due::before{background:var(--danger);box-shadow:0 0 0 3px rgba(192,57,43,.14)}
+  .bill-flag.is-paid{color:var(--green);border-color:var(--green-line)}
+  .bill-flag.is-paid::before{background:var(--green);box-shadow:0 0 0 3px rgba(36,91,51,.14)}
+  .bill-flag.is-void{color:var(--ink-2);border-color:var(--line)}
+  .bill-flag.is-void::before{background:var(--ink-3);box-shadow:0 0 0 3px rgba(101,110,122,.14)}
+  .bill-empty{padding:70px 24px;text-align:center;color:var(--ink-3)}
+  .bill-empty b{display:block;font-size:15px;color:var(--ink);margin-bottom:5px}
+  .bill-empty .empty-box{margin-bottom:14px}
+  .bill-party{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:20px;padding:15px 0}
+  .bill-kicker{font-size:9.5px;font-weight:800;letter-spacing:.18em;color:var(--ink-3)}
+  .bill-party h2{margin:5px 0 0;font-size:24px;line-height:1.2;font-weight:800;letter-spacing:.01em}
+  .bill-party h2 em{margin-left:9px;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.14em;vertical-align:3px;color:var(--bill-gold);font-family:var(--mono)}
+  .bill-party p{margin:6px 0 0;font-size:11.5px;color:var(--ink-2)}
+  .bill-party p.bill-scope{font-size:10.5px;color:var(--ink-3);margin-top:3px}
+  .bill-sep{margin:0 5px;color:#c3cad6}
+  .bill-amount{min-width:196px;padding:9px 16px 11px;text-align:right;background:#fff;border:1px solid var(--brand-line);border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.04)}
+  .bill-amount span{display:block;font-size:9.5px;font-weight:800;letter-spacing:.16em;color:var(--ink-3)}
+  .bill-amount b{display:block;margin-top:4px;font-family:var(--mono);font-size:29px;line-height:1;font-weight:800;letter-spacing:-.5px;color:var(--brand)}
+  .bill-amount b.is-void{color:var(--ink-3);text-decoration:line-through}
+  .bill-amount small{display:block;margin-top:5px;font-size:10.5px;font-weight:600;color:var(--ink-3)}
+  .bill-metas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px dashed #dbe2f0}
+  .bill-meta{min-width:0;padding:9px 16px 11px;border-left:1px solid #e8edf6}
+  .bill-meta:first-child{padding-left:0;border-left:none}
+  .bill-meta span{display:block;font-size:9.5px;font-weight:700;letter-spacing:.06em;color:var(--ink-3)}
+  .bill-meta b{display:block;margin-top:2px;font-size:11px;font-weight:600;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bill-meta b.mono{font-weight:800;color:var(--ink)}
+  .bill-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fbfcfe;border-bottom:1px solid #e6ebf2}
+  .bill-metric{min-width:0;padding:13px 22px 14px;border-left:1px solid #edf1f7}
+  .bill-metric:first-child{border-left:none}
+  .bill-metric-lb{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;letter-spacing:.05em;color:var(--ink-2)}
+  .bill-metric-lb i{width:6px;height:6px;border-radius:50%;flex:0 0 6px;background:var(--brand)}
+  .bill-metric-lb i.green{background:var(--green)}.bill-metric-lb i.gold{background:var(--bill-gold)}
+  .bill-metric-v{margin-top:6px;font-family:var(--mono);font-size:24px;line-height:1;font-weight:800;letter-spacing:-.5px}
+  .bill-metric-v small{margin-left:4px;font-size:10.5px;font-weight:700;letter-spacing:0;color:var(--ink-3);font-family:inherit}
+  .bill-metric-sub{margin-top:6px;font-size:10.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bill-lines{padding:0 22px}
+  .bill-lines-hd{display:flex;align-items:baseline;gap:10px;padding:14px 0 3px}
+  .bill-lines-hd b{display:flex;align-items:center;font-size:13px;font-weight:800;letter-spacing:.03em}
+  .bill-lines-hd b::before{content:"";width:3px;height:13px;margin-right:8px;border-radius:2px;background:var(--brand)}
+  .bill-lines-hd span{margin-left:auto;font-size:10px;color:var(--ink-3)}
+  .bill-table{width:100%;border-collapse:collapse;font-size:10.5px;margin-top:5px}
+  .bill-table th{padding:5px 6px;background:#f7f9fc;border-top:1px solid #e8edf5;border-bottom:1px solid #e8edf5;color:var(--ink-3);font-size:9.5px;font-weight:800;text-align:left;white-space:nowrap}
+  .bill-table th.num{text-align:right}
+  .bill-table td{padding:6px;border-bottom:1px dashed #e9edf4;color:var(--ink-2);vertical-align:top}
+  .bill-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .bill-table tr.is-void td{color:#9aa3af;background:#fafafa;text-decoration:line-through}
+  .bill-table tr.is-void td.no-strike{text-decoration:none;background:#fafafa}
+  .bill-table tfoot td{padding:7px 6px;border-top:1.5px solid var(--ink);border-bottom:none;font-weight:800;color:var(--ink);font-size:11px}
+  .bill-table tfoot td.num{color:var(--brand)}
+  .bill-link{border:0;background:transparent;padding:0;color:var(--brand);font:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+  .bsub{font-size:9px;color:var(--ink-3);line-height:1.4;margin-top:1px}
+  .bill-line{display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:9px 0;border-bottom:1px dashed #e9edf4;font-size:12px;font-weight:600;color:var(--ink-2)}
+  .bill-line span{min-width:0}
+  .bill-line span small{display:block;margin-top:2px;font-size:10px;font-weight:500;color:var(--ink-3)}
+  .bill-line>b{font-family:var(--mono);font-size:12px;font-weight:800;white-space:nowrap;color:var(--ink)}
+  .bill-line.is-disc>b{color:var(--green)}
+  .bill-line.is-surcharge>b{color:var(--warn)}
+  .bill-line.is-payable,.bill-line.is-payable>b{color:var(--ink-3);font-weight:600}
+  .bill-line.is-total{align-items:center;margin-top:2px;padding:11px 0 3px;border-top:2px solid var(--ink);border-bottom:none}
+  .bill-line.is-total span{font-size:12.5px;font-weight:800;color:var(--ink)}
+  .bill-line.is-total b{font-size:19px;font-weight:800;color:var(--brand)}
+  .bill-line.is-upper{padding:5px 0 2px;border-bottom:none}
+  .bill-line.is-upper span{font-size:9.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-3)}
+  .bill-line.is-upper b{font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--ink)}
+  .bill-payline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 2px;padding:7px 10px;background:#f7f9fc;border:1px solid #e6ebf3;border-radius:7px;font-size:10.5px;color:var(--ink-2)}
+  .bill-payline b{font-family:var(--mono);font-size:11px;color:var(--ink)}
+  .bill-payline .due{color:var(--danger);font-weight:800}
+  .bill-calc{margin:11px 22px 14px;padding:10px 13px;background:#f3f6fc;border:1px solid #e2e8f4;border-radius:8px}
+  .bill-calc-main{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--ink-3)}
+  .bill-calc-lb{margin-right:2px;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--ink-2)}
+  .bill-calc-main b{font-family:var(--mono);font-size:12px;font-weight:800;color:var(--ink-2)}
+  .bill-calc-main i{font-style:normal;font-size:10px;color:var(--ink-3)}
+  .bill-calc-main i.op{color:#aab3c2}
+  .bill-calc-main b.rs{font-size:13.5px;font-weight:800;color:var(--brand)}
+  .bill-calc-note{margin-top:5px;padding-top:6px;border-top:1px dashed #dde4f0;font-size:10px;color:var(--ink-2)}
+  .stock-card{margin:0 22px 12px;padding:10px 12px;background:#fdf9f0;border:1px solid var(--warn-line);border-radius:8px}
+  .stock-card.none{background:#f7f9fc;border-color:#e3e8f1}
+  .stock-hd{display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;letter-spacing:.03em;color:var(--warn)}
+  .stock-card.none .stock-hd{color:var(--ink-3)}
+  .stock-hd::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
+  .stock-card.none .stock-hd::before{background:#9aa3af}
+  .stock-body{display:flex;gap:22px;flex-wrap:wrap;margin-top:6px}
+  .stock-body div{min-width:100px}
+  .stock-body span{display:block;font-size:9.5px;color:var(--ink-3)}
+  .stock-body b{display:block;margin-top:1px;font-family:var(--mono);font-size:12.5px;color:var(--ink)}
+  .stock-card p{margin:6px 0 0;font-size:9.5px;color:var(--ink-3);line-height:1.5}
+  .check-strip{display:flex;align-items:flex-start;gap:7px;margin:0 22px 14px;padding:7px 10px;background:var(--green-soft);border:1px solid var(--green-line);border-radius:7px;font-size:10px;color:var(--green);line-height:1.5}
+  .check-strip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);flex:0 0 7px;margin-top:4px}
+  .bill-footnote{padding:0 22px 14px;font-size:9.5px;color:var(--ink-3);line-height:1.6}
+  .bill-footnote b{color:var(--ink-2)}
+  .batch-ref{margin:0 22px 12px;padding:7px 10px;border:1px dashed var(--brand-line);border-radius:7px;background:#f8faff;font-size:10px;color:var(--ink-2);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .modal-foot{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:#fff;position:sticky;bottom:0;z-index:3}
+  .modal-foot .tip{font-size:10px;color:var(--ink-3);flex:1}
+  .modal-foot .btn{height:30px}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(14px);background:rgba(21,26,33,.94);color:#fff;padding:8px 14px;border-radius:8px;font-size:11.5px;z-index:120;opacity:0;pointer-events:none;transition:.2s ease;max-width:80vw;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* ---------- 窄屏退化：只保留核心列 ---------- */
+  body.narrow-preview .side{display:none}
+  body.narrow-preview .main{max-width:900px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line);min-height:100vh;background:var(--bg)}
+  body.narrow-preview .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.narrow-preview .kpi:nth-child(5){display:none}
+  body.narrow-preview .hide-narrow{display:none}
+  body.narrow-preview table.tree{min-width:720px}
+  body.narrow-preview table.tree td:nth-child(4),body.narrow-preview table.tree th:nth-child(4){min-width:118px}
+  body.narrow-preview table.tree td:nth-child(10),body.narrow-preview table.tree th:nth-child(10){min-width:128px}
+  body.narrow-preview table.tree td:nth-child(11),body.narrow-preview table.tree th:nth-child(11){min-width:118px}
+  body.narrow-preview .rc-sub{white-space:nowrap}
+  body.narrow-preview .page{padding-left:14px;padding-right:14px}
+  body.narrow-preview .note-grid{grid-template-columns:1fr}
+  body.narrow-preview .dialog{width:100%}
+  @media (max-width:1100px){
+    .side{display:none}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .kpi:nth-child(5){display:none}
+    .hide-narrow{display:none}
+    table.tree{min-width:720px}
+    .note-grid{grid-template-columns:1fr}
+    .dialog{width:100%}
+  }
+  @media (max-width:860px){
+    .page{padding:12px}
+    .topbar{padding:0 14px}
+    .bill-stage{padding:10px}
+    .bill-hero{padding:13px 15px 0}
+    .bill-party{grid-template-columns:1fr;align-items:start;gap:10px}
+    .bill-amount{text-align:left;min-width:0}
+    .bill-metas{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .bill-meta:nth-child(3){padding-left:0;border-left:none}
+    .bill-metrics{grid-template-columns:1fr}
+    .bill-metric{padding:10px 15px 11px;border-left:none;border-top:1px solid #edf1f7}
+    .bill-metric:first-child{border-top:none}
+    .bill-lines{padding:0 15px}
+    .bill-lines-hd span{display:none}
+    .bill-calc,.stock-card,.check-strip,.bill-footnote,.batch-ref{margin-left:15px;margin-right:15px}
+    .bill-footnote{padding-left:15px;padding-right:15px}
+    .bill-table{font-size:10px}
+  }
+  @media print{
+    body *{visibility:hidden}
+    #billModal,#billModal *{visibility:visible}
+    #billModal{position:absolute;inset:0;background:#fff;padding:0;overflow:visible}
+    .modal-bar,.modal-foot,.modal-x{display:none}
+    .dialog{width:100%;box-shadow:none}
+    .bill-stage{padding:0}
+    .bill-doc{border:none;box-shadow:none}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="side-brand">
+      <span class="side-mark">华</span>
+      <span><b>华荣仓储</b><i>HUARONG OPS</i></span>
+    </div>
+    <nav>
+      <span><em>▦</em>实时看板</span>
+      <span><em>▤</em>在库明细</span>
+      <span><em>▥</em>出入库记录</span>
+      <span class="on"><em>¥</em>仓租对账</span>
+      <span><em>▧</em>明细报表</span>
+      <span><em>◇</em>客户与费率</span>
+    </nav>
+    <div class="side-foot">静态原型 · 仅演示交互与口径<br />未接入后端，不改生产代码</div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <h1>仓租对账</h1>
+      <span class="crumb">办公室后台 / 按月结算 / 出库明细</span>
+      <span class="spacer"></span>
+      <span class="protobadge">原型待评审</span>
+    </div>
+    <div class="page">
+      <div class="demo-bar">
+        <span class="lb">演示导览</span>
+        <button class="chip on" data-demo="default">默认收起</button>
+        <button class="chip" data-demo="expand">展开 B1</button>
+        <button class="chip" data-demo="batchbill">批次账单</button>
+        <button class="chip" data-demo="outbill">出库单账单</button>
+        <button class="chip" data-demo="flat">按出库单平铺</button>
+        <button class="chip" data-demo="empty">空态</button>
+        <button class="chip" data-demo="narrow">窄屏预览</button>
+      </div>
+
+      <div class="toolbar">
+        <span class="field"><label>账期</label>
+          <select id="monthSelect">
+            <option value="2026-12">2026 年 12 月</option>
+            <option value="2026-11">2026 年 11 月</option>
+          </select>
+        </span>
+        <span class="field"><label>客户</label>
+          <select id="customerSelect">
+            <option value="all">全部客户</option>
+            <option value="C1">华东物流有限公司</option>
+            <option value="C2">远洋国际贸易</option>
+            <option value="C3">顺达五金制品厂</option>
+          </select>
+        </span>
+        <label class="field check"><input type="checkbox" id="showVoid" checked /> 显示作废单</label>
+        <span class="grow"></span>
+        <div class="seg" id="viewSeg">
+          <button data-view="tree" class="on">按批次</button>
+          <button data-view="flat">按出库单</button>
+        </div>
+        <button class="btn" id="expandAll">展开全部</button>
+        <button class="btn" id="collapseAll">收起全部</button>
+        <button class="btn" id="narrowToggle">窄屏预览</button>
+        <button class="btn primary" id="exportBtn">导出对账单</button>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="card">
+        <div class="card-h">
+          <h2>出库明细</h2>
+          <span class="hint" id="listHint">先看批次合计，点开看每次出库；账单可按批次出，也可按出库单出</span>
+          <div class="legend">
+            <span><i class="parent"></i>批次父行</span>
+            <span><i class="child"></i>出库单子行</span>
+            <span><i class="stock"></i>在库余量（不计入）</span>
+          </div>
+        </div>
+        <div id="tableHost"></div>
+      </div>
+
+      <section class="notes">
+        <h2>方案评估与交互说明</h2>
+        <p class="lead">结论：用户思路成立，推荐「批次树父子行 + 双粒度账单」。批次行只做分组与汇总，不做调价 / 收款实体；调价、收款、撤销仍落在出库单层，保证每张计费凭据可追溯。</p>
+        <div class="note-grid">
+          <div class="note-block">
+            <h3>备选对比</h3>
+            <table class="compare">
+              <thead><tr><th>方案</th><th>收益</th><th>代价</th><th>结论</th></tr></thead>
+              <tbody>
+                <tr class="recommend">
+                  <td><b>批次树父子行</b></td>
+                  <td>默认少约 60% 行；批次总量与逐单明细同屏；父子金额可直接校验</td>
+                  <td>需批次分组与汇总；单笔批次会多一次点击；默认收起可能藏住未收 / 差额异常</td>
+                  <td class="yes">推荐</td>
+                </tr>
+                <tr>
+                  <td><b>按批次 / 按出库单视图切换</b></td>
+                  <td>保留会计熟悉的平铺核对与导出习惯，实现可复用现有表格</td>
+                  <td>两套状态与两套测试；若各自计算容易产生口径漂移</td>
+                  <td class="yes">作为次要开关</td>
+                </tr>
+                <tr>
+                  <td><b>批次卡片手风琴</b></td>
+                  <td>窄屏友好，批次信息完整</td>
+                  <td>横向金额对比弱，表尾合计难做，不适合对账</td>
+                  <td class="no">仅窄屏备选</td>
+                </tr>
+                <tr>
+                  <td><b>左批次右出库主从双栏</b></td>
+                  <td>宽屏操作效率高</td>
+                  <td>占空间，与账单弹层叠加，移动端难退化</td>
+                  <td class="no">本期不做</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note-block">
+            <h3>推荐交互规则</h3>
+            <ul>
+              <li><b>父行：</b>批次 / 入库单 + 品名、柜号、唛头 + 本月出库单数 + 体积 + 系统仓租 + 结算金额 + 差额 + 本批杂费 + 未收租金；在库余量与预估仓租用琥珀色小字标注「不计入」。</li>
+              <li><b>子行：</b>出库单、出库日期、在库 / 免租 / 计费天数、体积、系统仓租、结算金额（一口价标记）、差额、本单杂费、收款状态。</li>
+              <li><b>操作层级：</b>调价、标记已收、撤销收款只在子行；父行只放「批次账单」和「展开」。不做批量改价 / 批量收款，避免一次操作跨多张计费凭据。</li>
+              <li><b>双账单：</b>父行开批次账单，子行开出库单账单；批次账单内每一条出库单可跳到对应单单据。</li>
+              <li><b>窄屏：</b>隐藏客户、仓库、系统仓租、差额、杂费等次要列，保留批次 / 单据、体积、结算金额、收款、操作；账单弹层转单列。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="note-grid" style="margin-top:14px">
+          <div class="note-block">
+            <h3>同一口径（关键）</h3>
+            <ul>
+              <li><b>批次账单不做二次计价：</b>它只是同一组出库单字段的求和。系统仓租、结算金额、杂费、已收、未收全部来自子行。</li>
+              <li><b>免租边界：</b>每次出库按自己的在库天数判断免租，例如 B3 第 1 次在库 5 天 = 免租 5 天，计费 0；不能拿批次总量乘最后一次天数。</li>
+              <li><b>部分出库：</b>只计本次出库体积；同一批次的多段各有单价快照与计费天数。</li>
+              <li><b>作废：</b>作废单保留在树中可追溯，但不计父子行、不计账单、不计客户汇总。</li>
+              <li><b>金额一致性：</b>父行合计 = 子行之和；批次账单应收 = 各出库单结算金额 + 本批杂费；客户汇总的应收部分同口径汇总，再单列在库预估，批次账单不含在库预估。</li>
+            </ul>
+          </div>
+          <div class="note-block">
+            <h3>空态、边界与待确认</h3>
+            <ul>
+              <li><b>整月无单：</b>空态 + 「查看 2026-12」按钮；筛选无结果时提示换客户。</li>
+              <li><b>批次本月只有作废：</b>父行保留、合计为 0、标注「仅作废」，避免账实不符时查不到痕迹。</li>
+              <li><b>账单范围：</b>批次账单默认只含当前账期，避免跨月重复收；跨月历史建议后续在「入库批次详情」看，本期不扩。</li>
+              <li><b>待确认 1：</b>是否允许批次级一口价 / 批量收款？本期建议不允许，模型上也没有批次结算实体。</li>
+              <li><b>待确认 2：</b>客户级杂费不进批次账单，只在客户月结单；需与财务确认是否要单独列示。</li>
+              <li><b>待确认 3：</b>默认是否自动展开「有未收或差额」的批次？建议默认全收起，用筛选 / 标记提示，不做自动展开。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="footnote">原型数据为演示构造：4 个批次、8 笔有效出库 + 1 笔作废；金额与天数按「自然日差、免租边界、部分出库、单笔四舍五入后加总」计算。生产代码未修改，未合入 main。</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="billModal" aria-hidden="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-label="账单预览">
+    <div class="modal-bar">
+      <h2 id="billTitle">账单预览</h2>
+      <span class="tag" id="billTag">批次账单</span>
+      <span class="spacer"></span>
+      <button class="modal-x" id="closeBill" aria-label="关闭">×</button>
+    </div>
+    <div class="bill-stage" id="billStage"></div>
+    <div class="modal-foot">
+      <span class="tip">同一套 .bill-doc 单据样式；批次账单与出库单账单共用字段口径，可直接截图或打印给客户。</span>
+      <button class="btn" id="printBill">打印 / 另存</button>
+      <button class="btn primary" id="footClose">关闭</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   演示数据：4 个批次 / 8 笔有效出库 + 1 笔作废
+   计租口径与生产一致：days=出库日-入库日；charge=max(0,days-free)；
+   rent=round2(charge*本次体积*单价)；一口价只改结算金额，不改系统仓租。
+   ============================================================ */
+const RAW = {
+  customers: {
+    C1: { id:'C1', name:'华东物流有限公司', alias:'华东物流' },
+    C2: { id:'C2', name:'远洋国际贸易', alias:'远洋贸易' },
+    C3: { id:'C3', name:'顺达五金制品厂', alias:'顺达五金' }
+  },
+  batches: [
+    {
+      id:'B1', no:'IN-20261102-0001', customerId:'C1', product:'塑料粒子',
+      container:'TCLU1234567', mark:'HD-01', warehouse:'D2', slot:'D2-A03',
+      inbound:'2026-11-02', freeDays:7, price:2.5, rateName:'标准仓租',
+      originalCbm:60, originalBoxes:1200, remainingCbm:0, remainingBoxes:0,
+      outbounds:[
+        { id:'O1', no:'OUT-20261203-0001', date:'2026-12-03', seq:1, cbm:20, boxes:400, override:null, reason:'', received:1200, status:'confirmed', fees:[] },
+        { id:'O2', no:'OUT-20261210-0002', date:'2026-12-10', seq:2, cbm:20, boxes:400, override:1500, reason:'老客户让利', received:800, status:'confirmed', fees:[{item:'装卸费',amount:120,paidAmount:0,direction:'receivable'}] },
+        { id:'O3', no:'OUT-20261216-0003', date:'2026-12-16', seq:3, cbm:20, boxes:400, override:null, reason:'', received:0, status:'confirmed', fees:[{item:'托盘费',amount:80,paidAmount:0,direction:'receivable'}] }
+      ]
+    },
+    {
+      id:'B2', no:'IN-20261115-0002', customerId:'C2', product:'五金配件',
+      container:'OOLU7654321', mark:'YY-03', warehouse:'D3', slot:'D3-B02',
+      inbound:'2026-11-15', freeDays:10, price:2.2, rateName:'标准仓租',
+      originalCbm:80, originalBoxes:1600, remainingCbm:30, remainingBoxes:600,
+      outbounds:[
+        { id:'O4', no:'OUT-20261208-0004', date:'2026-12-08', seq:1, cbm:30, boxes:600, override:null, reason:'', received:858, status:'confirmed', fees:[{item:'报关费',amount:300,paidAmount:300,direction:'receivable'},{item:'港杂费',amount:150,paidAmount:0,direction:'payable'}] },
+        { id:'O9', no:'OUT-20261211-0009', date:'2026-12-11', seq:2, cbm:5, boxes:100, override:null, reason:'', received:0, status:'void', fees:[] },
+        { id:'O5', no:'OUT-20261215-0005', date:'2026-12-15', seq:3, cbm:20, boxes:400, override:null, reason:'', received:0, status:'confirmed', fees:[] }
+      ]
+    },
+    {
+      id:'B3', no:'IN-20261201-0003', customerId:'C3', product:'铝型材',
+      container:'CMAU1122334', mark:'SD-02', warehouse:'D4', slot:'D4-C01',
+      inbound:'2026-12-01', freeDays:5, price:1.8, rateName:'标准仓租',
+      originalCbm:40, originalBoxes:800, remainingCbm:18, remainingBoxes:360,
+      outbounds:[
+        { id:'O6', no:'OUT-20261206-0006', date:'2026-12-06', seq:1, cbm:10, boxes:200, override:null, reason:'', received:0, status:'confirmed', fees:[] },
+        { id:'O7', no:'OUT-20261212-0007', date:'2026-12-12', seq:2, cbm:12, boxes:240, override:null, reason:'', received:0, status:'confirmed', fees:[{item:'叉车费',amount:60,paidAmount:0,direction:'receivable'}] }
+      ]
+    },
+    {
+      id:'B4', no:'IN-20261205-0004', customerId:'C1', product:'纸箱',
+      container:'TCLU9988776', mark:'HD-04', warehouse:'D2', slot:'D2-A05',
+      inbound:'2026-12-05', freeDays:7, price:2.5, rateName:'标准仓租',
+      originalCbm:25, originalBoxes:500, remainingCbm:0, remainingBoxes:0,
+      outbounds:[
+        { id:'O8', no:'OUT-20261214-0008', date:'2026-12-14', seq:1, cbm:25, boxes:500, override:null, reason:'', received:0, status:'confirmed', fees:[] }
+      ]
+    }
+  ]
+};
+
+const state = {
+  month:'2026-12',
+  customer:'all',
+  view:'tree',
+  showVoid:true,
+  narrow:false,
+  expanded:new Set(),
+  bill:null
+};
+
+/* ---------- 基础函数 ---------- */
+function round2(n){ const v=Math.round((Number(n)||0)*100)/100; return Object.is(v,-0)?0:v; }
+function money(n){ return (Number(n)||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function vol(n){ return (Number(n)||0).toFixed(3); }
+function parseDate(s){ const p=String(s).split('-').map(Number); return Date.UTC(p[0],p[1]-1,p[2]); }
+function diffDays(a,b){ return Math.round((parseDate(b)-parseDate(a))/86400000); }
+function monthEnd(month){ const p=month.split('-').map(Number); const d=new Date(Date.UTC(p[0],p[1],0)); return d.toISOString().slice(0,10); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function sum(arr,fn){ return arr.reduce((s,x)=>s+(fn?fn(x):x),0); }
+function customerOf(b){ return RAW.customers[b.customerId]; }
+
+function rmbUpper(num){
+  const fraction=['角','分'], digit=['零','壹','贰','叁','肆','伍','陆','柒','捌','玖'];
+  const unit=[['元','万','亿'],['','拾','佰','仟']];
+  let n=Math.abs(Number(num)||0), s='';
+  for(let i=0;i<fraction.length;i++){
+    s+=(digit[Math.floor(n*10*Math.pow(10,i))%10]+fraction[i]).replace(/零./,'');
+  }
+  s=s||'整';
+  n=Math.floor(n);
+  for(let i=0;i<unit[0].length&&n>0;i++){
+    let p='';
+    for(let j=0;j<unit[1].length&&n>0;j++){
+      p=digit[n%10]+unit[1][j]+p;
+      n=Math.floor(n/10);
+    }
+    s=p.replace(/(零.)*零$/,'').replace(/^$/,'零')+unit[0][i]+s;
+  }
+  return s.replace(/(零.)*零元/,'元').replace(/(零.)+/g,'零').replace(/^整$/,'零元整');
+}
+
+/* ---------- 计算 ---------- */
+function computeOut(b,o){
+  const days=diffDays(b.inbound,o.date);
+  const chargeDays=Math.max(0,days-b.freeDays);
+  const rent=round2(chargeDays*o.cbm*b.price);
+  const settle=o.override==null?rent:round2(o.override);
+  const recvFees=(o.fees||[]).filter(f=>f.direction!=='payable');
+  const payFees=(o.fees||[]).filter(f=>f.direction==='payable');
+  const feeTotal=round2(sum(recvFees,f=>f.amount));
+  const feePaid=round2(sum(recvFees,f=>Math.min(f.amount,f.paidAmount||0)));
+  const feeUnpaid=round2(sum(recvFees,f=>Math.max(0,f.amount-(f.paidAmount||0))));
+  const payable=round2(sum(payFees,f=>f.amount));
+  const payableUnpaid=round2(sum(payFees,f=>Math.max(0,f.amount-(f.paidAmount||0))));
+  const received=round2(o.received||0);
+  const settled=received+0.0005>=settle;
+  return Object.assign({},o,{days,chargeDays,rent,settle,diff:round2(rent-settle),feeTotal,feePaid,feeUnpaid,payable,payableUnpaid,received,settled,unreceived:round2(Math.max(0,settle-received))});
+}
+
+function batchOuts(b){
+  return b.outbounds
+    .filter(o=>o.date.slice(0,7)===state.month)
+    .slice()
+    .sort((a,b2)=>a.date===b2.date?a.id.localeCompare(b2.id):a.date.localeCompare(b2.date))
+    .map(o=>computeOut(b,o));
+}
+
+function visibleBatchOuts(b){
+  return batchOuts(b).filter(o=>state.showVoid||o.status!=='void');
+}
+
+function batchStats(b){
+  const outs=visibleBatchOuts(b).filter(o=>o.status==='confirmed');
+  const all=batchOuts(b);
+  const voidCount=all.filter(o=>o.status==='void').length;
+  const system=round2(sum(outs,o=>o.rent));
+  const settle=round2(sum(outs,o=>o.settle));
+  const feeTotal=round2(sum(outs,o=>o.feeTotal));
+  const feePaid=round2(sum(outs,o=>o.feePaid));
+  const feeUnpaid=round2(sum(outs,o=>o.feeUnpaid));
+  const payable=round2(sum(outs,o=>o.payable));
+  const received=round2(sum(outs,o=>o.received));
+  const total=round2(settle+feeTotal);
+  const billReceived=round2(received+feePaid);
+  return {
+    outs, count:outs.length, voidCount:voidCount,
+    volume:round2(sum(outs,o=>o.cbm)*1000)/1000,
+    boxes:sum(outs,o=>o.boxes),
+    system, settle, diff:round2(system-settle), feeTotal, feePaid, feeUnpaid, payable,
+    received, total, billReceived,
+    unreceivedRent:round2(sum(outs,o=>o.unreceived)),
+    billUnreceived:round2(Math.max(0,total-billReceived)),
+    settledCount:outs.filter(o=>o.settled).length,
+    daysMin:outs.length?Math.min.apply(null,outs.map(o=>o.days)):0,
+    daysMax:outs.length?Math.max.apply(null,outs.map(o=>o.days)):0,
+    firstDate:outs.length?outs.map(o=>o.date).sort()[0]:'',
+    lastDate:outs.length?outs.map(o=>o.date).sort().slice(-1)[0]:''
+  };
+}
+
+function pendingRent(b){
+  if(!b.remainingCbm||b.remainingCbm<=0) return {days:0,chargeDays:0,rent:0};
+  const end=monthEnd(state.month);
+  const days=diffDays(b.inbound,end);
+  const chargeDays=Math.max(0,days-b.freeDays);
+  return {days,chargeDays,rent:round2(chargeDays*b.remainingCbm*b.price)};
+}
+
+function currentBatches(){
+  return RAW.batches.filter(b=>{
+    if(state.customer!=='all'&&b.customerId!==state.customer) return false;
+    return visibleBatchOuts(b).length>0;
+  });
+}
+
+function allVisibleOuts(){
+  const out=[];
+  currentBatches().forEach(b=>visibleBatchOuts(b).forEach(o=>out.push({b,o})));
+  return out;
+}
+
+function overallStats(){
+  const rows=allVisibleOuts();
+  const conf=rows.filter(r=>r.o.status==='confirmed');
+  const voidCount=rows.filter(r=>r.o.status==='void').length;
+  const system=round2(sum(conf,r=>r.o.rent));
+  const settle=round2(sum(conf,r=>r.o.settle));
+  const feeTotal=round2(sum(conf,r=>r.o.feeTotal));
+  const feeUnpaid=round2(sum(conf,r=>r.o.feeUnpaid));
+  return {
+    batchCount:currentBatches().length,
+    count:conf.length,
+    voidCount:voidCount,
+    volume:round2(sum(conf,r=>r.o.cbm)*1000)/1000,
+    system, settle, diff:round2(system-settle), feeTotal, feeUnpaid,
+    received:round2(sum(conf,r=>r.o.received)),
+    unreceivedRent:round2(sum(conf,r=>r.o.unreceived))
+  };
+}
+
+/* ---------- 渲染：概览 ---------- */
+function renderKpis(){
+  const s=overallStats();
+  const pending=round2(sum(currentBatches(),b=>pendingRent(b).rent));
+  document.getElementById('kpis').innerHTML=[
+    kpi('出库批次',s.batchCount+'<small>批</small>','本月有出库的批次'),
+    kpi('出库单',s.count+'<small>笔</small>',s.voidCount?('另有 '+s.voidCount+' 笔作废，不计合计'):'不含作废单'),
+    kpi('结算金额','¥'+money(s.settle),'含杂费后应收 ¥'+money(round2(s.settle+s.feeTotal))),
+    kpi('未收租金','¥'+money(s.unreceivedRent),'杂费未收 ¥'+money(s.feeUnpaid)+' · 在库预估 ¥'+money(pending)),
+    kpi('系统仓租','¥'+money(s.system),'按每笔出库锁定')
+  ].join('');
+  const hint=document.getElementById('listHint');
+  hint.textContent=state.view==='tree'
+    ? '先看批次合计，点开看每次出库；账单可按批次出，也可按出库单出'
+    : '平铺视图保留会计核对习惯；金额与批次树完全同口径';
+}
+function kpi(lb,val,sub){
+  return '<div class="kpi"><div class="lb">'+lb+'</div><div class="val">'+val+'</div><div class="sub" title="'+esc(sub)+'">'+esc(sub)+'</div></div>';
+}
+
+/* ---------- 渲染：批次树 ---------- */
+function diffCell(diff){
+  if(!diff) return '<span class="muted">—</span>';
+  return diff>0?'<span class="diff-down">让利 '+money(diff)+'</span>':'<span class="diff-up">加收 '+money(-diff)+'</span>';
+}
+function receiptCell(o){
+  if(o.status==='void') return '<span class="muted">—</span><div class="muted">作废不计</div>';
+  const cls=o.settled?'ok':(o.received>0?'wait':'bad');
+  const label=o.settled?'已收清':(o.received>0?'部分收':'未收');
+  let sub=o.settled
+    ? (o.settle===0?'<span class="rc-sub">0 元单已结清</span>':'<span class="rc-sub">已收 '+money(o.received)+'</span>')
+    : '<span class="rc-sub">已收 '+money(o.received)+'</span><div class="rc-sub">未收 '+money(o.unreceived)+'</div>';
+  return '<span class="pill '+cls+'">'+label+'</span><div class="muted">'+sub+'</div>';
+}
+function batchReceiptCell(s){
+  const cls=s.billUnreceived>0?'bad':'ok';
+  const label=s.billUnreceived>0?'未收':'已结清';
+  return '<span class="pill '+cls+'">'+label+'</span><div class="muted"><span class="rc-sub">'+s.settledCount+'/'+s.count+' 单</span></div><div class="muted"><span class="rc-sub">未收租金 '+money(s.unreceivedRent)+'</span></div>';
+}
+function feeCell(total,unpaid){
+  if(!total) return '<span class="muted">—</span>';
+  return money(total)+(unpaid>0?'<div class="muted unpaid">未收 '+money(unpaid)+'</div>':'<div class="muted">已结清</div>');
+}
+
+function renderTree(){
+  const batches=currentBatches();
+  if(!batches.length) return emptyState();
+  let h='<div class="table-wrap"><table class="tree"><colgroup>'+
+    '<col style="width:260px"><col style="width:118px"><col style="width:68px"><col style="width:118px">'+
+    '<col style="width:78px"><col style="width:96px"><col style="width:104px"><col style="width:86px">'+
+    '<col style="width:96px"><col style="width:110px"><col style="width:170px"></colgroup>'+
+    '<thead><tr>'+
+      '<th>批次 / 出库单</th><th class="hide-narrow">客户</th><th class="hide-narrow">仓库</th>'+
+      '<th>计费 / 出库日期</th><th class="num">体积 m³</th><th class="num hide-narrow">系统仓租</th>'+
+      '<th class="num">结算金额</th><th class="num hide-narrow">差额</th><th class="num hide-narrow">本批 / 本单杂费</th>'+
+      '<th>收款</th><th>操作</th>'+
+    '</tr></thead><tbody>';
+
+  batches.forEach(b=>{
+    const s=batchStats(b);
+    const c=customerOf(b);
+    const pending=pendingRent(b);
+    const open=state.expanded.has(b.id);
+    const voidInBatch=batchOuts(b).filter(o=>o.status==='void').length;
+    h+='<tr class="parent" data-batch="'+b.id+'"'+(open?' aria-expanded="true"':'')+'>'+
+      '<td><div class="idline">'+
+        '<button class="caret '+(open?'open':'')+'" data-act="toggle" data-batch="'+b.id+'" aria-label="'+(open?'收起':'展开')+'"></button>'+
+        '<span class="tag-batch">批次</span><b class="mono">'+esc(b.no)+'</b>'+
+        '<span class="pill info">'+s.count+' 单</span>'+
+        (voidInBatch&&state.showVoid?'<span class="pill bad">含 '+voidInBatch+' 作废</span>':'')+
+      '</div>'+
+      '<div class="subline" title="'+esc(b.product+' · 柜号 '+b.container+' · 唛头 '+b.mark)+'">'+esc(b.product)+' · 柜号 '+esc(b.container)+' · 唛头 '+esc(b.mark)+'</div>'+
+      (b.remainingCbm>0
+        ? '<div class="subline stock">在库余 '+vol(b.remainingCbm)+' m³ · 预估 ¥'+money(pending.rent)+'（不计入）</div>'
+        : '<div class="subline stock none">已全部出库 · 无在库预估</div>')+
+      '</td>'+
+      '<td class="hide-narrow"><b>'+esc(c.name)+'</b><div class="muted">'+esc(c.alias)+'</div></td>'+
+      '<td class="hide-narrow"><span class="pill info">'+esc(b.warehouse)+'</span></td>'+
+      '<td><b>'+s.count+' 段计费</b><div class="muted">'+s.firstDate.slice(5)+' ~ '+s.lastDate.slice(5)+'</div><div class="muted">免租 '+b.freeDays+' 天</div></td>'+
+      '<td class="num">'+vol(s.volume)+'</td>'+
+      '<td class="num hide-narrow">'+money(s.system)+'</td>'+
+      '<td class="num"><span class="amount">'+money(s.settle)+'</span></td>'+
+      '<td class="num hide-narrow">'+diffCell(s.diff)+'</td>'+
+      '<td class="num hide-narrow">'+feeCell(s.feeTotal,s.feeUnpaid)+'</td>'+
+      '<td>'+batchReceiptCell(s)+'</td>'+
+      '<td><div class="ops">'+
+        '<button class="link primary" data-act="bill-batch" data-batch="'+b.id+'">批次账单</button>'+
+        '<button class="link" data-act="toggle" data-batch="'+b.id+'">'+(open?'收起':'展开 '+s.count+' 单')+'</button>'+
+      '</div></td>'+
+    '</tr>';
+
+    if(open){
+      visibleBatchOuts(b).forEach(o=>{
+        const isVoid=o.status==='void';
+        h+='<tr class="child'+(isVoid?' void':'')+'">'+
+          '<td><div class="child-indent"><div class="idline">'+
+            '<b class="mono">'+esc(o.no)+'</b>'+
+            (isVoid?'<span class="pill bad">作废</span>':'<span class="pill mute">第 '+o.seq+' 次</span>')+
+            (o.override!=null&&!isVoid?'<span class="pill wait">一口价</span>':'')+
+          '</div><div class="subline">'+o.boxes+' 箱 · '+(o.boxes>=b.originalBoxes?'整单出库':'部分出库')+' · 柜号 '+esc(b.container)+'</div></div></td>'+
+          '<td class="hide-narrow"><span class="muted">'+esc(c.name)+'</span></td>'+
+          '<td class="hide-narrow"><span class="muted">'+esc(b.warehouse)+'</span></td>'+
+          '<td><b>'+o.date.slice(5)+'</b><div class="muted">计费 '+o.chargeDays+' 天</div><div class="muted">在库 '+o.days+' · 免租 '+b.freeDays+'</div></td>'+
+          '<td class="num">'+vol(o.cbm)+'</td>'+
+          '<td class="num hide-narrow">'+money(o.rent)+'</td>'+
+          '<td class="num"><span class="amount">'+money(o.settle)+'</span>'+(o.override!=null?'<div class="muted">一口价</div>':'')+'</td>'+
+          '<td class="num hide-narrow">'+diffCell(o.diff)+'</td>'+
+          '<td class="num hide-narrow">'+feeCell(o.feeTotal,o.feeUnpaid)+'</td>'+
+          '<td>'+receiptCell(o)+'</td>'+
+          '<td><div class="ops">'+
+            '<button class="link primary" data-act="bill-out" data-out="'+o.id+'">出库单账单</button>'+
+            (isVoid
+              ? '<button class="link" disabled>调整金额</button><button class="link" disabled>标记已收</button>'
+              : '<button class="link" data-act="adjust" data-out="'+o.id+'">'+(o.override!=null?'改一口价':'调整金额')+'</button>'+
+                (o.settled
+                  ? (o.received>0?'<button class="link warn" data-act="undo" data-out="'+o.id+'">撤销收款</button>':'<button class="link" disabled>已结清</button>')
+                  : '<button class="link success" data-act="receipt" data-out="'+o.id+'">标记已收</button>'))+
+          '</div></td>'+
+        '</tr>';
+      });
+    }
+  });
+  h+='</tbody></table></div>';
+  return h+renderTotals();
+}
+
+/* ---------- 渲染：平铺 ---------- */
+function renderFlat(){
+  const rows=allVisibleOuts();
+  if(!rows.length) return emptyState();
+  let h='<div class="table-wrap"><table class="tree" style="min-width:1320px"><thead><tr>'+
+    '<th>出库单</th><th class="hide-narrow">批次 / 入库单</th><th class="hide-narrow">客户</th><th class="hide-narrow">仓库</th>'+
+    '<th>出库日期</th><th>计费天数</th><th class="num">体积 m³</th><th class="num hide-narrow">系统仓租</th>'+
+    '<th class="num">结算金额</th><th class="num hide-narrow">差额</th><th class="num hide-narrow">本单杂费</th><th>收款</th><th>操作</th>'+
+  '</tr></thead><tbody>';
+  rows.forEach(({b,o})=>{
+    const c=customerOf(b), isVoid=o.status==='void';
+    h+='<tr class="child'+(isVoid?' void':'')+'">'+
+      '<td><div class="idline"><b class="mono">'+esc(o.no)+'</b>'+(isVoid?'<span class="pill bad">作废</span>':'')+(o.override!=null&&!isVoid?'<span class="pill wait">一口价</span>':'')+'</div><div class="subline">第 '+o.seq+' 次 · '+o.boxes+' 箱</div></td>'+
+      '<td class="hide-narrow"><span class="mono">'+esc(b.no)+'</span><div class="muted">'+esc(b.product)+'</div></td>'+
+      '<td class="hide-narrow"><b>'+esc(c.name)+'</b></td>'+
+      '<td class="hide-narrow"><span class="pill info">'+esc(b.warehouse)+'</span></td>'+
+      '<td><b>'+o.date.slice(5)+'</b><div class="muted">'+o.date.slice(0,4)+'</div></td>'+
+      '<td><b>'+o.chargeDays+' 天</b><div class="muted">在库 '+o.days+' · 免租 '+b.freeDays+'</div></td>'+
+      '<td class="num">'+vol(o.cbm)+'</td>'+
+      '<td class="num hide-narrow">'+money(o.rent)+'</td>'+
+      '<td class="num"><span class="amount">'+money(o.settle)+'</span>'+(o.override!=null?'<div class="muted">一口价</div>':'')+'</td>'+
+      '<td class="num hide-narrow">'+diffCell(o.diff)+'</td>'+
+      '<td class="num hide-narrow">'+feeCell(o.feeTotal,o.feeUnpaid)+'</td>'+
+      '<td>'+receiptCell(o)+'</td>'+
+      '<td><div class="ops"><button class="link primary" data-act="bill-out" data-out="'+o.id+'">出库单账单</button>'+
+        (isVoid?'<button class="link" disabled>调整金额</button>':'<button class="link" data-act="adjust" data-out="'+o.id+'">'+(o.override!=null?'改一口价':'调整金额')+'</button>')+
+      '</div></td>'+
+    '</tr>';
+  });
+  h+='</tbody></table></div>';
+  return h+renderTotals();
+}
+
+function renderTotals(){
+  const s=overallStats();
+  return '<div class="totals">'+
+    '<span>合计（不含作废）</span>'+
+    '<span>批次 <b>'+s.batchCount+'</b></span>'+
+    '<span>出库 <b>'+s.count+'</b> 笔</span>'+
+    '<span>体积 <b>'+vol(s.volume)+'</b> m³</span>'+
+    '<span>系统仓租 <b>¥'+money(s.system)+'</b></span>'+
+    '<span>结算金额 <b>¥'+money(s.settle)+'</b></span>'+
+    '<span>差额 <b>¥'+money(s.diff)+'</b></span>'+
+    '<span>杂费 <b>¥'+money(s.feeTotal)+'</b></span>'+
+    '<span>未收租金 <b class="unpaid">¥'+money(s.unreceivedRent)+'</b></span>'+
+    '<span>杂费未收 <b class="unpaid">¥'+money(s.feeUnpaid)+'</b></span>'+
+  '</div>';
+}
+
+function emptyState(){
+  return '<div class="empty-state"><div class="empty-box"></div><b>该月没有出库明细</b>'+
+    '<div>换个月份或客户筛选再看看；批次有在库但本月未出库时，不会出现在出库明细里。</div>'+
+    '<button class="btn" data-act="reset-month">查看 2026 年 12 月</button></div>';
+}
+
+/* ---------- 账单：批次 ---------- */
+function billFlag(unreceived){
+  return unreceived>0.0005
+    ? '<span class="bill-flag is-due">待收款</span>'
+    : '<span class="bill-flag is-paid">已结清</span>';
+}
+
+function renderBatchBill(b){
+  const s=batchStats(b), c=customerOf(b), pending=pendingRent(b);
+  const outs=batchOuts(b);
+  const confirmed=outs.filter(o=>o.status==='confirmed');
+  const recvFees=[];
+  confirmed.forEach(o=>(o.fees||[]).filter(f=>f.direction!=='payable').forEach(f=>recvFees.push({o,f})));
+  const payFees=[];
+  confirmed.forEach(o=>(o.fees||[]).filter(f=>f.direction==='payable').forEach(f=>payFees.push({o,f})));
+  const feeDesc=recvFees.length?recvFees.length+' 笔：'+recvFees.map(x=>x.f.item).join('、'):'本批无应收杂费';
+  const payDesc=payFees.length?payFees.length+' 笔：'+payFees.map(x=>x.f.item).join('、'):'';
+  const adjLines=confirmed.filter(o=>o.diff!==0);
+  const voidOuts=outs.filter(o=>o.status==='void');
+
+  const segmentRows=outs.map(o=>{
+    const isVoid=o.status==='void';
+    return '<tr class="'+(isVoid?'is-void':'')+'">'+
+      '<td class="'+(isVoid?'no-strike':'')+'"><button class="bill-link" data-act="bill-out" data-out="'+o.id+'" '+(isVoid?'disabled style="color:#9aa3af;text-decoration:none;cursor:default"':'')+'>'+esc(o.no)+'</button>'+
+        '<div class="bsub">'+(isVoid?('第 '+o.seq+' 次登记 · 已作废，不计入'):('第 '+o.seq+' 次 · '+o.boxes+' 箱'))+'</div></td>'+
+      '<td class="mono">'+o.date+'</td>'+
+      '<td class="num">'+o.days+'</td>'+
+      '<td class="num">'+b.freeDays+'</td>'+
+      '<td class="num"><b>'+o.chargeDays+'</b>'+(o.chargeDays===0?'<div class="bsub">免租期内</div>':'')+'</td>'+
+      '<td class="num">'+vol(o.cbm)+'</td>'+
+      '<td class="num">'+money(o.rent)+'</td>'+
+      '<td class="num">'+money(o.settle)+(o.override!=null?'<div class="bsub">一口价</div>':'')+'</td>'+
+    '</tr>';
+  }).join('');
+
+  return '<article class="bill-doc">'+
+    '<header class="bill-hero">'+
+      '<div class="bill-brand">'+
+        '<span class="bill-brand-mark">华</span>'+
+        '<span class="bill-brand-text"><b>华荣仓储</b><i>HUARONG · 批次结算单</i></span>'+
+        billFlag(s.billUnreceived)+
+      '</div>'+
+      '<div class="bill-party">'+
+        '<div>'+
+          '<div class="bill-kicker">客户 / CUSTOMER</div>'+
+          '<h2>'+esc(c.name)+'<em>'+esc(c.alias)+'</em></h2>'+
+          '<p>'+esc(b.product)+'<span class="bill-sep">·</span>柜号 '+esc(b.container)+'<span class="bill-sep">·</span>唛头 '+esc(b.mark)+'</p>'+
+          '<p class="bill-scope">账期 '+state.month+' · 仅汇总本期该批次出库单；批次总量不二次计价</p>'+
+        '</div>'+
+        '<div class="bill-amount"><span>应收合计</span><b>¥'+money(s.total)+'</b>'+
+          '<small>'+(s.billUnreceived>0?'待收 ¥'+money(s.billUnreceived):'已结清')+'</small></div>'+
+      '</div>'+
+      '<div class="bill-metas">'+
+        '<div class="bill-meta"><span>批次 / 入库单</span><b class="mono">'+esc(b.no)+'</b></div>'+
+        '<div class="bill-meta"><span>入库日期</span><b class="mono">'+b.inbound+'</b></div>'+
+        '<div class="bill-meta"><span>仓库 / 库位</span><b>'+esc(b.warehouse)+' · '+esc(b.slot)+'</b></div>'+
+        '<div class="bill-meta"><span>计费方案</span><b>'+esc(b.rateName)+' · '+b.price.toFixed(2)+' 元/m³/天</b></div>'+
+      '</div>'+
+    '</header>'+
+    '<div class="bill-metrics">'+
+      metric('green','本批出库',s.count+'<small>笔</small>','共 '+s.boxes+' 箱'+(s.voidCount?' · 作废 '+s.voidCount+' 笔不计':'') )+
+      metric('','出库体积',vol(s.volume)+'<small>m³</small>','原始入库 '+vol(b.originalCbm)+' m³ · 剩余 '+vol(b.remainingCbm)+' m³')+
+      metric('gold','计费分段',s.count+'<small>段</small>','在库 '+s.daysMin+'–'+s.daysMax+' 天 · 免租 '+b.freeDays+' 天')+
+    '</div>'+
+    '<section class="bill-lines">'+
+      '<div class="bill-lines-hd"><b>分段计费明细</b><span>每次出库单独判断免租、单独计费，再逐笔加总</span></div>'+
+      '<table class="bill-table"><thead><tr>'+
+        '<th>出库单</th><th>出库日期</th><th class="num">在库</th><th class="num">免租</th><th class="num">计费</th><th class="num">体积 m³</th><th class="num">系统仓租</th><th class="num">结算金额</th>'+
+      '</tr></thead><tbody>'+segmentRows+'</tbody>'+
+      '<tfoot><tr><td colspan="5">合计（不含作废）</td><td class="num">'+vol(s.volume)+'</td><td class="num">¥'+money(s.system)+'</td><td class="num">¥'+money(s.settle)+'</td></tr></tfoot></table>'+
+      (voidOuts.length?'<div class="bsub" style="margin-top:5px">作废单 '+voidOuts.map(o=>esc(o.no)).join('、')+' 保留追溯，金额不计入本账单。</div>':'')+
+    '</section>'+
+    '<section class="bill-lines">'+
+      '<div class="bill-lines-hd"><b>费用汇总</b><span>仓租锁定 + 本批杂费，应付代垫单列</span></div>'+
+      '<div class="bill-line"><span>系统仓租合计<small>'+s.count+' 段出库逐笔计费加总</small></span><b>¥'+money(s.system)+'</b></div>'+
+      (adjLines.length?adjLines.map(o=>'<div class="bill-line '+(o.diff>0?'is-disc':'is-surcharge')+'"><span>客户结算价调整<small>'+esc(o.no)+' · '+(esc(o.reason)||(o.diff>0?'让利':'加收'))+'</small></span><b>'+(o.diff>0?'−':'+')+'¥'+money(Math.abs(o.diff))+'</b></div>').join(''):'')+
+      '<div class="bill-line"><span>本批杂费<small>'+esc(feeDesc)+'</small></span><b>¥'+money(s.feeTotal)+'</b></div>'+
+      (s.payable>0?'<div class="bill-line is-payable"><span>应付杂费<small>'+esc(payDesc)+' · 代垫应付，不计入应收</small></span><b>¥'+money(s.payable)+'</b></div>':'')+
+      '<div class="bill-line is-total"><span>应收合计</span><b>¥'+money(s.total)+'</b></div>'+
+      '<div class="bill-line is-upper"><span>人民币（大写）</span><b>'+rmbUpper(s.total)+'</b></div>'+
+      '<div class="bill-payline"><span>已收租金 <b>¥'+money(s.received)+'</b> · 已收杂费 <b>¥'+money(s.feePaid)+'</b></span><span class="'+(s.billUnreceived>0?'due':'')+'">'+(s.billUnreceived>0?'未收 ¥'+money(s.billUnreceived):'已全部结清')+'</span></div>'+
+    '</section>'+
+    '<div class="stock-card '+(b.remainingCbm>0?'':'none')+'">'+
+      '<div class="stock-hd">在库余量 / 不计入本期应收</div>'+
+      (b.remainingCbm>0
+        ? '<div class="stock-body">'+
+            '<div><span>剩余体积</span><b>'+vol(b.remainingCbm)+' m³</b></div>'+
+            '<div><span>剩余箱数</span><b>'+b.remainingBoxes+' 箱</b></div>'+
+            '<div><span>至 '+monthEnd(state.month).slice(5)+' 预估</span><b>¥'+money(pending.rent)+'</b></div>'+
+          '</div><p>剩余货未出库，按同一费率与免租规则估算，仅作参考；实际以出库时锁定金额为准，不计入本账单应收合计。</p>'
+        : '<div class="stock-body"><div><span>剩余体积</span><b>0.000 m³</b></div><div><span>剩余箱数</span><b>0 箱</b></div><div><span>在库预估</span><b>¥0.00</b></div></div><p>本批已全部出库，无在库余量与在库预估。</p>')+
+    '</div>'+
+    '<div class="bill-calc">'+
+      '<div class="bill-calc-main"><span class="bill-calc-lb">计费口径</span>'+
+        '<b>'+s.count+'</b><i>段</i><i class="op">→</i><b>¥'+money(s.system)+'</b><i>系统仓租</i>'+
+        (s.diff!==0?'<i class="op">'+(s.diff>0?'−':'+')+'</i><b>¥'+money(Math.abs(s.diff))+'</b><i>调整</i>':'')+
+        '<i class="op">+</i><b>¥'+money(s.feeTotal)+'</b><i>杂费</i><i class="op">=</i><b class="rs">¥'+money(s.total)+'</b>'+
+      '</div>'+
+      '<div class="bill-calc-note">逐单计费后加总，不使用「批次总量 × 最后一次天数」的算法；免租按每段在库天数分别判断。</div>'+
+    '</div>'+
+    '<div class="check-strip">口径校验：'+s.count+' 张出库单结算合计 ¥'+money(s.settle)+' + 本批杂费 ¥'+money(s.feeTotal)+' = 本批应收 ¥'+money(s.total)+'；与出库明细、客户汇总一致（作废与在库预估除外）。</div>'+
+    '<div class="bill-footnote">本账单仅含 '+state.month+' 账期；跨月出库不计入本期。只含挂在本批出库单上的杂费，客户级 / 入库现场杂费见客户月结单。批次账单是出库单账单的汇总视图，<b>不新增批次级结算实体</b>；调价、收款、撤销请回到对应出库单操作。</div>'+
+  '</article>';
+}
+
+function metric(color,lb,val,sub){
+  return '<div class="bill-metric"><div class="bill-metric-lb"><i class="'+color+'"></i>'+lb+'</div>'+
+    '<div class="bill-metric-v">'+val+'</div><div class="bill-metric-sub">'+esc(sub)+'</div></div>';
+}
+
+/* ---------- 账单：出库单 ---------- */
+function renderOutBill(b,o){
+  const c=customerOf(b);
+  const recvFees=(o.fees||[]).filter(f=>f.direction!=='payable');
+  const payFees=(o.fees||[]).filter(f=>f.direction==='payable');
+  const feeItems=recvFees.length?recvFees.map(f=>f.item+' ¥'+money(f.amount)).join('、'):'本单无应收杂费';
+  const payItems=payFees.length?payFees.map(f=>f.item+' ¥'+money(f.amount)).join('、'):'';
+  const total=round2(o.settle+o.feeTotal);
+  const billReceived=round2(o.received+o.feePaid);
+  const unreceived=round2(Math.max(0,total-billReceived));
+  const pending=pendingRent(b);
+  const isVoid=o.status==='void';
+  const seqText='本批第 '+o.seq+' 次登记 · 共 '+batchStats(b).count+' 笔有效出库';
+
+  return '<article class="bill-doc">'+
+    '<header class="bill-hero">'+
+      '<div class="bill-brand">'+
+        '<span class="bill-brand-mark">华</span>'+
+        '<span class="bill-brand-text"><b>华荣仓储</b><i>HUARONG · 仓租结算单</i></span>'+
+        (o.status==='void'?'<span class="bill-flag is-void">已作废</span>':billFlag(unreceived))+
+      '</div>'+
+      '<div class="bill-party">'+
+        '<div>'+
+          '<div class="bill-kicker">客户 / CUSTOMER</div>'+
+          '<h2>'+esc(c.name)+'<em>'+esc(c.alias)+'</em></h2>'+
+          '<p>'+esc(b.product)+'<span class="bill-sep">·</span>柜号 '+esc(b.container)+'<span class="bill-sep">·</span>唛头 '+esc(b.mark)+'</p>'+
+          '<p class="bill-scope">'+seqText+' · 所属批次 '+esc(b.no)+'</p>'+
+        '</div>'+
+        '<div class="bill-amount"><span>'+(isVoid?'系统金额':'应收合计')+'</span><b class="'+(isVoid?'is-void':'')+'">¥'+money(total)+'</b>'+
+          '<small>'+(isVoid?'作废不计应收':(unreceived>0?'待收 ¥'+money(unreceived):'已结清'))+'</small></div>'+
+      '</div>'+
+      '<div class="bill-metas">'+
+        '<div class="bill-meta"><span>出库单</span><b class="mono">'+esc(o.no)+'</b></div>'+
+        '<div class="bill-meta"><span>出库时间</span><b class="mono">'+o.date+'</b></div>'+
+        '<div class="bill-meta"><span>仓库 / 库位</span><b>'+esc(b.warehouse)+' · '+esc(b.slot)+'</b></div>'+
+        '<div class="bill-meta"><span>计费方案</span><b>'+esc(b.rateName)+' · '+b.price.toFixed(2)+' 元/m³/天</b></div>'+
+      '</div>'+
+    '</header>'+
+    '<div class="bill-metrics">'+
+      metric('green','本次出库',vol(o.cbm)+'<small>m³</small>','共 '+o.boxes+' 箱 · '+(o.boxes>=b.originalBoxes?'整单出库':'部分出库'))+
+      metric('gold','计费天数',o.chargeDays+'<small>天</small>','在库 '+o.days+' 天 · 免租 '+b.freeDays+' 天')+
+      metric('','计费单价',b.price.toFixed(2)+'<small>元/m³/天</small>','计费基数 '+vol(o.cbm)+' m³ · 已收 ¥'+money(o.received))+
+    '</div>'+
+    '<section class="bill-lines">'+
+      '<div class="bill-lines-hd"><b>结算明细</b><span>仓租于出库时按计费方案锁定，杂费按本单实际发生列示</span></div>'+
+      '<div class="bill-line"><span>系统仓租<small>'+b.price.toFixed(2)+' 元/m³/天 × '+o.chargeDays+' 天 × '+vol(o.cbm)+' m³'+(o.chargeDays===0?' · 免租期内，计费 0':'')+'</small></span><b>¥'+money(o.rent)+'</b></div>'+
+      (o.diff!==0?'<div class="bill-line '+(o.diff>0?'is-disc':'is-surcharge')+'"><span>客户结算价调整<small>'+esc(o.reason||(o.diff>0?'让利':'加收'))+'</small></span><b>'+(o.diff>0?'−':'+')+'¥'+money(Math.abs(o.diff))+'</b></div>':'')+
+      '<div class="bill-line"><span>本单杂费<small>'+esc(feeItems)+'</small></span><b>¥'+money(o.feeTotal)+'</b></div>'+
+      (o.payable>0?'<div class="bill-line is-payable"><span>应付杂费<small>'+esc(payItems)+' · 代垫应付，不计入应收合计</small></span><b>¥'+money(o.payable)+'</b></div>':'')+
+      (isVoid
+        ? '<div class="bill-line is-total"><span>系统金额（作废不计）</span><b style="color:var(--ink-3);text-decoration:line-through">¥'+money(total)+'</b></div>'
+        : '<div class="bill-line is-total"><span>应收合计</span><b>¥'+money(total)+'</b></div>')+
+      '<div class="bill-line is-upper"><span>人民币（大写）</span><b>'+rmbUpper(total)+'</b></div>'+
+      '<div class="bill-payline">'+(isVoid
+        ? '<span>本单已作废，金额仅用于追溯</span><span class="due">不计应收</span>'
+        : '<span>已收租金 <b>¥'+money(o.received)+'</b> · 已收杂费 <b>¥'+money(o.feePaid)+'</b></span><span class="'+(unreceived>0?'due':'')+'">'+(unreceived>0?'未收 ¥'+money(unreceived):'已全部结清')+'</span>')+'</div>'+
+    '</section>'+
+    '<div class="bill-calc">'+
+      '<div class="bill-calc-main"><span class="bill-calc-lb">计费口径</span>'+
+        '<b>'+b.price.toFixed(2)+'</b><i>元/m³/天</i><i class="op">×</i><b>'+o.chargeDays+'</b><i>天</i><i class="op">×</i><b>'+vol(o.cbm)+'</b><i>m³</i><i class="op">=</i><b class="rs">¥'+money(o.rent)+'</b>'+
+      '</div>'+
+      '<div class="bill-calc-note">'+(isVoid?'作废单金额仅用于追溯，不计入应收。':'调整后 ¥'+money(o.settle)+' + 应收杂费 ¥'+money(o.feeTotal)+' = 应收合计 ¥'+money(total))+'</div>'+
+    '</div>'+
+    '<div class="batch-ref">本单属于批次 <b class="mono">'+esc(b.no)+'</b>（'+esc(b.product)+'）'+
+      '<button class="link primary" data-act="bill-batch" data-batch="'+b.id+'">查看批次账单</button>'+
+      '<span class="muted">'+(b.remainingCbm>0?'同批剩余在库 '+vol(b.remainingCbm)+' m³，预估 ¥'+money(pending.rent)+' 未计入本单':'本批已全部出库，无在库余量')+'</span>'+
+    '</div>'+
+    '<div class="bill-footnote">仓租在出库时锁定，之后改价不影响本单；本单与批次账单、客户汇总使用同一组出库单字段，<b>不重复计价</b>。跨月出库分别计入各自账期。'+(isVoid?' <b>本单已作废，仅保留追溯，不参与任何应收汇总。</b>':'')+'</div>'+
+  '</article>';
+}
+
+/* ---------- 交互 ---------- */
+function render(){
+  document.getElementById('monthSelect').value=state.month;
+  document.getElementById('customerSelect').value=state.customer;
+  document.getElementById('showVoid').checked=state.showVoid;
+  document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on',b.dataset.view===state.view));
+  document.body.classList.toggle('narrow-preview',state.narrow);
+  document.getElementById('narrowToggle').classList.toggle('on',state.narrow);
+  renderKpis();
+  const host=document.getElementById('tableHost');
+  host.innerHTML=state.view==='tree'?renderTree():renderFlat();
+}
+
+function toggleBatch(id){
+  if(state.expanded.has(id)) state.expanded.delete(id); else state.expanded.add(id);
+  render();
+}
+
+function currentBatch(id){ return RAW.batches.find(b=>b.id===id); }
+function findOut(id){
+  for(const b of RAW.batches){
+    const raw=b.outbounds.find(o=>o.id===id);
+    if(raw) return {b,o:computeOut(b,raw)};
+  }
+  return null;
+}
+
+function openBill(type,id){
+  let html='',title='',tag='';
+  if(type==='batch'){
+    const b=currentBatch(id); if(!b) return;
+    const s=batchStats(b);
+    title=b.no+' · 批次账单'; tag='批次账单';
+    if(!s.count){
+      html='<article class="bill-doc"><div class="bill-empty"><div class="empty-box"></div>'+
+        '<b>本批次本期没有可结算出库单</b>'+
+        '<div>该批次本月仅有作废单或尚未出库。作废单保留在明细中追溯，不生成应收账单。</div>'+
+        '</div></article>';
+    }else{
+      html=renderBatchBill(b);
+    }
+  }else{
+    const found=findOut(id); if(!found) return;
+    html=renderOutBill(found.b,found.o); title=found.o.no+' · 出库单账单'; tag='出库单账单';
+  }
+  state.bill={type,id};
+  document.getElementById('billStage').innerHTML=html;
+  document.getElementById('billTitle').textContent=title;
+  document.getElementById('billTag').textContent=tag;
+  const modal=document.getElementById('billModal');
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden','false');
+  document.body.classList.add('modal-open');
+  modal.scrollTop=0;
+}
+function closeBill(){
+  state.bill=null;
+  const modal=document.getElementById('billModal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden','true');
+  document.body.classList.remove('modal-open');
+}
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+document.getElementById('tableHost').addEventListener('click',e=>{
+  const act=e.target.closest('[data-act]');
+  if(act){
+    const a=act.dataset.act;
+    if(a==='toggle'){ toggleBatch(act.dataset.batch); return; }
+    if(a==='bill-batch'){ openBill('batch',act.dataset.batch); return; }
+    if(a==='bill-out'){ openBill('out',act.dataset.out); return; }
+    if(a==='adjust'){ toast('原型演示：调整金额沿用现有「改一口价」弹窗，挂出库单'); return; }
+    if(a==='receipt'){ toast('原型演示：标记已收挂出库单，允许部分收款'); return; }
+    if(a==='undo'){ toast('原型演示：撤销收款挂出库单，撤销后杂费恢复未收'); return; }
+    if(a==='reset-month'){ state.month='2026-12'; render(); return; }
+  }
+  const row=e.target.closest('tr.parent');
+  if(row) toggleBatch(row.dataset.batch);
+});
+
+document.getElementById('billStage').addEventListener('click',e=>{
+  const act=e.target.closest('[data-act]');
+  if(!act) return;
+  if(act.dataset.act==='bill-out') openBill('out',act.dataset.out);
+  if(act.dataset.act==='bill-batch') openBill('batch',act.dataset.batch);
+});
+
+document.getElementById('monthSelect').addEventListener('change',e=>{ state.month=e.target.value; closeBill(); render(); });
+document.getElementById('customerSelect').addEventListener('change',e=>{ state.customer=e.target.value; closeBill(); render(); });
+document.getElementById('showVoid').addEventListener('change',e=>{ state.showVoid=e.target.checked; render(); });
+document.querySelectorAll('#viewSeg button').forEach(btn=>btn.addEventListener('click',()=>{ state.view=btn.dataset.view; render(); }));
+document.getElementById('expandAll').addEventListener('click',()=>{ state.expanded=new Set(currentBatches().map(b=>b.id)); render(); });
+document.getElementById('collapseAll').addEventListener('click',()=>{ state.expanded.clear(); render(); });
+document.getElementById('narrowToggle').addEventListener('click',()=>{ state.narrow=!state.narrow; render(); });
+document.getElementById('exportBtn').addEventListener('click',()=>toast('原型演示：导出保持按出库单平铺 CSV，批次仅作页面分组，不改变导出结构'));
+document.getElementById('closeBill').addEventListener('click',closeBill);
+document.getElementById('footClose').addEventListener('click',closeBill);
+document.getElementById('printBill').addEventListener('click',()=>window.print());
+document.getElementById('billModal').addEventListener('click',e=>{ if(e.target.id==='billModal') closeBill(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&state.bill) closeBill(); });
+
+document.querySelectorAll('[data-demo]').forEach(btn=>btn.addEventListener('click',()=>{
+  document.querySelectorAll('[data-demo]').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  const key=btn.dataset.demo;
+  state.customer='all'; state.narrow=false; state.showVoid=true;
+  closeBill();
+  if(key==='default'){ state.month='2026-12'; state.view='tree'; state.expanded.clear(); render(); }
+  if(key==='expand'){ state.month='2026-12'; state.view='tree'; state.expanded=new Set(['B1']); render(); }
+  if(key==='batchbill'){ state.month='2026-12'; state.view='tree'; state.expanded=new Set(['B1']); render(); openBill('batch','B1'); }
+  if(key==='outbill'){ state.month='2026-12'; state.view='tree'; state.expanded=new Set(['B1']); render(); openBill('out','O2'); }
+  if(key==='flat'){ state.month='2026-12'; state.view='flat'; render(); }
+  if(key==='empty'){ state.month='2026-11'; state.view='tree'; render(); }
+  if(key==='narrow'){ state.month='2026-12'; state.view='tree'; state.expanded=new Set(['B1','B2']); state.narrow=true; render(); }
+}));
+
+/* ---------- 深链接（用于截图 / 演示） ---------- */
+(function boot(){
+  const p=new URLSearchParams(location.search);
+  if(p.get('month')) state.month=p.get('month');
+  if(p.get('customer')) state.customer=p.get('customer');
+  if(p.get('view')==='flat') state.view='flat';
+  if(p.get('narrow')==='1') state.narrow=true;
+  if(p.get('void')==='0') state.showVoid=false;
+  const ex=p.get('expand');
+  if(ex==='all') state.expanded=new Set(RAW.batches.map(b=>b.id));
+  else if(ex) state.expanded=new Set(ex.split(','));
+  const bill=p.get('bill');
+  render();
+  if(bill){
+    const parts=bill.split(':');
+    if(parts[0]==='batch') openBill('batch',parts[1]);
+    if(parts[0]==='out') openBill('out',parts[1]);
+  }
+})();
+</script>
+</body>
+</html>
