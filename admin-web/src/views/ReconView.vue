@@ -6,7 +6,6 @@
       </el-button>
       <span class="grow" />
       <span class="note">共 {{ reconRows.length }} 位客户 · 按月结算</span>
-      <el-button v-if="canWrite" type="primary" @click="openCreate">代开杂费</el-button>
     </div>
 
     <el-alert
@@ -213,18 +212,9 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="256" fixed="right">
+          <el-table-column label="操作" width="228" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openBill(row)">账单预览</el-button>
-              <el-button
-                v-if="canWrite"
-                link
-                type="primary"
-                :disabled="row.status === 'void'"
-                @click="openOutboundFee(row)"
-              >
-                ＋杂费
-              </el-button>
               <el-button
                 v-if="canWrite"
                 link
@@ -395,70 +385,6 @@
         />
       </div>
     </div>
-
-    <el-dialog v-model="createVisible" :title="createTitle" width="540px" :close-on-click-modal="false">
-      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="90px">
-        <el-form-item label="客户" prop="customerId">
-          <el-select
-            v-model="createForm.customerId"
-            placeholder="请选择客户"
-            filterable
-            :disabled="!!createForm.outboundId"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="item in customers"
-              :key="item.id"
-              :label="`${item.code} · ${item.name}`"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="createForm.outboundId" label="关联出库单">
-          <span class="mono">{{ createOutboundNo }}</span>
-          <span class="muted" style="margin-left: 6px">计入本单杂费</span>
-        </el-form-item>
-        <el-form-item label="类别" prop="category">
-          <el-select v-model="createForm.category" style="width: 100%">
-            <el-option label="入库杂费" value="in" />
-            <el-option label="出库杂费" value="out" />
-            <el-option label="其他" value="other" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="方向" prop="direction">
-          <el-radio-group v-model="createForm.direction">
-            <el-radio value="receivable">应收（向客户收）</el-radio>
-            <el-radio value="payable">应付（付供应商）</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="createForm.direction === 'payable'" label="供应商">
-          <el-input v-model="createForm.supplier" placeholder="请输入供应商名称" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="费用项目" prop="item">
-          <el-input v-model="createForm.item" placeholder="如 装卸费" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="金额" prop="amount">
-          <el-input-number v-model="createForm.amount" :min="0" :precision="2" :step="10" />
-        </el-form-item>
-        <el-form-item label="费用日期" prop="feeDate">
-          <el-date-picker
-            v-model="createForm.feeDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="createForm.note" type="textarea" :rows="2" maxlength="128" show-word-limit />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="createVisible = false">取消</el-button>
-          <el-button type="primary" :loading="submitting" @click="submitCreate">保存</el-button>
-        </div>
-      </template>
-    </el-dialog>
 
     <el-dialog v-model="settleVisible" title="按金额核销 / 付款" width="480px" :close-on-click-modal="false">
       <el-form ref="settleFormRef" :model="settleForm" :rules="settleRules" label-width="100px">
@@ -751,7 +677,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import {
   adjustFee,
-  createFee,
   getOutboundBill,
   getReconLines,
   getReconSummary,
@@ -764,14 +689,13 @@ import {
   updateFee,
   type Customer,
   type Fee,
-  type FeeInput,
   type OutboundBill,
   type ReconCustomer,
   type ReconLine,
   type ReconLineTotals
 } from '../api/business'
 import { hasPermission } from '../stores/auth'
-import { errorMessage, measure, money, monthText, newRequestId, rmbUpper, todayText } from '../utils/format'
+import { errorMessage, measure, money, monthText, newRequestId, rmbUpper } from '../utils/format'
 
 const canWrite = computed(() => hasPermission('recon:write'))
 
@@ -888,8 +812,6 @@ function shortTime(value: string | null | undefined): string {
   return value.replace('T', ' ').slice(0, 16)
 }
 
-const createOutboundNo = ref('')
-
 const customers = ref<Customer[]>([])
 
 const fees = ref<Fee[]>([])
@@ -912,29 +834,7 @@ const feeFilters = reactive<{
   keyword: ''
 })
 
-const createVisible = ref(false)
 const submitting = ref(false)
-const createRequestId = ref(newRequestId())
-const createFormRef = ref<FormInstance>()
-const createForm = reactive<FeeInput>({
-  customerId: 0,
-  category: 'other',
-  item: '',
-  amount: 0,
-  direction: 'receivable',
-  supplier: '',
-  feeDate: todayText(),
-  note: '',
-  outboundId: null
-})
-const createTitle = computed(() => (createForm.outboundId ? '新增本单杂费' : '新增杂费'))
-const createRules: FormRules = {
-  customerId: [{ required: true, message: '请选择客户', trigger: 'change' }],
-  category: [{ required: true, message: '请选择类别', trigger: 'change' }],
-  item: [{ required: true, message: '请输入费用项目', trigger: 'blur' }],
-  amount: [{ required: true, message: '请输入金额', trigger: 'blur' }],
-  feeDate: [{ required: true, message: '请选择费用日期', trigger: 'change' }]
-}
 
 const settleVisible = ref(false)
 const settlingFee = ref<Fee | null>(null)
@@ -1278,55 +1178,6 @@ async function undoReceipt(row: ReconLine) {
     await Promise.all([loadLines(), loadRecon()])
   } catch (e) {
     ElMessage.error(errorMessage(e, '撤销失败'))
-  }
-}
-
-function openOutboundFee(row: ReconLine) {
-  createForm.customerId = row.customerId
-  createForm.category = 'other'
-  createForm.item = ''
-  createForm.amount = 0
-  createForm.direction = 'receivable'
-  createForm.supplier = ''
-  createForm.feeDate = row.outAt
-  createForm.note = ''
-  createForm.outboundId = row.outboundId
-  createOutboundNo.value = row.outNo
-  createRequestId.value = newRequestId()
-  createFormRef.value?.clearValidate()
-  createVisible.value = true
-}
-
-function openCreate() {
-  createForm.customerId = customers.value[0]?.id ?? 0
-  createForm.category = 'other'
-  createForm.item = ''
-  createForm.amount = 0
-  createForm.direction = 'receivable'
-  createForm.supplier = ''
-  createForm.feeDate = todayText()
-  createForm.note = ''
-  createForm.outboundId = null
-  createOutboundNo.value = ''
-  createRequestId.value = newRequestId()
-  createFormRef.value?.clearValidate()
-  createVisible.value = true
-}
-
-async function submitCreate() {
-  if (!createFormRef.value) return
-  const valid = await createFormRef.value.validate().catch(() => false)
-  if (!valid) return
-  submitting.value = true
-  try {
-    const fee = await createFee({ ...createForm, clientRequestId: createRequestId.value })
-    ElMessage.success(`杂费 ${fee.feeNo} 已创建`)
-    createVisible.value = false
-    await Promise.all([loadFees(), loadRecon(), loadLines()])
-  } catch (e) {
-    ElMessage.error(errorMessage(e, '杂费创建失败'))
-  } finally {
-    submitting.value = false
   }
 }
 
