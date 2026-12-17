@@ -58,7 +58,6 @@
       <div class="card-h">
         <h2>按客户汇总</h2>
         <span class="hint">{{ month }} · 仓租于出库时锁定，占比按结算金额</span>
-        <span class="scroll-tip">左右滑动查看全部列 →</span>
       </div>
       <div class="card-b flush">
         <div class="table-scroll">

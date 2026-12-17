@@ -747,12 +747,16 @@ code {
 }
 
 .card-h h2 {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-size: 13.5px;
   margin: 0;
   font-weight: 650;
 }
 
 .card-h .hint {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 11.5px;
   color: var(--ink-3);
 }
@@ -2408,6 +2412,7 @@ code {
 /* 表头图例：批次父行 / 出库单子行 / 在库余量 */
 .legend {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
@@ -2448,6 +2453,7 @@ code {
 /* 窄屏（内容区 < 1140）表格转横向滚动，补滚动提示；1440 满宽时不显示 */
 .scroll-tip {
   display: none;
+  flex: 0 0 auto;
   margin-left: auto;
   font-size: 11px;
   color: var(--warn);
