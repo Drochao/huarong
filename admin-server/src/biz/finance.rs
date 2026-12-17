@@ -576,6 +576,13 @@ pub struct ReconLine {
     pub warehouse_code: String,
     pub rate_name: String,
     pub out_at: String,
+    /// 在库天数 / 计费天数 / 免租天数：平铺视图展示「计费天数（免租）」用。
+    #[serde(default)]
+    pub days: i64,
+    #[serde(default)]
+    pub charge_days: i64,
+    #[serde(default)]
+    pub free_days: i64,
     pub volume_cbm: f64,
     pub system_rent: f64,
     pub settle_amount: f64,
@@ -709,6 +716,9 @@ fn build_recon_line(row: ReconLineRow) -> ReconLine {
         warehouse_code: row.warehouse_code,
         rate_name: row.rate_name,
         out_at: row.out_at,
+        days: row.days,
+        charge_days: charge,
+        free_days: row.free_days,
         volume_cbm: domain::round3(row.volume_cbm),
         system_rent,
         settle_amount,

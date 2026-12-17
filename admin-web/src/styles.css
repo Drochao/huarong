@@ -879,6 +879,7 @@ code {
   border-radius: 20px;
   font-weight: 600;
   line-height: 1.65;
+  white-space: nowrap;
 }
 
 .pill.ok,
@@ -1696,8 +1697,12 @@ code {
 
 .bill-dialog .el-dialog__header {
   flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 3;
   padding: 13px 20px;
   border-bottom: 1px solid var(--line-soft);
+  background: var(--panel);
 }
 
 .bill-dialog .el-dialog__body {
@@ -2331,6 +2336,30 @@ code {
     max-width: none !important;
     box-shadow: none !important;
   }
+
+  /* 打印账单：隐藏后台页面，只留单据本体 */
+  body.printing-bill .app {
+    display: none !important;
+  }
+
+  body.printing-bill .el-dialog {
+    max-height: none !important;
+  }
+
+  body.printing-bill .bill-dialog .el-dialog__body {
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body.printing-bill .bill-stage {
+    padding: 0 !important;
+  }
+
+  body.printing-bill .bill-doc {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
 }
 
 /* ================= 响应式 ================= */
@@ -2362,12 +2391,77 @@ code {
 }
 
 /* ---------- 对账 · 批次视图与批次账单 ---------- */
-.batch-parent-row > td {
-  background: var(--brand-soft);
+/* 父子行底色按原型：父行白底、子行浅灰蓝，便于一眼区分层级。
+   固定在 td 上的 background:inherit 会把底色继承自行，因此这里设在 tr 上。 */
+.el-table .batch-parent-row {
+  background: var(--panel);
+}
+
+.el-table .batch-child-row {
+  background: #f4f7fc;
 }
 
 .batch-child-row.is-void > td {
   color: var(--ink-3);
+}
+
+/* 表头图例：批次父行 / 出库单子行 / 在库余量 */
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.legend i.parent {
+  background: var(--panel);
+  border-color: var(--brand-line);
+}
+
+.legend i.child {
+  background: #f4f7fc;
+}
+
+.legend i.stock {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+}
+
+/* 窄屏（内容区 < 1140）表格转横向滚动，补滚动提示；1440 满宽时不显示 */
+.scroll-tip {
+  display: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+@media (max-width: 1420px) {
+  .scroll-tip {
+    display: inline-flex;
+  }
+
+  .legend {
+    margin-left: 0;
+  }
 }
 
 .cell-main .idline {

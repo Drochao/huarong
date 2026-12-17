@@ -602,6 +602,9 @@ export interface ReconLine {
   warehouseCode: string
   rateName: string
   outAt: string
+  days: number
+  chargeDays: number
+  freeDays: number
   volumeCbm: number
   systemRent: number
   settleAmount: number

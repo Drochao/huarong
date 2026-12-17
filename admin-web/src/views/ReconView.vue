@@ -21,29 +21,36 @@
 
     <div class="kpis">
       <div class="kpi">
-        <div class="lb">出库客户</div>
-        <div class="val">{{ reconTotals.customers }}<small>家</small></div>
-        <div class="sub">{{ month }} · 按客户汇总</div>
+        <div class="lb">出库批次</div>
+        <div class="val">{{ batchTotals.batchCount }}<small>批</small></div>
+        <div class="sub">{{ month }} · 本月有出库的批次</div>
       </div>
       <div class="kpi">
-        <div class="lb">系统仓租</div>
-        <div class="val">{{ money(reconTotals.outboundRent) }}<small>元</small></div>
-        <div class="sub">出库时按计费方案锁定</div>
+        <div class="lb">出库单</div>
+        <div class="val">{{ batchTotals.outboundCount }}<small>笔</small></div>
+        <div class="sub">
+          {{ batchTotals.voidCount ? `另有 ${batchTotals.voidCount} 笔作废，不计合计` : '不含作废单' }}
+        </div>
       </div>
       <div class="kpi">
         <div class="lb">结算金额</div>
-        <div class="val">{{ money(reconTotals.total) }}<small>元</small></div>
-        <div class="sub">含杂费合计与在库预估</div>
+        <div class="val">{{ money(batchTotals.settleAmount) }}<small>元</small></div>
+        <div class="sub">
+          含杂费后应收 {{ money(round2(batchTotals.settleAmount + batchTotals.feeTotal)) }}
+        </div>
       </div>
       <div class="kpi">
-        <div class="lb">未收金额</div>
-        <div class="val">{{ money(reconTotals.feeUnpaid) }}<small>元</small></div>
-        <div class="sub">{{ reconTotals.feeUnpaid > 0 ? '存在未收杂费，需跟进收款' : '应收杂费已全部结清' }}</div>
+        <div class="lb">未收租金</div>
+        <div class="val">{{ money(batchTotals.unreceived) }}<small>元</small></div>
+        <div class="sub">
+          杂费未收 {{ money(batchTotals.feeUnpaid) }} · 在库预估
+          {{ money(batchTotals.pendingRent) }}
+        </div>
       </div>
       <div class="kpi">
-        <div class="lb">应付未付</div>
-        <div class="val">{{ money(reconTotals.feePayableUnpaid) }}<small>元</small></div>
-        <div class="sub">应付供应商 / 外协费用</div>
+        <div class="lb">系统仓租</div>
+        <div class="val">{{ money(batchTotals.systemRent) }}<small>元</small></div>
+        <div class="sub">按每笔出库锁定</div>
       </div>
     </div>
 
@@ -51,53 +58,56 @@
       <div class="card-h">
         <h2>按客户汇总</h2>
         <span class="hint">{{ month }} · 仓租于出库时锁定，占比按结算金额</span>
+        <span class="scroll-tip">左右滑动查看全部列 →</span>
       </div>
       <div class="card-b flush">
-        <el-table v-loading="reconLoading" :data="reconRows">
-          <el-table-column prop="customerName" label="客户" min-width="160" show-overflow-tooltip>
-            <template #default="{ row }"><b>{{ row.customerName }}</b></template>
-          </el-table-column>
-          <el-table-column prop="outboundRent" label="系统仓租" width="130" align="right">
-            <template #default="{ row }">{{ money(row.outboundRent) }}</template>
-          </el-table-column>
-          <el-table-column prop="feeTotal" label="杂费合计" width="120" align="right">
-            <template #default="{ row }">{{ money(row.feeTotal) }}</template>
-          </el-table-column>
-          <el-table-column prop="feeUnpaid" label="应收未收" width="120" align="right">
-            <template #default="{ row }">
-              <b v-if="row.feeUnpaid > 0" class="unpaid-text">{{ money(row.feeUnpaid) }}</b>
-              <span v-else class="muted">已收清</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="feePayableUnpaid" label="应付未付" width="120" align="right">
-            <template #default="{ row }">
-              <b v-if="row.feePayableUnpaid > 0" class="unpaid-text">{{ money(row.feePayableUnpaid) }}</b>
-              <span v-else class="muted">已付清</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="pendingRent" label="在库预估" width="120" align="right">
-            <template #default="{ row }">{{ money(row.pendingRent) }}</template>
-          </el-table-column>
-          <el-table-column prop="total" label="结算金额" width="130" align="right">
-            <template #default="{ row }"><span class="amount">{{ money(row.total) }}</span></template>
-          </el-table-column>
-          <el-table-column label="占比" width="170">
-            <template #default="{ row }">
-              <div class="bar-cell">
-                <div class="bar-track">
-                  <div
-                    class="bar-fill"
-                    :style="{ width: (reconTotals.max ? Math.round(row.total / reconTotals.max * 100) : 0) + '%' }"
-                  />
+        <div class="table-scroll">
+          <el-table v-loading="reconLoading" :data="reconRows" scrollbar-always-on>
+            <el-table-column prop="customerName" label="客户" min-width="116" show-overflow-tooltip>
+              <template #default="{ row }"><b>{{ row.customerName }}</b></template>
+            </el-table-column>
+            <el-table-column prop="outboundRent" label="系统仓租" min-width="88" align="right">
+              <template #default="{ row }">{{ money(row.outboundRent) }}</template>
+            </el-table-column>
+            <el-table-column prop="feeTotal" label="杂费合计" min-width="88" align="right">
+              <template #default="{ row }">{{ money(row.feeTotal) }}</template>
+            </el-table-column>
+            <el-table-column prop="feeUnpaid" label="应收未收" min-width="88" align="right">
+              <template #default="{ row }">
+                <b v-if="row.feeUnpaid > 0" class="unpaid-text">{{ money(row.feeUnpaid) }}</b>
+                <span v-else class="muted">已收清</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="feePayableUnpaid" label="应付未付" min-width="88" align="right">
+              <template #default="{ row }">
+                <b v-if="row.feePayableUnpaid > 0" class="unpaid-text">{{ money(row.feePayableUnpaid) }}</b>
+                <span v-else class="muted">已付清</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="pendingRent" label="在库预估" min-width="88" align="right">
+              <template #default="{ row }">{{ money(row.pendingRent) }}</template>
+            </el-table-column>
+            <el-table-column prop="total" label="结算金额" min-width="92" align="right">
+              <template #default="{ row }"><span class="amount">{{ money(row.total) }}</span></template>
+            </el-table-column>
+            <el-table-column label="占比" min-width="94">
+              <template #default="{ row }">
+                <div class="bar-cell">
+                  <div class="bar-track">
+                    <div
+                      class="bar-fill"
+                      :style="{ width: (reconTotals.max ? Math.round(row.total / reconTotals.max * 100) : 0) + '%' }"
+                    />
+                  </div>
+                  <span>{{ reconTotals.total ? Math.round(row.total / reconTotals.total * 100) : 0 }}%</span>
                 </div>
-                <span>{{ reconTotals.total ? Math.round(row.total / reconTotals.total * 100) : 0 }}%</span>
-              </div>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty"><b>该月没有对账数据</b>换个月份再看看</div>
             </template>
-          </el-table-column>
-          <template #empty>
-            <div class="empty"><b>该月没有对账数据</b>换个月份再看看</div>
-          </template>
-        </el-table>
+          </el-table>
+        </div>
       </div>
     </div>
 
@@ -123,10 +133,16 @@
       <el-button size="small" plain class="retry-button" @click="loadBatches">重试</el-button>
     </el-alert>
 
-    <div class="card">
+    <div ref="listCardRef" class="card">
       <div class="card-h">
         <h2>出库明细</h2>
-        <span class="hint">先看批次合计，展开看每次出库；批次账单只汇总本期该批次出库单</span>
+        <span class="hint">{{ viewHint }}</span>
+        <span class="scroll-tip">左右滑动查看全部列 →</span>
+        <div class="legend">
+          <span><i class="parent" />批次父行</span>
+          <span><i class="child" />出库单子行</span>
+          <span><i class="stock" />在库余量（不计入）</span>
+        </div>
       </div>
       <div class="card-b">
         <div class="filters" style="margin-bottom: 0">
@@ -161,6 +177,7 @@
             <el-button plain size="small" @click="expandAllBatches">展开全部</el-button>
             <el-button plain size="small" @click="collapseAllBatches">收起全部</el-button>
           </template>
+          <el-checkbox v-model="showVoid" size="small">显示作废单</el-checkbox>
           <span class="grow" />
           <span class="muted">
             <template v-if="viewMode === 'batch'">
@@ -181,12 +198,12 @@
           </el-button>
         </div>
       </div>
-      <div v-if="viewMode === 'batch'" ref="batchWrapRef" class="card-b flush">
+      <div v-if="viewMode === 'batch'" class="card-b flush">
         <div class="table-scroll">
           <el-table
             ref="batchTableRef"
             v-loading="batchLoading"
-            :data="batchRows"
+            :data="batchTableRows"
             :row-key="batchRowKey"
             :tree-props="{ children: 'lines' }"
             :row-class-name="batchRowClass"
@@ -232,7 +249,7 @@
                 <span v-else class="muted">{{ row.customerName }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="仓库" :width="colW(5)" align="center">
+            <el-table-column label="仓库" :width="colW(7)" align="center">
               <template #default="{ row }">
                 <span v-if="row.lines" class="pill info">{{ row.warehouseCode }}</span>
                 <span v-else class="muted">{{ row.warehouseCode }}</span>
@@ -290,17 +307,25 @@
             <el-table-column label="收款" :width="colW(8.5)">
               <template #default="{ row }">
                 <template v-if="row.lines">
-                  <span class="pill" :class="row.unreceived > 0 ? 'wait' : 'ok'">
-                    {{ row.unreceived > 0 ? '未收' : '已收' }}
+                  <span
+                    class="pill"
+                    :class="row.unreceived <= 0 ? 'ok' : row.receivedAmount > 0 ? 'wait' : 'bad'"
+                  >
+                    {{ row.unreceived <= 0 ? '已收清' : row.receivedAmount > 0 ? '部分收' : '未收' }}
                   </span>
-                  <div v-if="row.unreceived > 0" class="muted warn-text">
-                    未收 {{ money(row.unreceived) }}
+                  <div v-if="row.receivedAmount > 0" class="muted">
+                    已收 {{ money(row.receivedAmount) }}
                   </div>
-                  <div v-else class="muted">已收 {{ money(row.receivedAmount) }}</div>
+                  <div v-if="row.unreceived > 0" class="muted warn-text">
+                    待收 {{ money(row.unreceived) }}
+                  </div>
                 </template>
                 <template v-else>
-                  <span class="pill" :class="row.settled ? 'ok' : 'wait'">
-                    {{ row.settled ? '已收' : '未收' }}
+                  <span
+                    class="pill"
+                    :class="row.settled ? 'ok' : row.receivedAmount > 0 ? 'wait' : 'bad'"
+                  >
+                    {{ row.settled ? '已收清' : row.receivedAmount > 0 ? '部分收' : '未收' }}
                   </span>
                   <div v-if="row.receivedAt" class="muted">{{ shortTime(row.receivedAt) }}</div>
                   <div v-else-if="!row.settled && row.receivedAmount > 0" class="muted">
@@ -309,7 +334,7 @@
                 </template>
               </template>
             </el-table-column>
-            <el-table-column label="操作" :width="colW(15)" fixed="right">
+            <el-table-column label="操作" :width="fillW(BATCH_COL_PERCENTS)" fixed="right">
               <template #default="{ row }">
                 <div v-if="row.lines" class="ops-inline">
                   <el-button link type="primary" @click="openBatchBill(row)">批次账单</el-button>
@@ -361,104 +386,121 @@
       </div>
       <div v-if="viewMode === 'flat'" class="card-b flush">
         <div class="table-scroll">
-          <el-table v-loading="lineLoading" :data="lineRows" size="small" scrollbar-always-on>
-          <el-table-column label="出库单" width="172">
-            <template #default="{ row }">
-              <span class="mono">{{ row.outNo }}</span>
-              <span v-if="row.status === 'void'" class="pill bad" style="margin-left: 6px">作废</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="customerName" label="客户" min-width="130" show-overflow-tooltip />
-          <el-table-column label="仓库" width="86">
-            <template #default="{ row }">
-              <span class="pill info">{{ row.warehouseCode }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="计费方式" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.rateName || '—' }}</template>
-          </el-table-column>
-          <el-table-column prop="outAt" label="出库日期" width="108" class-name="mono nowrap" />
-          <el-table-column label="体积" width="90" align="right">
-            <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-          </el-table-column>
-          <el-table-column label="系统仓租" width="100" align="right">
-            <template #default="{ row }">{{ money(row.systemRent) }}</template>
-          </el-table-column>
-          <el-table-column label="结算金额" width="110" align="right">
-            <template #default="{ row }">
-              <span class="amount">{{ money(row.settleAmount) }}</span>
-              <div v-if="row.overrideAmount !== null" class="muted">一口价</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="差额" width="106" align="right">
-            <template #default="{ row }">
-              <span v-if="row.diff === 0" class="muted">—</span>
-              <span v-else-if="row.diff > 0" class="diff-down">让利 {{ money(row.diff) }}</span>
-              <span v-else class="diff-up">加收 {{ money(-row.diff) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="本单杂费" width="106" align="right">
-            <template #default="{ row }">
-              <template v-if="row.feeTotal > 0">
-                {{ money(row.feeTotal) }}
-                <div v-if="row.feeUnpaid > 0" class="muted warn-text">
-                  未收 {{ money(row.feeUnpaid) }}
+          <el-table v-loading="lineLoading" :data="flatRows" size="small" scrollbar-always-on>
+            <el-table-column label="出库单" :width="colW(12)" fixed="left">
+              <template #default="{ row }">
+                <div class="idline">
+                  <span class="mono">{{ row.outNo }}</span>
+                  <span v-if="row.status === 'void'" class="pill bad">作废</span>
                 </div>
-                <div v-else class="muted">已结清</div>
+                <div class="muted subline">{{ lineSeq(row.outboundId) === 1 ? '首次出库' : `第 ${lineSeq(row.outboundId)} 次` }}</div>
               </template>
-              <span v-else class="muted">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="收款" width="114">
-            <template #default="{ row }">
-              <span class="pill" :class="row.settled ? 'ok' : 'wait'">
-                {{ row.settled ? '已收' : '未收' }}
-              </span>
-              <div v-if="row.receivedAt" class="muted">{{ shortTime(row.receivedAt) }}</div>
-              <div v-else-if="!row.settled && row.receivedAmount > 0" class="muted">
-                已收 {{ money(row.receivedAmount) }}
+            </el-table-column>
+            <el-table-column label="批次号" :width="colW(9.5)" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="mono">{{ row.batchNo }}</span>
+                <div class="muted subline">{{ row.productName }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="customerName" label="客户" :width="colW(9)" show-overflow-tooltip />
+            <el-table-column label="仓库" :width="colW(4.5)" align="center">
+              <template #default="{ row }">
+                <span class="pill info">{{ row.warehouseCode }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="outAt" label="出库日期" :width="colW(7)" class-name="mono nowrap" />
+            <el-table-column label="计费天数" :width="colW(7.5)">
+              <template #default="{ row }">
+                <b>{{ row.chargeDays }} 天</b>
+                <div class="muted">在库 {{ row.days }} · 免租 {{ row.freeDays }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="体积" :width="colW(5)" align="right">
+              <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
+            </el-table-column>
+            <el-table-column label="系统仓租" :width="colW(6.5)" align="right">
+              <template #default="{ row }">{{ money(row.systemRent) }}</template>
+            </el-table-column>
+            <el-table-column label="结算金额" :width="colW(7)" align="right">
+              <template #default="{ row }">
+                <span class="amount">{{ money(row.settleAmount) }}</span>
+                <div v-if="row.overrideAmount !== null" class="muted">一口价</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="差额" :width="colW(6)" align="right">
+              <template #default="{ row }">
+                <span v-if="row.diff === 0" class="muted">—</span>
+                <span v-else-if="row.diff > 0" class="diff-down">让利 {{ money(row.diff) }}</span>
+                <span v-else class="diff-up">加收 {{ money(-row.diff) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="本单杂费" :width="colW(6.5)" align="right">
+              <template #default="{ row }">
+                <template v-if="row.feeTotal > 0">
+                  {{ money(row.feeTotal) }}
+                  <div v-if="row.feeUnpaid > 0" class="muted warn-text">
+                    未收 {{ money(row.feeUnpaid) }}
+                  </div>
+                  <div v-else class="muted">已结清</div>
+                </template>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="收款" :width="colW(7.5)">
+              <template #default="{ row }">
+                <span
+                  class="pill"
+                  :class="row.settled ? 'ok' : row.receivedAmount > 0 ? 'wait' : 'bad'"
+                >
+                  {{ row.settled ? '已收清' : row.receivedAmount > 0 ? '部分收' : '未收' }}
+                </span>
+                <div v-if="row.receivedAt" class="muted">{{ shortTime(row.receivedAt) }}</div>
+                <div v-else-if="!row.settled && row.receivedAmount > 0" class="muted">
+                  已收 {{ money(row.receivedAmount) }}
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" :width="fillW(FLAT_COL_PERCENTS)" fixed="right">
+              <template #default="{ row }">
+                <div class="ops-inline">
+                  <el-button link type="primary" @click="openBill(row)">出库单账单</el-button>
+                  <el-button
+                    v-if="canWrite"
+                    link
+                    type="primary"
+                    :disabled="row.status === 'void'"
+                    @click="openDeal(row)"
+                  >
+                    {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
+                  </el-button>
+                  <template v-if="canWrite">
+                    <el-button
+                      v-if="!row.settled"
+                      link
+                      type="success"
+                      :disabled="row.status === 'void'"
+                      @click="openReceipt(row)"
+                    >
+                      标记已收
+                    </el-button>
+                    <el-button
+                      v-if="row.receivedAmount > 0"
+                      link
+                      type="warning"
+                      :disabled="row.status === 'void'"
+                      @click="undoReceipt(row)"
+                    >
+                      撤销收款
+                    </el-button>
+                  </template>
+                </div>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty">
+                <b>该月没有出库明细</b>换个月份或客户筛选再看看
               </div>
             </template>
-          </el-table-column>
-          <el-table-column label="操作" width="228" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="openBill(row)">账单预览</el-button>
-              <el-button
-                v-if="canWrite"
-                link
-                type="primary"
-                :disabled="row.status === 'void'"
-                @click="openDeal(row)"
-              >
-                {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
-              </el-button>
-              <template v-if="canWrite">
-                <el-button
-                  v-if="!row.settled"
-                  link
-                  type="success"
-                  :disabled="row.status === 'void'"
-                  @click="openReceipt(row)"
-                >
-                  标记已收
-                </el-button>
-                <el-button
-                  v-if="row.receivedAmount > 0"
-                  link
-                  type="warning"
-                  :disabled="row.status === 'void'"
-                  @click="undoReceipt(row)"
-                >
-                  撤销收款
-                </el-button>
-              </template>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <div class="empty">
-              <b>该月没有出库明细</b>换个月份或客户筛选再看看
-            </div>
-          </template>
           </el-table>
         </div>
       </div>
@@ -653,7 +695,7 @@
     <el-dialog
       v-model="billVisible"
       :title="billTitle"
-      width="920px"
+      width="960px"
       top="6vh"
       class="bill-dialog"
       :close-on-click-modal="false"
@@ -759,6 +801,9 @@
                 <tr>
                   <th>出库单</th>
                   <th>出库日期</th>
+                  <th class="num">在库</th>
+                  <th class="num">免租</th>
+                  <th class="num">计费</th>
                   <th class="num">体积 m³</th>
                   <th class="num">系统仓租</th>
                   <th class="num">结算金额</th>
@@ -780,9 +825,15 @@
                       {{ line.outNo }}
                     </el-button>
                     <div v-if="line.status === 'void'" class="muted">已作废，不计入</div>
-                    <div v-else class="muted">{{ line.boxes }} 箱 · {{ line.chargeDays }} 天计费</div>
+                    <div v-else class="muted">{{ line.boxes }} 箱</div>
                   </td>
                   <td class="mono">{{ line.outAt }}</td>
+                  <td class="num">{{ line.days }}</td>
+                  <td class="num">{{ line.freeDays }}</td>
+                  <td class="num">
+                    <b>{{ line.chargeDays }}</b>
+                    <div v-if="line.chargeDays === 0" class="muted">免租期内</div>
+                  </td>
                   <td class="num">{{ measure(line.volumeCbm) }}</td>
                   <td class="num">{{ money(line.systemRent) }}</td>
                   <td class="num">
@@ -793,7 +844,7 @@
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="2">合计（不含作废）</td>
+                  <td colspan="5">合计（不含作废）</td>
                   <td class="num">{{ measure(batchBill.volumeCbm) }}</td>
                   <td class="num">{{ money(batchBill.systemRent) }}</td>
                   <td class="num">{{ money(batchBill.settleAmount) }}</td>
@@ -1027,6 +1078,17 @@
               <b>¥{{ money(bill.feeTotal) }}</b>
             </div>
 
+            <div class="bill-line">
+              <span>
+                已收杂费
+                <small>
+                  已收 ¥{{ money(round2(bill.feeTotal - bill.feeUnpaid)) }} · 未收
+                  ¥{{ money(bill.feeUnpaid) }}
+                </small>
+              </span>
+              <b>¥{{ money(round2(bill.feeTotal - bill.feeUnpaid)) }}</b>
+            </div>
+
             <div v-if="bill.payableTotal > 0" class="bill-line is-payable">
               <span>应付杂费<small>代垫应付，不计入应收合计</small></span>
               <b>¥{{ money(bill.payableTotal) }}</b>
@@ -1080,6 +1142,7 @@
                 : '可直接截图发送给客户，金额与明细以本单为准'
             }}
           </span>
+          <el-button plain :disabled="!bill && !batchBill" @click="printBill">打印 / 另存</el-button>
           <el-button @click="billVisible = false">关闭</el-button>
         </div>
       </template>
@@ -1241,11 +1304,19 @@ const batchLoading = ref(false)
 const batchError = ref('')
 const batchTotals = ref<ReconBatchTotals>(emptyBatchTotals())
 const batchTableRef = ref<TableInstance>()
-const batchWrapRef = ref<HTMLElement | null>(null)
+const listCardRef = ref<HTMLElement | null>(null)
 const expandedBatches = ref<number[]>([])
-/** 11 列按百分比分配，宽度随内容区实测宽度换算，保证满宽且不留白。 */
-const treeWidth = ref(1200)
-let treeObserver: ResizeObserver | null = null
+const showVoid = ref(true)
+/** 列宽按内容区实测宽度换算百分比，1440 满宽不留白，窄屏保持 min-width 横向滚动。 */
+const listWidth = ref(1150)
+const LIST_MIN_WIDTH = 1140
+let listObserver: ResizeObserver | null = null
+
+const viewHint = computed(() =>
+  viewMode.value === 'batch'
+    ? '先看批次合计，点开看每次出库；账单可按批次出，也可按出库单出'
+    : '平铺视图保留会计核对习惯；金额与批次树完全同口径'
+)
 
 function emptyBatchTotals(): ReconBatchTotals {
   return {
@@ -1265,33 +1336,65 @@ function emptyBatchTotals(): ReconBatchTotals {
 }
 
 function colW(percent: number): number {
-  return Math.floor((treeWidth.value * percent) / 100)
+  return Math.floor((listWidth.value * percent) / 100)
 }
 
-function observeTreeWidth() {
-  const el = batchWrapRef.value
+/** 除操作列外的列宽百分比；操作列吸收取整余量，保证合计恰好等于内容区宽度、1440 下无右侧空白。 */
+const BATCH_COL_PERCENTS = [19, 10, 7, 9, 5.5, 7, 7.5, 6.5, 7, 8.5]
+const FLAT_COL_PERCENTS = [12, 9.5, 9, 4.5, 7, 7.5, 5, 6.5, 7, 6, 6.5, 7.5]
+
+function fillW(percents: number[]): number {
+  return listWidth.value - percents.reduce((sum, percent) => sum + colW(percent), 0)
+}
+
+function observeListWidth() {
+  const el = listCardRef.value
   if (!el) return
   const apply = () => {
-    treeWidth.value = Math.max(1200, el.clientWidth)
+    listWidth.value = Math.max(LIST_MIN_WIDTH, el.clientWidth)
   }
   apply()
-  treeObserver?.disconnect()
-  treeObserver = new ResizeObserver(apply)
-  treeObserver.observe(el)
+  listObserver?.disconnect()
+  listObserver = new ResizeObserver(apply)
+  listObserver.observe(el)
 }
 
 onMounted(() => {
-  void nextTick(observeTreeWidth)
+  void nextTick(observeListWidth)
 })
 
 onBeforeUnmount(() => {
-  treeObserver?.disconnect()
+  listObserver?.disconnect()
 })
+
+/** 关闭「显示作废单」时子行过滤，父行保留并继续提示含作废。 */
+const batchTableRows = computed(() =>
+  batchRows.value.map((batch) => ({
+    ...batch,
+    lines: showVoid.value
+      ? batch.lines
+      : batch.lines.filter((line) => line.status !== 'void')
+  }))
+)
+
+const flatRows = computed(() =>
+  showVoid.value ? lineRows.value : lineRows.value.filter((line) => line.status !== 'void')
+)
 
 const lineSeqMap = computed(() => {
   const map = new Map<number, number>()
-  for (const batch of batchRows.value) {
-    batch.lines.forEach((line, index) => map.set(line.outboundId, index + 1))
+  const groups = new Map<number, ReconLine[]>()
+  if (viewMode.value === 'batch') {
+    for (const batch of batchRows.value) groups.set(batch.batchId, batch.lines)
+  } else {
+    for (const line of lineRows.value) {
+      const list = groups.get(line.batchId) ?? []
+      list.push(line)
+      groups.set(line.batchId, list)
+    }
+  }
+  for (const list of groups.values()) {
+    list.forEach((line, index) => map.set(line.outboundId, index + 1))
   }
   return map
 })
@@ -1317,10 +1420,20 @@ function isBatchExpanded(batchId: number): boolean {
   return expandedBatches.value.includes(batchId)
 }
 
-function onBatchExpand(_row: ReconBatch, expanded: ReconBatch[] | boolean) {
+/** 树表 expand-change 的第二参是「该行是否展开」的布尔值，展开全部时按行累加。 */
+function onBatchExpand(row: ReconBatch, expanded: boolean | ReconBatch[]) {
   if (Array.isArray(expanded)) {
     expandedBatches.value = expanded.map((item) => item.batchId)
+    return
   }
+  const id = row.batchId
+  const set = new Set(expandedBatches.value)
+  if (expanded) {
+    set.add(id)
+  } else {
+    set.delete(id)
+  }
+  expandedBatches.value = Array.from(set)
 }
 
 function toggleBatch(row: ReconBatch) {
@@ -1328,11 +1441,11 @@ function toggleBatch(row: ReconBatch) {
 }
 
 function expandAllBatches() {
-  batchRows.value.forEach((row) => batchTableRef.value?.toggleRowExpansion(row, true))
+  batchTableRows.value.forEach((row) => batchTableRef.value?.toggleRowExpansion(row, true))
 }
 
 function collapseAllBatches() {
-  batchRows.value.forEach((row) => batchTableRef.value?.toggleRowExpansion(row, false))
+  batchTableRows.value.forEach((row) => batchTableRef.value?.toggleRowExpansion(row, false))
 }
 
 const billVisible = ref(false)
@@ -1624,9 +1737,6 @@ function loadActive() {
 
 function onViewChange() {
   void loadActive()
-  if (viewMode.value === 'batch') {
-    void nextTick(observeTreeWidth)
-  }
 }
 
 async function loadLines() {
@@ -1826,6 +1936,17 @@ function openBatchBillById(batchId: number) {
   batchBill.value = null
   batchBillError.value = ''
   void loadBatchBill()
+}
+
+/** 打印 / 另存为 PDF：临时隐藏后台页面，只输出当前账单。 */
+function printBill() {
+  document.body.classList.add('printing-bill')
+  const done = () => {
+    document.body.classList.remove('printing-bill')
+    window.removeEventListener('afterprint', done)
+  }
+  window.addEventListener('afterprint', done)
+  window.print()
 }
 
 function openOutboundFromBatch(outboundId: number) {
