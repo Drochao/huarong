@@ -135,7 +135,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/stocktakes', label: '盘点记录', icon: '☑', crumb: '全仓 / 盘点锁定', permission: 'stocktake:view' },
   { path: '/transfers', label: '转仓单', icon: '⇋', crumb: '全仓 / 仓间转移', permission: 'transfer:view' },
   { path: '/recon', label: '对账与杂费', icon: '¥', crumb: '全仓 / 按月结算', permission: 'recon:view' },
-  { path: '/reports', label: '报表与结算单', icon: '≡', crumb: '全仓 / 明细报表', permission: 'report:view' },
+  { path: '/reports', label: '明细报表', icon: '≡', crumb: '全仓 / 明细报表', permission: 'report:view' },
   { path: '/customers', label: '客户与费率', icon: '☺', crumb: '全仓 / 计费规则', permission: 'customer:view' },
   { path: '/salespersons', label: '业务员管理', icon: '☷', crumb: '全仓 / 唛头归属', permission: 'salesperson:view' },
   { path: '/products', label: '品名管理', icon: '◫', crumb: '全仓 / 常用品', permission: 'product:view' },
