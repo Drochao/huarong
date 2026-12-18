@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,14 +68,14 @@ fun InItemScreen(vm: WmsViewModel) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 620.dp || maxWidth < 640.dp
         val portrait = maxHeight > maxWidth
-        val veryShort = maxHeight < 430.dp
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(
                     horizontal = if (compact) 16.dp else 24.dp,
                     vertical = if (compact) 10.dp else 16.dp
-                ),
+                )
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
         ) {
             BackButton { vm.go(Page.IN_CUST) }
@@ -86,10 +85,7 @@ fun InItemScreen(vm: WmsViewModel) {
             }
             if (ui.product == null) {
                 Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
                 ) {
                     Warehouse.PRODUCTS.chunked(3).forEach { row ->
@@ -117,13 +113,10 @@ fun InItemScreen(vm: WmsViewModel) {
                 }
             } else if (portrait) {
                 Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
                 ) {
-                    InQtyFields(vm, compact, veryShort)
+                    InQtyFields(vm, compact)
                 }
                 NumberKeypad(
                     Modifier.fillMaxWidth(),
@@ -137,34 +130,25 @@ fun InItemScreen(vm: WmsViewModel) {
                 )
             } else {
                 Row(
-                    Modifier.weight(1f).fillMaxWidth(),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)
                 ) {
                     Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
                     ) {
-                        InQtyFields(vm, compact, veryShort)
+                        InQtyFields(vm, compact)
                     }
-                    BoxWithConstraints(
-                        Modifier
-                            .width(if (compact) 300.dp else 340.dp)
-                            .fillMaxHeight()
-                    ) {
-                        val gap = if (compact) 6.dp else 9.dp
-                        val wideHeight = if (compact) 46.dp else 56.dp
-                        val keyHeight = ((maxHeight - wideHeight - gap * 4) / 4).coerceIn(30.dp, 52.dp)
-                        NumberKeypad(
-                            Modifier.fillMaxSize(),
-                            withDot = true,
-                            keyHeight = keyHeight,
-                            gap = gap,
-                            wideHeight = wideHeight,
-                            onKey = { vm.keyDigit(it) },
-                            wideText = "下一步",
-                            onWide = { vm.nextInStep() }
-                        )
-                    }
+                    NumberKeypad(
+                        Modifier.width(if (compact) 300.dp else 340.dp),
+                        withDot = true,
+                        keyHeight = if (compact) 44.dp else 52.dp,
+                        gap = if (compact) 6.dp else 9.dp,
+                        wideHeight = if (compact) 48.dp else 56.dp,
+                        onKey = { vm.keyDigit(it) },
+                        wideText = "下一步",
+                        onWide = { vm.nextInStep() }
+                    )
                 }
             }
         }
@@ -172,7 +156,7 @@ fun InItemScreen(vm: WmsViewModel) {
 }
 
 @Composable
-private fun InQtyFields(vm: WmsViewModel, compact: Boolean, hideDensity: Boolean) {
+private fun InQtyFields(vm: WmsViewModel, compact: Boolean) {
     val ui = vm.ui
     Row(verticalAlignment = Alignment.CenterVertically) {
         Badge(ui.product ?: "", WmsColors.BrandSoft, WmsColors.Brand)
@@ -196,7 +180,7 @@ private fun InQtyFields(vm: WmsViewModel, compact: Boolean, hideDensity: Boolean
     if (ui.backfill) BackfillDateRow(vm)
     val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
     Text(
-        if (cbm > 0 && !hideDensity) {
+        if (cbm > 0) {
             "先点数字框选中，再用右侧键盘输入。\n按「${ui.product}」密度 ${
                 Warehouse.DENSITY[ui.product ?: ""]
             } 吨/方换算，本批约 ${
