@@ -61,7 +61,7 @@
       </div>
       <div class="card-b flush">
         <div class="table-scroll">
-          <el-table v-loading="reconLoading" :data="reconRows" scrollbar-always-on>
+          <el-table v-loading="reconLoading" :data="reconRows" class="recon-table" scrollbar-always-on>
             <el-table-column prop="customerName" label="客户" min-width="116" show-overflow-tooltip>
               <template #default="{ row }"><b>{{ row.customerName }}</b></template>
             </el-table-column>
@@ -203,6 +203,7 @@
             ref="batchTableRef"
             v-loading="batchLoading"
             :data="batchTableRows"
+            class="recon-table"
             :row-key="batchRowKey"
             :tree-props="{ children: 'lines' }"
             :row-class-name="batchRowClass"
@@ -335,43 +336,35 @@
             </el-table-column>
             <el-table-column label="操作" :width="fillW(BATCH_COL_PERCENTS)" fixed="right">
               <template #default="{ row }">
-                <div v-if="row.lines" class="ops-inline">
-                  <el-button link type="primary" @click="openBatchBill(row)">批次账单</el-button>
-                  <el-button link @click="toggleBatch(row)">
+                <div v-if="row.lines" class="row-ops is-batch">
+                  <el-button link type="primary" class="op-main" @click="openBatchBill(row)">批次账单</el-button>
+                  <el-button link class="op-sub" @click="toggleBatch(row)">
                     {{ isBatchExpanded(row.batchId) ? '收起' : `展开 ${row.outboundCount} 单` }}
                   </el-button>
                 </div>
-                <div v-else class="ops-inline">
-                  <el-button link type="primary" @click="openBill(row)">出库单账单</el-button>
-                  <el-button
+                <div v-else class="row-ops">
+                  <el-button link type="primary" class="op-main" @click="openBill(row)">出库单账单</el-button>
+                  <el-dropdown
                     v-if="canWrite"
-                    link
-                    type="primary"
-                    :disabled="row.status === 'void'"
-                    @click="openDeal(row)"
+                    trigger="click"
+                    placement="bottom-end"
+                    @command="onLineCommand($event, row)"
                   >
-                    {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
-                  </el-button>
-                  <template v-if="canWrite">
-                    <el-button
-                      v-if="!row.settled"
-                      link
-                      type="success"
-                      :disabled="row.status === 'void'"
-                      @click="openReceipt(row)"
-                    >
-                      标记已收
-                    </el-button>
-                    <el-button
-                      v-if="row.receivedAmount > 0"
-                      link
-                      type="warning"
-                      :disabled="row.status === 'void'"
-                      @click="undoReceipt(row)"
-                    >
-                      撤销收款
-                    </el-button>
-                  </template>
+                    <el-button link class="op-more-btn">更多<span class="caret">▾</span></el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="deal" :disabled="row.status === 'void'">
+                          {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="!row.settled" command="receipt" :disabled="row.status === 'void'">
+                          标记已收
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="row.receivedAmount > 0" command="undo" :disabled="row.status === 'void'">
+                          撤销收款
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </div>
               </template>
             </el-table-column>
@@ -385,7 +378,7 @@
       </div>
       <div v-if="viewMode === 'flat'" class="card-b flush">
         <div class="table-scroll">
-          <el-table v-loading="lineLoading" :data="flatRows" size="small" scrollbar-always-on>
+          <el-table v-loading="lineLoading" :data="flatRows" class="recon-table" size="small" scrollbar-always-on>
             <el-table-column label="出库单" :width="colW(12)" fixed="left">
               <template #default="{ row }">
                 <div class="idline">
@@ -461,37 +454,29 @@
             </el-table-column>
             <el-table-column label="操作" :width="fillW(FLAT_COL_PERCENTS)" fixed="right">
               <template #default="{ row }">
-                <div class="ops-inline">
-                  <el-button link type="primary" @click="openBill(row)">出库单账单</el-button>
-                  <el-button
+                <div class="row-ops">
+                  <el-button link type="primary" class="op-main" @click="openBill(row)">出库单账单</el-button>
+                  <el-dropdown
                     v-if="canWrite"
-                    link
-                    type="primary"
-                    :disabled="row.status === 'void'"
-                    @click="openDeal(row)"
+                    trigger="click"
+                    placement="bottom-end"
+                    @command="onLineCommand($event, row)"
                   >
-                    {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
-                  </el-button>
-                  <template v-if="canWrite">
-                    <el-button
-                      v-if="!row.settled"
-                      link
-                      type="success"
-                      :disabled="row.status === 'void'"
-                      @click="openReceipt(row)"
-                    >
-                      标记已收
-                    </el-button>
-                    <el-button
-                      v-if="row.receivedAmount > 0"
-                      link
-                      type="warning"
-                      :disabled="row.status === 'void'"
-                      @click="undoReceipt(row)"
-                    >
-                      撤销收款
-                    </el-button>
-                  </template>
+                    <el-button link class="op-more-btn">更多<span class="caret">▾</span></el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="deal" :disabled="row.status === 'void'">
+                          {{ row.overrideAmount !== null ? '改一口价' : '调整金额' }}
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="!row.settled" command="receipt" :disabled="row.status === 'void'">
+                          标记已收
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="row.receivedAmount > 0" command="undo" :disabled="row.status === 'void'">
+                          撤销收款
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </div>
               </template>
             </el-table-column>
@@ -1982,6 +1967,12 @@ async function loadBill() {
   } finally {
     billLoading.value = false
   }
+}
+
+function onLineCommand(command: string, row: ReconLine) {
+  if (command === 'deal') openDeal(row)
+  else if (command === 'receipt') openReceipt(row)
+  else if (command === 'undo') undoReceipt(row)
 }
 
 function openDeal(row: ReconLine) {

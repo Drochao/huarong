@@ -68,13 +68,15 @@
       <span class="grow" />
       <span class="note">共 {{ total }} 条</span>
       <el-button :loading="exporting" @click="exportCsv">导出 CSV</el-button>
-      <el-button type="primary" @click="openSettlement">结算单预览</el-button>
     </div>
 
     <div class="card">
-      <div class="card-h">
+      <div class="card-h card-h-actions">
         <h2>出入库明细</h2>
         <span class="hint">点击表头排序：升序 → 降序 → 取消</span>
+        <span class="scroll-tip">左右滑动查看全部列 →</span>
+        <span class="grow" />
+        <el-button type="primary" @click="openSettlement">结算单预览</el-button>
       </div>
       <div class="card-b flush">
         <div class="table-scroll">
@@ -115,7 +117,7 @@
               </template>
             </el-table-column>
             <template #empty>
-              <div class="empty"><b>暂无数据</b>调整筛选后再看</div>
+              <div class="empty"><b>没有匹配的记录</b>调整筛选条件后再看</div>
             </template>
           </el-table>
         </div>
@@ -133,8 +135,8 @@
       </div>
     </div>
 
-    <el-dialog v-model="settlementVisible" title="结算单预览" width="900px" top="5vh">
-      <div class="filters no-print">
+    <el-dialog v-model="settlementVisible" title="结算单预览" width="960px" top="4vh" class="settle-dialog">
+      <div class="settle-filters no-print">
         <el-select v-model="settlementCustomerId" placeholder="请选择客户" filterable style="width: 220px">
           <el-option
             v-for="item in customers"
@@ -154,76 +156,135 @@
         <el-button :disabled="!settlement" @click="printSettlement">打印</el-button>
       </div>
 
-      <el-empty v-if="!settlement && !settlementLoading" description="请选择客户与月份后生成结算单" />
+      <div v-if="!settlement && !settlementLoading" class="settle-empty">
+        <div class="mark"><i></i></div>
+        <b>选择客户与月份，生成结算单</b>
+        <span>按当月出库锁定仓租汇总，杂费单列</span>
+      </div>
 
-      <div v-else v-loading="settlementLoading" class="settlement">
+      <div v-else v-loading="settlementLoading" class="settle-doc">
         <template v-if="settlement">
-          <div class="settlement-header">
-            <div>
-              <h2>华荣仓储 · 结算单</h2>
-              <span class="muted">客户：{{ settlement.customerName }} · 结算月份：{{ settlement.month }}</span>
+          <div class="settle-hero">
+            <div class="settle-brand">
+              <span class="settle-logo">华</span>
+              <div class="settle-brand-text"><b>华荣仓储</b><i>HUARONG · 月度结算</i></div>
+              <span class="settle-flag">月度结算单</span>
             </div>
-            <span class="muted">生成时间：{{ generatedAt }}</span>
+            <div class="settle-head">
+              <div class="settle-id">
+                <span class="kicker">客户 / CUSTOMER</span>
+                <h2>{{ settlement.customerName }}</h2>
+                <p>结算月份 {{ settlement.month }} · 生成于 {{ generatedAt }}</p>
+              </div>
+              <div class="settle-amount">
+                <span>应收合计</span>
+                <b>{{ money(settlement.total) }}</b><small>元</small>
+              </div>
+            </div>
+            <div class="settle-metas">
+              <div><span>结算月份</span><b>{{ settlement.month }}</b></div>
+              <div><span>出库单</span><b>{{ settleOutCount }} 笔</b></div>
+              <div><span>计费体积</span><b>{{ measure(settleVolume) }} m³</b></div>
+              <div><span>计费天数</span><b>{{ settleChargeDays }} 天</b></div>
+            </div>
           </div>
 
-          <div class="settlement-block">
-            <h3>出库仓租明细</h3>
-            <el-table :data="settlement.outbounds" border size="small">
-              <el-table-column prop="outNo" label="出库单号" width="160" />
-              <el-table-column prop="outAt" label="出库日期" width="110" />
-              <el-table-column prop="batchNo" label="批次号" width="160" />
-              <el-table-column prop="productName" label="品名" min-width="100" />
-              <el-table-column prop="boxes" label="箱数" width="80" align="right" />
-              <el-table-column label="体积" width="95" align="right">
-                <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-              </el-table-column>
-              <el-table-column label="天数" width="80" align="right">
-                <template #default="{ row }">{{ row.days }}/{{ row.chargeDays }}</template>
-              </el-table-column>
-              <el-table-column label="仓租" width="105" align="right">
-                <template #default="{ row }">{{ money(row.rent) }}</template>
-              </el-table-column>
-              <template #empty>
-                <el-empty description="该月没有出库记录" />
-              </template>
-            </el-table>
+          <div class="settle-metrics">
+            <div class="settle-metric">
+              <div class="lb"><i></i>出库仓租</div>
+              <div class="v">{{ money(settlement.rentTotal) }}<small>元</small></div>
+              <div class="sub">按出库单锁定仓租</div>
+            </div>
+            <div class="settle-metric">
+              <div class="lb"><i class="o"></i>应收杂费</div>
+              <div class="v">{{ money(settlement.feeTotal) }}<small>元</small></div>
+              <div class="sub">当月应收杂费合计</div>
+            </div>
+            <div class="settle-metric">
+              <div class="lb"><i class="b"></i>应付杂费</div>
+              <div class="v">{{ money(settlement.payableTotal) }}<small>元</small></div>
+              <div class="sub">供应商成本，不计入应收</div>
+            </div>
           </div>
 
-          <div class="settlement-block">
-            <h3>杂费明细</h3>
-            <el-table :data="settlement.fees" border size="small">
-              <el-table-column prop="feeNo" label="单号" width="160" />
-              <el-table-column prop="feeDate" label="日期" width="110" />
-              <el-table-column label="类别" width="80">
-                <template #default="{ row }">
-                  {{ row.category === 'in' ? '入库' : row.category === 'out' ? '出库' : '其他' }}
-                </template>
-              </el-table-column>
-              <el-table-column label="方向" width="72">
-                <template #default="{ row }">{{ row.direction === 'payable' ? '应付' : '应收' }}</template>
-              </el-table-column>
-              <el-table-column prop="supplier" label="供应商" min-width="110" show-overflow-tooltip />
-              <el-table-column prop="item" label="项目" min-width="140" />
-              <el-table-column label="金额" width="105" align="right">
-                <template #default="{ row }">{{ money(row.amount) }}</template>
-              </el-table-column>
-              <el-table-column label="已核销" width="105" align="right">
-                <template #default="{ row }">{{ money(row.paidAmount) }}</template>
-              </el-table-column>
-              <el-table-column label="收费状态" width="95">
-                <template #default="{ row }">{{ row.paid === 1 ? '已结清' : '未结清' }}</template>
-              </el-table-column>
-              <template #empty>
-                <el-empty description="该月没有杂费记录" />
-              </template>
-            </el-table>
-          </div>
+          <div class="settle-body">
+            <section class="settle-sec">
+              <h3>出库仓租明细 <span>{{ settleOutCount }} 笔</span></h3>
+              <table class="settle-table">
+                <thead>
+                  <tr>
+                    <th>出库单号</th><th>出库日期</th><th>批次号</th><th>品名</th>
+                    <th class="num">箱数</th><th class="num">体积</th><th class="num">天数 / 计费</th><th class="num">仓租</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in settlement.outbounds" :key="row.outNo">
+                    <td class="mono">{{ row.outNo }}</td>
+                    <td class="mono">{{ row.outAt }}</td>
+                    <td class="mono">{{ row.batchNo }}</td>
+                    <td>{{ row.productName }}</td>
+                    <td class="num">{{ row.boxes }}</td>
+                    <td class="num">{{ measure(row.volumeCbm) }}</td>
+                    <td class="num">{{ row.days }} / {{ row.chargeDays }}</td>
+                    <td class="num"><b>{{ money(row.rent) }}</b></td>
+                  </tr>
+                  <tr v-if="!settlement.outbounds.length">
+                    <td colspan="8" class="settle-none">该月没有出库记录</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
 
-          <div class="settlement-total">
-            <span>仓租合计：{{ money(settlement.rentTotal) }} 元</span>
-            <span>应收杂费：{{ money(settlement.feeTotal) }} 元</span>
-            <span>应付杂费：{{ money(settlement.payableTotal) }} 元</span>
-            <span>应收总计：<strong>{{ money(settlement.total) }} 元</strong></span>
+            <section class="settle-sec">
+              <h3>杂费明细 <span>{{ settlement.fees.length }} 笔</span></h3>
+              <table class="settle-table">
+                <thead>
+                  <tr>
+                    <th>单号</th><th>日期</th><th>类别</th><th>方向</th><th>供应商</th><th>项目</th>
+                    <th class="num">金额</th><th class="num">已核销</th><th>收费状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in settlement.fees" :key="row.feeNo">
+                    <td class="mono">{{ row.feeNo }}</td>
+                    <td class="mono">{{ row.feeDate }}</td>
+                    <td>{{ row.category === 'in' ? '入库' : row.category === 'out' ? '出库' : '其他' }}</td>
+                    <td>{{ row.direction === 'payable' ? '应付' : '应收' }}</td>
+                    <td>{{ row.supplier || '—' }}</td>
+                    <td>{{ row.item }}</td>
+                    <td class="num"><b>{{ money(row.amount) }}</b></td>
+                    <td class="num">{{ money(row.paidAmount) }}</td>
+                    <td>
+                      <span class="pill" :class="row.paid === 1 ? 'ok' : 'wait'">
+                        {{ row.paid === 1 ? '已结清' : '未结清' }}
+                      </span>
+                    </td>
+                  </tr>
+                  <tr v-if="!settlement.fees.length">
+                    <td colspan="9" class="settle-none">该月没有杂费记录</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <div class="settle-summary">
+              <div class="srow"><span>仓租合计</span><b>{{ money(settlement.rentTotal) }}</b></div>
+              <div class="srow"><span>应收杂费</span><b>{{ money(settlement.feeTotal) }}</b></div>
+              <div class="srow is-mute"><span>应付杂费（成本参考，不计入应收）</span><b>{{ money(settlement.payableTotal) }}</b></div>
+              <div class="srow is-total"><span>应收合计</span><b>{{ money(settlement.total) }} 元</b></div>
+              <div class="scn">人民币（大写）：{{ rmbUpper(settlement.total) }}</div>
+            </div>
+
+            <div class="settle-formula">
+              <span>计费口径</span>
+              本单汇总 {{ settlement.month }} 月 {{ settleOutCount }} 笔出库锁定仓租与 {{ settlement.fees.length }} 笔杂费；
+              应收合计 = 仓租合计 + 应收杂费，应付杂费仅作成本参考。
+            </div>
+
+            <div class="settle-foot">
+              <span>提示：可直接截图发送给客户，金额与明细以本单为准。</span>
+              <span>生成时间 {{ generatedAt }}</span>
+            </div>
           </div>
         </template>
       </div>
@@ -232,7 +293,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   getReportDetail,
@@ -279,6 +340,59 @@ const settlementCustomerId = ref<number | undefined>(undefined)
 const settlementMonth = ref(monthText())
 const settlement = ref<Settlement | null>(null)
 const generatedAt = ref('')
+
+const settleOutCount = computed(() => settlement.value?.outbounds.length ?? 0)
+const settleVolume = computed(
+  () => settlement.value?.outbounds.reduce((sum, row) => sum + row.volumeCbm, 0) ?? 0
+)
+const settleChargeDays = computed(
+  () => settlement.value?.outbounds.reduce((sum, row) => sum + row.chargeDays, 0) ?? 0
+)
+
+function rmbUpper(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '零元整'
+  const digits = '零壹贰叁肆伍陆柒捌玖'
+  const units = ['', '拾', '佰', '仟']
+  const groups = ['', '万', '亿', '兆']
+  let cents = Math.round(value * 100)
+  const fen = cents % 10
+  cents = Math.floor(cents / 10)
+  const jiao = cents % 10
+  let integer = Math.floor(cents / 10)
+  let result = ''
+  let group = 0
+  while (integer > 0) {
+    const part = integer % 10000
+    let text = ''
+    let rest = part
+    let zero = false
+    for (let i = 0; i < 4 && rest > 0; i++) {
+      const digit = rest % 10
+      if (digit === 0) {
+        if (text && !zero) {
+          text = '零' + text
+          zero = true
+        }
+      } else {
+        text = digits[digit] + units[i] + text
+        zero = false
+      }
+      rest = Math.floor(rest / 10)
+    }
+    if (text) result = text + groups[group] + result
+    integer = Math.floor(integer / 10000)
+    group += 1
+  }
+  result = result.replace(/零+/g, '零').replace(/零$/, '') || '零'
+  let text = result + '元'
+  if (jiao === 0 && fen === 0) {
+    text += '整'
+  } else {
+    if (jiao > 0) text += digits[jiao] + '角'
+    if (fen > 0) text += (jiao === 0 ? '零' : '') + digits[fen] + '分'
+  }
+  return text
+}
 
 function currentParams() {
   return {
