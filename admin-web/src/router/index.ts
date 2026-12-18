@@ -83,7 +83,7 @@ const router = createRouter({
           path: 'reports',
           name: 'reports',
           component: () => import('../views/ReportsView.vue'),
-          meta: { permission: 'report:view', title: '报表与结算单' }
+          meta: { permission: 'report:view', title: '明细报表' }
         },
         {
           path: 'customers',
