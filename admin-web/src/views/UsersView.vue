@@ -100,7 +100,11 @@
             show-password
             placeholder="至少 8 位"
             autocomplete="new-password"
-          />
+          >
+            <template #append>
+              <el-button @click="fillGeneratedPassword(createForm, createFormRef)">随机生成</el-button>
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item label="角色" prop="role">
           <el-select v-model="createForm.role" style="width: 100%">
@@ -131,7 +135,11 @@
             show-password
             placeholder="至少 8 位"
             autocomplete="new-password"
-          />
+          >
+            <template #append>
+              <el-button @click="fillGeneratedPassword(resetForm, resetFormRef)">随机生成</el-button>
+            </template>
+          </el-input>
         </el-form-item>
       </el-form>
       <p class="form-tip">重置后该账号所有登录会话立即失效，需要用新密码重新登录。</p>
@@ -159,6 +167,7 @@ import {
 } from '../api/business'
 import { authState, hasPermission } from '../stores/auth'
 import { dateTime, errorMessage } from '../utils/format'
+import { copyText, generateStrongPassword } from '../utils/password'
 
 const canWrite = computed(() => hasPermission('user:write'))
 
@@ -226,6 +235,21 @@ function roleLabel(role: string): string {
 
 function isSelf(row: Account): boolean {
   return authState.user?.id === row.id
+}
+
+/** 生成 16 位强密码填入表单、复制到剪贴板，并清掉密码项的校验提示。 */
+async function fillGeneratedPassword(
+  target: { password: string },
+  formRef: FormInstance | undefined
+) {
+  target.password = generateStrongPassword()
+  formRef?.validateField('password').catch(() => undefined)
+  const copied = await copyText(target.password)
+  if (copied) {
+    ElMessage.success('已生成并复制')
+  } else {
+    ElMessage.warning('已生成，但复制失败，请手动复制')
+  }
 }
 
 async function load() {
