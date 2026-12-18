@@ -1,25 +1,27 @@
 <template>
-  <div>
+  <div class="report-page">
     <div class="kpis">
       <div class="kpi">
         <div class="lb">明细笔数</div>
-        <div class="val">{{ total }}<small>笔</small></div>
-        <div class="sub">{{ dateRange[0] }} 至 {{ dateRange[1] }}</div>
+        <div class="val">{{ totals.count }}<small>笔</small></div>
+        <div class="sub">在库 {{ totals.liveCount }} · 已出仓 {{ totals.outCount }}</div>
       </div>
       <div class="kpi">
-        <div class="lb">总箱数</div>
-        <div class="val">{{ rows.reduce((sum, row) => sum + row.boxes, 0) }}<small>箱</small></div>
-        <div class="sub">当前页明细合计</div>
+        <div class="lb">在库箱数</div>
+        <div class="val">{{ boxText(totals.stockBoxes) }}<small>箱</small></div>
+        <div class="sub">在库体积 {{ volText(totals.stockCbm) }} 方</div>
       </div>
       <div class="kpi">
-        <div class="lb">总体积</div>
-        <div class="val">{{ measure(rows.reduce((sum, row) => sum + row.volumeCbm, 0)) }}<small>m³</small></div>
-        <div class="sub">当前页明细合计</div>
+        <div class="lb">在库应收仓租</div>
+        <div class="val">{{ money(totals.liveRent) }}<small>元</small></div>
+        <div class="sub">含已出仓累计 {{ money(totals.rent) }}</div>
       </div>
       <div class="kpi">
-        <div class="lb">总金额</div>
-        <div class="val">{{ money(rows.reduce((sum, row) => sum + row.amount, 0)) }}<small>元</small></div>
-        <div class="sub">当前页明细合计</div>
+        <div class="lb">超时（&gt;30 天）</div>
+        <div class="val">{{ totals.overdueCount }}<small>笔</small></div>
+        <div class="sub" :class="{ 'is-down': totals.overdueCount > 0 }">
+          {{ totals.liveCount ? `占在库 ${overdueShare}%` : '暂无在库' }}
+        </div>
       </div>
     </div>
 
@@ -36,104 +38,243 @@
 
     <div class="toolbar">
       <el-date-picker
-        v-model="dateRange"
-        type="daterange"
-        value-format="YYYY-MM-DD"
-        start-placeholder="开始日期"
-        end-placeholder="结束日期"
-        style="width: 250px"
+        v-model="month"
+        type="month"
+        value-format="YYYY-MM"
+        placeholder="账期"
+        style="width: 130px"
+        @change="load"
       />
-      <el-select v-model="filters.customerId" placeholder="全部客户" clearable filterable style="width: 160px">
+      <el-select
+        v-model="filters.customerId"
+        placeholder="全部客户"
+        clearable
+        filterable
+        style="width: 170px"
+        @change="load"
+      >
         <el-option v-for="item in customers" :key="item.id" :label="item.name" :value="item.id" />
       </el-select>
-      <el-select v-model="filters.productId" placeholder="全部品名" clearable filterable style="width: 150px">
-        <el-option v-for="item in products" :key="item.id" :label="item.name" :value="item.id" />
-      </el-select>
-      <el-select v-model="filters.type" placeholder="全部类型" clearable style="width: 120px">
-        <el-option label="全部类型" value="all" />
-        <el-option label="入库" value="in" />
-        <el-option label="出库" value="out" />
-      </el-select>
-      <div class="search">
-        <el-input
-          v-model="filters.keyword"
-          placeholder="单号 / 柜号 / 客户 / 品名"
-          clearable
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
+      <div class="seg">
+        <button
+          v-for="option in STATUS_OPTIONS"
+          :key="option.value"
+          type="button"
+          :class="{ on: filters.status === option.value }"
+          @click="onStatus(option.value)"
+        >
+          {{ option.label }}
+        </button>
       </div>
-      <el-button type="primary" plain @click="onSearch">查询</el-button>
-      <el-button @click="onReset">重置</el-button>
       <span class="grow" />
-      <span class="note">共 {{ total }} 条</span>
-      <el-button :loading="exporting" @click="exportCsv">导出 CSV</el-button>
+      <span class="note">共 {{ totals.count }} 笔 · 截至 {{ report.asOf || '—' }}</span>
+      <el-button :disabled="!rows.length" @click="exportCsv">导出 CSV</el-button>
+      <el-button type="primary" @click="openSettlement">结算单预览</el-button>
     </div>
 
     <div class="card">
-      <div class="card-h card-h-actions">
-        <h2>出入库明细</h2>
-        <span class="hint">点击表头排序：升序 → 降序 → 取消</span>
-        <span class="scroll-tip">左右滑动查看全部列 →</span>
-        <span class="grow" />
-        <el-button type="primary" @click="openSettlement">结算单预览</el-button>
+      <div class="card-h">
+        <h2>出入库明细报表</h2>
+        <span class="hint">批次级 · 在库 = 进仓 − 已出（作废不计）</span>
+        <span class="scroll-tip">窄屏左右滑动查看全部列 →</span>
       </div>
       <div class="card-b flush">
-        <div class="table-scroll">
-          <el-table
-            v-loading="loading"
-            :data="rows"
-            size="small"
-            scrollbar-always-on
-            @sort-change="onSortChange"
-          >
-            <el-table-column label="类型" width="68">
-              <template #default="{ row }">
-                <span class="pill" :class="row.type === 'in' ? 'info' : 'ok'">
-                  {{ row.type === 'in' ? '入库' : '出库' }}
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="no" label="单号" width="150" sortable="custom" class-name="mono nowrap" />
-            <el-table-column prop="date" label="日期" width="100" sortable="custom" class-name="mono nowrap" />
-            <el-table-column prop="customerName" label="客户" min-width="100" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="productName" label="品名" min-width="92" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="containerNo" label="柜号" min-width="100" show-overflow-tooltip />
-            <el-table-column prop="boxes" label="箱数" width="70" align="right" sortable="custom" class-name="num" />
-            <el-table-column prop="volumeCbm" label="体积" width="80" align="right" sortable="custom" class-name="num">
-              <template #default="{ row }">{{ measure(row.volumeCbm) }}</template>
-            </el-table-column>
-            <el-table-column label="重量" width="80" align="right" class-name="num">
-              <template #default="{ row }">{{ measure(row.weightTon) }}</template>
-            </el-table-column>
-            <el-table-column prop="amount" label="金额" width="92" align="right" sortable="custom" class-name="num">
-              <template #default="{ row }"><span class="amount">{{ money(row.amount) }}</span></template>
-            </el-table-column>
-            <el-table-column label="状态" width="76">
-              <template #default="{ row }">
-                <span class="pill" :class="row.status === 'void' ? 'mute' : 'ok'">
-                  {{ row.status === 'void' ? '已作废' : '已确认' }}
-                </span>
-              </template>
-            </el-table-column>
-            <template #empty>
-              <div class="empty"><b>没有匹配的记录</b>调整筛选条件后再看</div>
-            </template>
-          </el-table>
+        <div v-loading="loading" class="table-scroll report-scroll">
+          <table class="report-table">
+            <colgroup>
+              <col
+                v-for="(width, index) in COL_WIDTHS"
+                :key="index"
+                :style="{ width: `${width}px` }"
+              />
+            </colgroup>
+            <thead>
+              <tr>
+                <th rowspan="2">仓库</th>
+                <th rowspan="2">批次</th>
+                <th rowspan="2">客户</th>
+                <th rowspan="2">客户别名</th>
+                <th colspan="5" class="grp g-in">进 仓</th>
+                <th colspan="4" class="grp g-out">出 仓</th>
+                <th colspan="4" class="grp g-st">实 时 库 存</th>
+              </tr>
+              <tr>
+                <th>进仓日期</th>
+                <th>品名</th>
+                <th>柜号</th>
+                <th class="num">箱数</th>
+                <th class="num">体积</th>
+                <th>出仓日期</th>
+                <th class="num">笔数</th>
+                <th class="num">箱数</th>
+                <th class="num">体积</th>
+                <th class="num">箱数</th>
+                <th class="num">体积</th>
+                <th class="num">超时天</th>
+                <th class="num">仓租</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in rows"
+                :key="row.batchId"
+                :class="{ 'is-live': row.status === 'in' }"
+              >
+                <td><span class="wh-tag">{{ row.warehouseCode }}</span></td>
+                <td class="mono">{{ row.batchNo }}</td>
+                <td class="ellipsis" :title="row.customerName">{{ row.customerName }}</td>
+                <td class="alias ellipsis" :title="row.customerAlias || '—'">
+                  {{ row.customerAlias || '—' }}
+                </td>
+                <td class="mono">{{ row.inboundAt }}</td>
+                <td class="ellipsis" :title="row.productName">{{ row.productName }}</td>
+                <td class="mono ellipsis" :title="row.containerNo || '—'">
+                  {{ row.containerNo || '—' }}
+                </td>
+                <td class="num">{{ boxText(row.inBoxes) }}</td>
+                <td class="num">{{ volText(row.inCbm) }}</td>
+                <td class="mono" :class="{ muted: !row.lastOutAt }">
+                  {{ row.lastOutAt || '—' }}
+                </td>
+                <td class="num" :class="{ muted: !row.outboundCount }">
+                  {{ row.outboundCount }}
+                </td>
+                <td class="num" :class="{ muted: !row.outboundCount }">
+                  {{ boxText(row.outBoxes) }}
+                </td>
+                <td class="num" :class="{ muted: !row.outboundCount }">
+                  {{ volText(row.outCbm) }}
+                </td>
+                <td class="num">{{ boxText(row.stockBoxes) }}</td>
+                <td class="num">{{ volText(row.stockCbm) }}</td>
+                <td class="num">
+                  <span v-if="row.overdue" class="pill bad">{{ row.days }}</span>
+                  <template v-else>{{ row.days }}</template>
+                </td>
+                <td class="num"><b class="amount">{{ money(row.rent) }}</b></td>
+              </tr>
+              <tr v-if="!rows.length && !loading">
+                <td colspan="17">
+                  <div class="empty"><b>没有匹配的记录</b>调整账期、客户或状态后再看</div>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot v-if="rows.length">
+              <tr class="total">
+                <td colspan="4">合计 {{ totals.count }} 笔</td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td class="num">{{ boxText(totals.inBoxes) }}</td>
+                <td class="num">{{ volText(totals.inCbm) }}</td>
+                <td></td>
+                <td></td>
+                <td class="num">{{ boxText(totals.outBoxes) }}</td>
+                <td class="num">{{ volText(totals.outCbm) }}</td>
+                <td class="num">{{ boxText(totals.stockBoxes) }}</td>
+                <td class="num">{{ volText(totals.stockCbm) }}</td>
+                <td></td>
+                <td class="num">{{ money(totals.rent) }}</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
-      <div class="pager">
-        <el-pagination
-          layout="total, sizes, prev, pager, next"
-          :total="total"
-          :current-page="page"
-          :page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          @current-change="onPageChange"
-          @size-change="onSizeChange"
-        />
+    </div>
+
+    <div class="report-sum-grid">
+      <div class="card">
+        <div class="card-h">
+          <h2>按仓库汇总</h2>
+          <span class="hint">当前筛选 · 在库</span>
+        </div>
+        <div class="card-b flush">
+          <div class="table-scroll">
+            <table class="report-sum-table">
+              <thead>
+                <tr>
+                  <th>仓库</th>
+                  <th class="num">在库笔数</th>
+                  <th class="num">在库箱数</th>
+                  <th class="num">在库体积</th>
+                  <th>库容占用</th>
+                  <th class="num">在库仓租</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="!totals.liveCount">
+                  <td colspan="6"><div class="empty">当前筛选下无在库记录</div></td>
+                </tr>
+                <template v-else>
+                  <tr v-for="item in report.warehouses" :key="item.warehouseId">
+                    <td><span class="wh-tag">{{ item.warehouseCode }}</span></td>
+                    <td class="num">{{ item.liveCount }}</td>
+                    <td class="num">{{ boxText(item.liveBoxes) }}</td>
+                    <td class="num">{{ volText(item.liveCbm) }} 方</td>
+                    <td>
+                      <div class="report-bar">
+                        <i class="g" :style="{ width: `${barWidth(item.liveCbm, warehouseMaxCbm)}%` }" />
+                      </div>
+                      <span class="bar-note">
+                        {{ capacityPercent(item) }}% / {{ Math.round(item.capacityCbm) }}
+                      </span>
+                    </td>
+                    <td class="num"><b>{{ money(item.liveRent) }}</b></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <h2>按客户汇总</h2>
+          <span class="hint">当前筛选 · 在库</span>
+        </div>
+        <div class="card-b flush">
+          <div class="table-scroll">
+            <table class="report-sum-table">
+              <thead>
+                <tr>
+                  <th>客户</th>
+                  <th class="num">在库笔数</th>
+                  <th class="num">在库体积</th>
+                  <th>体积占比</th>
+                  <th class="num">在库仓租</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="!totals.liveCount">
+                  <td colspan="5"><div class="empty">当前筛选下无在库记录</div></td>
+                </tr>
+                <template v-else>
+                  <tr v-for="item in report.customers" :key="item.customerId">
+                    <td class="ellipsis" :title="item.customerName">{{ item.customerName }}</td>
+                    <td class="num">{{ item.liveCount }}</td>
+                    <td class="num">{{ volText(item.liveCbm) }} 方</td>
+                    <td>
+                      <div class="report-bar">
+                        <i :style="{ width: `${barWidth(item.liveCbm, customerMaxCbm)}%` }" />
+                      </div>
+                      <span class="bar-note">{{ sharePercent(item.liveCbm, totals.stockCbm) }}%</span>
+                    </td>
+                    <td class="num"><b>{{ money(item.liveRent) }}</b></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
+
+    <p class="report-note">
+      在库 = 进仓 − 已出（作废不计），部分转仓按转出扣减；在库天数 = 账期末
+      {{ report.asOf || '—' }} − 进仓日期，超时 &gt; 30 天按在库天数判定。仓租 =
+      max(0, 在库天数 − 免租天数) × 在库体积 × 客户单价；已出仓行取出口时锁定的仓租，出库后不再变动。
+    </p>
 
     <el-dialog v-model="settlementVisible" title="结算单预览" width="960px" top="4vh" class="settle-dialog">
       <div class="settle-filters no-print">
@@ -296,43 +437,74 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  getReportDetail,
+  getInventoryReport,
   getSettlement,
   listCustomers,
-  listProducts,
   type Customer,
-  type Product,
-  type ReportRow,
+  type InventoryReport,
+  type InventoryWarehouseSummary,
   type Settlement
 } from '../api/business'
-import { measure, money, monthStartText, monthText, todayText, errorMessage } from '../utils/format'
+import { measure, money, monthText, todayText, errorMessage } from '../utils/format'
 
-const rows = ref<ReportRow[]>([])
-const total = ref(0)
-const page = ref(1)
-const pageSize = ref(20)
+const COL_WIDTHS = [56, 100, 84, 58, 80, 76, 76, 54, 62, 80, 52, 54, 62, 54, 62, 60, 76]
+
+const STATUS_OPTIONS = [
+  { value: 'all', label: '全部' },
+  { value: 'in', label: '仅在库' },
+  { value: 'out', label: '已出仓' },
+  { value: 'late', label: '超时 > 30 天' }
+] as const
+
+function emptyReport(): InventoryReport {
+  return {
+    month: monthText(),
+    asOf: '',
+    status: 'all',
+    items: [],
+    totals: {
+      count: 0,
+      liveCount: 0,
+      outCount: 0,
+      overdueCount: 0,
+      inBoxes: 0,
+      inCbm: 0,
+      outBoxes: 0,
+      outCbm: 0,
+      stockBoxes: 0,
+      stockCbm: 0,
+      rent: 0,
+      liveRent: 0
+    },
+    warehouses: [],
+    customers: []
+  }
+}
+
+const report = ref<InventoryReport>(emptyReport())
 const loading = ref(false)
 const error = ref('')
-const exporting = ref(false)
-
-const customers = ref<Customer[]>([])
-const products = ref<Product[]>([])
-
-const dateRange = ref<[string, string]>([monthStartText(), todayText()])
-const filters = reactive<{
-  customerId: number | undefined
-  productId: number | undefined
-  type: string
-  keyword: string
-}>({
+const month = ref(monthText())
+const filters = reactive<{ customerId: number | undefined; status: string }>({
   customerId: undefined,
-  productId: undefined,
-  type: '',
-  keyword: ''
+  status: 'all'
 })
 
-const sortField = ref('')
-const sortOrder = ref('desc')
+const customers = ref<Customer[]>([])
+
+const rows = computed(() => report.value.items)
+const totals = computed(() => report.value.totals)
+const overdueShare = computed(() =>
+  totals.value.liveCount
+    ? Math.round((totals.value.overdueCount / totals.value.liveCount) * 100)
+    : 0
+)
+const warehouseMaxCbm = computed(() =>
+  Math.max(1, ...report.value.warehouses.map((item) => item.liveCbm))
+)
+const customerMaxCbm = computed(() =>
+  Math.max(1, ...report.value.customers.map((item) => item.liveCbm))
+)
 
 const settlementVisible = ref(false)
 const settlementLoading = ref(false)
@@ -348,6 +520,29 @@ const settleVolume = computed(
 const settleChargeDays = computed(
   () => settlement.value?.outbounds.reduce((sum, row) => sum + row.chargeDays, 0) ?? 0
 )
+
+function boxText(value: number | null | undefined): string {
+  return Number(value ?? 0).toLocaleString('zh-CN')
+}
+
+function volText(value: number | null | undefined): string {
+  return Number(value ?? 0).toFixed(1)
+}
+
+function barWidth(value: number, max: number): number {
+  if (!max || max <= 0) return 0
+  return Math.min(100, Math.round((value / max) * 100))
+}
+
+function capacityPercent(item: InventoryWarehouseSummary): number {
+  if (!item.capacityCbm || item.capacityCbm <= 0) return 0
+  return Math.round((item.liveCbm / item.capacityCbm) * 100)
+}
+
+function sharePercent(value: number, total: number): number {
+  if (!total || total <= 0) return 0
+  return Math.round((value / total) * 100)
+}
 
 function rmbUpper(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '零元整'
@@ -394,29 +589,17 @@ function rmbUpper(value: number): string {
   return text
 }
 
-function currentParams() {
-  return {
-    from: dateRange.value?.[0],
-    to: dateRange.value?.[1],
-    customerId: filters.customerId,
-    productId: filters.productId,
-    type: filters.type || undefined,
-    keyword: filters.keyword.trim(),
-    sort: sortField.value || undefined,
-    order: sortField.value ? sortOrder.value : undefined
-  }
-}
-
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await getReportDetail({ ...currentParams(), page: page.value, pageSize: pageSize.value })
-    rows.value = result.items
-    total.value = result.total
+    report.value = await getInventoryReport({
+      month: month.value,
+      customerId: filters.customerId,
+      status: filters.status
+    })
   } catch (e) {
-    rows.value = []
-    total.value = 0
+    report.value = emptyReport()
     error.value = errorMessage(e, '报表加载失败')
     ElMessage.error(error.value)
   } finally {
@@ -426,55 +609,17 @@ async function load() {
 
 async function loadOptions() {
   try {
-    const [customerPage, productPage] = await Promise.all([
-      listCustomers({ page: 1, pageSize: 100 }),
-      listProducts({ page: 1, pageSize: 100 })
-    ])
+    const customerPage = await listCustomers({ page: 1, pageSize: 100 })
     customers.value = customerPage.items
-    products.value = productPage.items
     settlementCustomerId.value = customers.value[0]?.id
   } catch (e) {
-    ElMessage.error(errorMessage(e, '客户/品名下拉加载失败'))
+    ElMessage.error(errorMessage(e, '客户下拉加载失败'))
   }
 }
 
-function onSearch() {
-  page.value = 1
-  void load()
-}
-
-function onReset() {
-  dateRange.value = [monthStartText(), todayText()]
-  filters.customerId = undefined
-  filters.productId = undefined
-  filters.type = ''
-  filters.keyword = ''
-  sortField.value = ''
-  sortOrder.value = 'desc'
-  page.value = 1
-  void load()
-}
-
-function onPageChange(value: number) {
-  page.value = value
-  void load()
-}
-
-function onSizeChange(value: number) {
-  pageSize.value = value
-  page.value = 1
-  void load()
-}
-
-function onSortChange({ prop, order }: { prop: string; order: 'ascending' | 'descending' | null }) {
-  if (!order) {
-    sortField.value = ''
-    sortOrder.value = 'desc'
-  } else {
-    sortField.value = prop
-    sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
-  }
-  page.value = 1
+function onStatus(value: string) {
+  if (filters.status === value) return
+  filters.status = value
   void load()
 }
 
@@ -483,58 +628,66 @@ function csvCell(value: string | number): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-async function exportCsv() {
-  exporting.value = true
-  try {
-    const all: ReportRow[] = []
-    const size = 100
-    let current = 1
-    for (;;) {
-      const result = await getReportDetail({ ...currentParams(), page: current, pageSize: size })
-      all.push(...result.items)
-      if (result.items.length === 0 || all.length >= result.total || current >= 200) break
-      current += 1
-    }
-    if (all.length === 0) {
-      ElMessage.warning('当前筛选条件没有可导出的数据')
-      return
-    }
-    const header = ['类型', '单号', '日期', '客户', '品名', '柜号', '箱数', '体积(m³)', '重量(吨)', '金额', '状态']
-    const lines = [header.map(csvCell).join(',')]
-    for (const row of all) {
-      lines.push(
-        [
-          row.type === 'in' ? '入库' : '出库',
-          row.no,
-          row.date,
-          row.customerName,
-          row.productName,
-          row.containerNo,
-          row.boxes,
-          measure(row.volumeCbm),
-          measure(row.weightTon),
-          money(row.amount),
-          row.status === 'void' ? '已作废' : '已确认'
-        ]
-          .map(csvCell)
-          .join(',')
-      )
-    }
-    const blob = new Blob([`\ufeff${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `明细报表_${todayText()}.csv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-    ElMessage.success(`已导出 ${all.length} 条明细`)
-  } catch (e) {
-    ElMessage.error(errorMessage(e, '导出失败'))
-  } finally {
-    exporting.value = false
+function exportCsv() {
+  if (!rows.value.length) {
+    ElMessage.warning('当前筛选条件没有可导出的数据')
+    return
   }
+  const header = [
+    '仓库',
+    '批次',
+    '客户',
+    '客户别名',
+    '进仓日期',
+    '品名',
+    '柜号',
+    '进仓箱数',
+    '进仓体积',
+    '出仓日期',
+    '出库笔数',
+    '出仓箱数',
+    '出仓体积',
+    '库存箱数',
+    '库存体积',
+    '超时天',
+    '仓租'
+  ]
+  const lines = [header.map(csvCell).join(',')]
+  for (const row of rows.value) {
+    lines.push(
+      [
+        row.warehouseCode,
+        row.batchNo,
+        row.customerName,
+        row.customerAlias,
+        row.inboundAt,
+        row.productName,
+        row.containerNo,
+        row.inBoxes,
+        volText(row.inCbm),
+        row.lastOutAt || '',
+        row.outboundCount,
+        row.outBoxes,
+        volText(row.outCbm),
+        row.stockBoxes,
+        volText(row.stockCbm),
+        row.days,
+        money(row.rent)
+      ]
+        .map(csvCell)
+        .join(',')
+    )
+  }
+  const blob = new Blob([`\ufeff${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `出入库明细报表_${todayText()}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  ElMessage.success(`已导出 ${rows.value.length} 条批次明细`)
 }
 
 function openSettlement() {
@@ -571,3 +724,179 @@ onMounted(() => {
   void load()
 })
 </script>
+
+<style scoped>
+.report-page {
+  width: 100%;
+}
+
+.kpi .sub.is-down {
+  color: var(--danger);
+}
+
+.report-scroll {
+  overflow-x: auto;
+}
+
+.report-table {
+  width: 100%;
+  min-width: 1146px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+.report-table th,
+.report-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.report-table thead th {
+  background: #f7f9fc;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-table thead tr:first-child th.grp {
+  text-align: center;
+  letter-spacing: 0.12em;
+}
+
+.report-table thead th.g-in {
+  color: #1f5fd0;
+}
+
+.report-table thead th.g-out {
+  color: #0f7a5a;
+}
+
+.report-table thead th.g-st {
+  color: #8a6417;
+}
+
+.report-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table tbody tr:hover td {
+  background: #fbfcfe;
+}
+
+.report-table tbody tr.is-live td {
+  background: rgba(15, 122, 90, 0.035);
+}
+
+.report-table tbody tr.is-live:hover td {
+  background: rgba(15, 122, 90, 0.065);
+}
+
+.report-table tfoot td {
+  background: #f7f9fc;
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  font-weight: 650;
+}
+
+.report-table .ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-table .alias {
+  color: var(--ink-3);
+}
+
+.report-table td.muted {
+  color: var(--ink-3);
+}
+
+.report-sum-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.report-sum-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.report-sum-table th,
+.report-sum-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.report-sum-table thead th {
+  background: #f7f9fc;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.report-sum-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-sum-table .ellipsis {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-sum-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.report-bar {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  border-radius: 3px;
+  background: #edf1f7;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.report-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--brand);
+}
+
+.report-bar i.g {
+  background: var(--green);
+}
+
+.bar-note {
+  margin-left: 6px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.report-note {
+  margin: 10px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
+@media (max-width: 1100px) {
+  .report-sum-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

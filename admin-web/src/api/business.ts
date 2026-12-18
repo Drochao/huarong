@@ -946,6 +946,85 @@ export interface ReportRow {
   status: string
 }
 
+/** 批次级在库明细：一行一个批次，出仓量由有效出库子行聚合。 */
+export interface InventoryReportRow {
+  batchId: number
+  batchNo: string
+  warehouseId: number
+  warehouseCode: string
+  warehouseName: string
+  customerId: number
+  customerName: string
+  customerAlias: string
+  productName: string
+  containerNo: string
+  inboundAt: string
+  inBoxes: number
+  inCbm: number
+  lastOutAt: string | null
+  outboundCount: number
+  outBoxes: number
+  outCbm: number
+  stockBoxes: number
+  stockCbm: number
+  days: number
+  chargeDays: number
+  freeDays: number
+  rent: number
+  overdue: boolean
+  status: 'in' | 'out'
+}
+
+export interface InventoryReportTotals {
+  count: number
+  liveCount: number
+  outCount: number
+  overdueCount: number
+  inBoxes: number
+  inCbm: number
+  outBoxes: number
+  outCbm: number
+  stockBoxes: number
+  stockCbm: number
+  rent: number
+  liveRent: number
+}
+
+export interface InventoryWarehouseSummary {
+  warehouseId: number
+  warehouseCode: string
+  warehouseName: string
+  capacityCbm: number
+  liveCount: number
+  liveBoxes: number
+  liveCbm: number
+  liveRent: number
+}
+
+export interface InventoryCustomerSummary {
+  customerId: number
+  customerName: string
+  liveCount: number
+  liveCbm: number
+  liveRent: number
+}
+
+export interface InventoryReport {
+  month: string
+  asOf: string
+  status: string
+  items: InventoryReportRow[]
+  totals: InventoryReportTotals
+  warehouses: InventoryWarehouseSummary[]
+  customers: InventoryCustomerSummary[]
+}
+
+export interface InventoryReportParams {
+  month: string
+  customerId?: number
+  status?: string
+}
+
 export interface ReportParams {
   page?: number
   pageSize?: number
@@ -998,6 +1077,11 @@ export interface Settlement {
 
 export function getReportDetail(params: ReportParams): Promise<Page<ReportRow>> {
   return api<Page<ReportRow>>(`/api/v1/reports/detail${query({ ...params })}`)
+}
+
+/** 批次级在库报表：账期、客户与状态分段。 */
+export function getInventoryReport(params: InventoryReportParams): Promise<InventoryReport> {
+  return api<InventoryReport>(`/api/v1/reports/inventory${query({ ...params })}`)
 }
 
 export function getSettlement(customerId: number, month: string): Promise<Settlement> {

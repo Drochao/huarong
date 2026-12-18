@@ -1,5 +1,7 @@
 //! 对账、杂费、结算单与明细报表。
 
+use std::collections::HashMap;
+
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -1622,6 +1624,384 @@ pub async fn report_detail(
     .await?;
 
     Ok(Json(Page::new(items, total, page, page_size)))
+}
+
+// ---------- 批次级在库报表 ----------
+
+/// 一行 = 一个批次。进仓量取批次原始量，出仓量按该批次有效出库子行聚合，
+/// 在库 = 进仓 − 已出 − 部分转出（作废单与作废批次都不计）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryReportRow {
+    pub batch_id: i64,
+    pub batch_no: String,
+    pub warehouse_id: i64,
+    pub warehouse_code: String,
+    pub warehouse_name: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub customer_alias: String,
+    pub product_name: String,
+    pub container_no: String,
+    pub inbound_at: String,
+    pub in_boxes: i64,
+    pub in_cbm: f64,
+    /// 最后一次有效出库日期；在库批次仍有历史出库时也会返回。
+    pub last_out_at: Option<String>,
+    pub outbound_count: i64,
+    pub out_boxes: i64,
+    pub out_cbm: f64,
+    pub stock_boxes: i64,
+    pub stock_cbm: f64,
+    /// 在库天数：在库批次算到账期末，已出仓批次算到最后一次出库日。
+    pub days: i64,
+    pub charge_days: i64,
+    pub free_days: i64,
+    /// 在库批次为截至账期末的预估仓租，已出仓批次为出库时锁定的仓租合计。
+    pub rent: f64,
+    pub overdue: bool,
+    /// `in` 在库 / `out` 已出仓。
+    pub status: String,
+}
+
+#[derive(Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryReportTotals {
+    pub count: i64,
+    pub live_count: i64,
+    pub out_count: i64,
+    pub overdue_count: i64,
+    pub in_boxes: i64,
+    pub in_cbm: f64,
+    pub out_boxes: i64,
+    pub out_cbm: f64,
+    pub stock_boxes: i64,
+    pub stock_cbm: f64,
+    pub rent: f64,
+    pub live_rent: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryWarehouseSummary {
+    pub warehouse_id: i64,
+    pub warehouse_code: String,
+    pub warehouse_name: String,
+    pub capacity_cbm: f64,
+    pub live_count: i64,
+    pub live_boxes: i64,
+    pub live_cbm: f64,
+    pub live_rent: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryCustomerSummary {
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub live_count: i64,
+    pub live_cbm: f64,
+    pub live_rent: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryReport {
+    pub month: String,
+    /// 账期截止日：已过完的月份取月末，当月截至今日，避免把未来天数算进仓租。
+    pub as_of: String,
+    pub status: String,
+    pub items: Vec<InventoryReportRow>,
+    pub totals: InventoryReportTotals,
+    pub warehouses: Vec<InventoryWarehouseSummary>,
+    pub customers: Vec<InventoryCustomerSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryReportQuery {
+    pub month: Option<String>,
+    pub customer_id: Option<i64>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug, FromRow)]
+struct InventoryAggRow {
+    batch_id: i64,
+    batch_no: String,
+    warehouse_id: i64,
+    warehouse_code: String,
+    warehouse_name: String,
+    customer_id: i64,
+    customer_name: String,
+    customer_alias: String,
+    product_name: String,
+    container_no: String,
+    inbound_at: String,
+    in_boxes: i64,
+    in_cbm: f64,
+    in_weight_ton: f64,
+    free_days: i64,
+    unit_price: f64,
+    billing_unit: String,
+    outbound_count: i64,
+    out_boxes: i64,
+    out_cbm: f64,
+    out_weight_ton: f64,
+    out_rent: f64,
+    last_out_at: Option<String>,
+    transfer_boxes: i64,
+    transfer_cbm: f64,
+    transfer_weight_ton: f64,
+}
+
+/// 批次聚合：出库与转出分别先聚合再 JOIN，避免子行相乘导致重复计数。
+const INVENTORY_REPORT_SELECT: &str = "SELECT b.id AS batch_id, b.batch_no, b.warehouse_id, \
+     w.code AS warehouse_code, w.name AS warehouse_name, b.customer_id, c.name AS customer_name, \
+     c.alias AS customer_alias, p.name AS product_name, b.container_no, b.inbound_at, \
+     b.boxes AS in_boxes, CAST(b.volume_cbm AS REAL) AS in_cbm, \
+     CAST(b.weight_ton AS REAL) AS in_weight_ton, b.free_days, \
+     CAST(b.unit_price AS REAL) AS unit_price, b.billing_unit, \
+     CAST(COALESCE(o.outbound_count, 0) AS INTEGER) AS outbound_count, \
+     CAST(COALESCE(o.out_boxes, 0) AS INTEGER) AS out_boxes, \
+     CAST(COALESCE(o.out_cbm, 0.0) AS REAL) AS out_cbm, \
+     CAST(COALESCE(o.out_weight_ton, 0.0) AS REAL) AS out_weight_ton, \
+     CAST(COALESCE(o.out_rent, 0.0) AS REAL) AS out_rent, o.last_out_at, \
+     CAST(COALESCE(t.transfer_boxes, 0) AS INTEGER) AS transfer_boxes, \
+     CAST(COALESCE(t.transfer_cbm, 0.0) AS REAL) AS transfer_cbm, \
+     CAST(COALESCE(t.transfer_weight_ton, 0.0) AS REAL) AS transfer_weight_ton \
+     FROM biz_batch b \
+     JOIN biz_customer c ON c.id = b.customer_id \
+     JOIN biz_product p ON p.id = b.product_id \
+     JOIN biz_warehouse w ON w.id = b.warehouse_id \
+     LEFT JOIN ( \
+       SELECT batch_id, COUNT(*) AS outbound_count, SUM(boxes) AS out_boxes, \
+              SUM(volume_cbm) AS out_cbm, SUM(weight_ton) AS out_weight_ton, \
+              SUM(rent) AS out_rent, MAX(out_at) AS last_out_at \
+       FROM biz_outbound WHERE status = 'confirmed' AND out_at <= ? GROUP BY batch_id \
+     ) o ON o.batch_id = b.id \
+     LEFT JOIN ( \
+       SELECT source_batch_id AS batch_id, SUM(boxes) AS transfer_boxes, \
+              SUM(volume_cbm) AS transfer_cbm, SUM(weight_ton) AS transfer_weight_ton \
+       FROM biz_transfer \
+       WHERE status = 'confirmed' AND is_partial = 1 AND transfer_date <= ? \
+       GROUP BY source_batch_id \
+     ) t ON t.batch_id = b.id \
+     WHERE b.status = 'confirmed' AND b.inbound_at <= ? \
+       AND b.customer_id = COALESCE(?, b.customer_id) \
+     ORDER BY b.inbound_at DESC, b.id DESC";
+
+pub async fn inventory_report(
+    State(state): State<AppState>,
+    Query(query): Query<InventoryReportQuery>,
+) -> Result<Json<InventoryReport>, AppError> {
+    let month = query
+        .month
+        .unwrap_or_else(|| today().chars().take(7).collect::<String>());
+    let end = month_end(&month)?;
+    let day = today();
+    let as_of = if end > day { day } else { end };
+    let status = query.status.unwrap_or_else(|| "all".to_string());
+    if !matches!(status.as_str(), "all" | "in" | "out" | "late") {
+        return Err(AppError::BadRequest(
+            "status 只能是 all、in、out 或 late".to_string(),
+        ));
+    }
+
+    let rows = sqlx::query_as::<_, InventoryAggRow>(INVENTORY_REPORT_SELECT)
+        .bind(&as_of)
+        .bind(&as_of)
+        .bind(&as_of)
+        .bind(query.customer_id)
+        .fetch_all(&state.pool)
+        .await?;
+
+    let capacities: Vec<(i64, String, String, f64)> = sqlx::query_as(
+        "SELECT w.id, w.code, w.name, CAST(COALESCE(SUM(s.capacity_cbm), 0.0) AS REAL) \
+         FROM biz_warehouse w LEFT JOIN biz_slot s ON s.warehouse_id = w.id \
+         GROUP BY w.id, w.code, w.name ORDER BY w.code, w.id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut warehouses: Vec<InventoryWarehouseSummary> = capacities
+        .into_iter()
+        .map(|(id, code, name, capacity)| InventoryWarehouseSummary {
+            warehouse_id: id,
+            warehouse_code: code,
+            warehouse_name: name,
+            capacity_cbm: domain::round3(capacity),
+            live_count: 0,
+            live_boxes: 0,
+            live_cbm: 0.0,
+            live_rent: 0.0,
+        })
+        .collect();
+    let warehouse_index: HashMap<i64, usize> = warehouses
+        .iter()
+        .enumerate()
+        .map(|(index, item)| (item.warehouse_id, index))
+        .collect();
+
+    let mut items = Vec::with_capacity(rows.len());
+
+    for row in rows {
+        let in_boxes = row.in_boxes.max(0);
+        let in_cbm = domain::round3(row.in_cbm.max(0.0));
+        let in_weight_ton = domain::round3(row.in_weight_ton.max(0.0));
+        let out_boxes = row.out_boxes.clamp(0, in_boxes);
+        let out_cbm = domain::round3(row.out_cbm.clamp(0.0, in_cbm));
+        let out_weight_ton = domain::round3(row.out_weight_ton.clamp(0.0, in_weight_ton));
+
+        let stock_boxes = (in_boxes - out_boxes - row.transfer_boxes.max(0)).max(0);
+        let stock_cbm = domain::round3((in_cbm - out_cbm - row.transfer_cbm.max(0.0)).max(0.0));
+        let stock_weight_ton = domain::round3(
+            (in_weight_ton - out_weight_ton - row.transfer_weight_ton.max(0.0)).max(0.0),
+        );
+        let live = stock_boxes > 0 || stock_cbm > 0.0;
+
+        let in_date = NaiveDate::parse_from_str(&row.inbound_at, "%Y-%m-%d").ok();
+        let end_text = if live {
+            Some(as_of.as_str())
+        } else {
+            row.last_out_at.as_deref()
+        };
+        let end_date = end_text.and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok());
+        let days = match (in_date, end_date) {
+            (Some(in_date), Some(end_date)) => domain::days_between(end_date, in_date).max(0),
+            _ => 0,
+        };
+        let charge_days = domain::charge_days(days, row.free_days);
+        let rent = if live {
+            let basis = if row.billing_unit == "ton_day" {
+                stock_weight_ton
+            } else {
+                stock_cbm
+            };
+            domain::rent(charge_days, basis, row.unit_price)
+        } else {
+            domain::round2(row.out_rent)
+        };
+        let overdue = live && days > 30;
+
+        items.push(InventoryReportRow {
+            batch_id: row.batch_id,
+            batch_no: row.batch_no,
+            warehouse_id: row.warehouse_id,
+            warehouse_code: row.warehouse_code,
+            warehouse_name: row.warehouse_name,
+            customer_id: row.customer_id,
+            customer_name: row.customer_name,
+            customer_alias: row.customer_alias,
+            product_name: row.product_name,
+            container_no: row.container_no,
+            inbound_at: row.inbound_at,
+            in_boxes,
+            in_cbm,
+            last_out_at: row.last_out_at,
+            outbound_count: row.outbound_count,
+            out_boxes,
+            out_cbm,
+            stock_boxes,
+            stock_cbm,
+            days,
+            charge_days,
+            free_days: row.free_days,
+            rent,
+            overdue,
+            status: if live { "in" } else { "out" }.to_string(),
+        });
+    }
+
+    let filtered: Vec<InventoryReportRow> = match status.as_str() {
+        "in" => items
+            .into_iter()
+            .filter(|item| item.status == "in")
+            .collect(),
+        "out" => items
+            .into_iter()
+            .filter(|item| item.status == "out")
+            .collect(),
+        "late" => items
+            .into_iter()
+            .filter(|item| item.status == "in" && item.overdue)
+            .collect(),
+        _ => items,
+    };
+
+    // 合计与汇总一律由过滤后的明细重算，保证「合计 = 明细之和」。
+    let mut totals = InventoryReportTotals::default();
+    let mut customers: HashMap<i64, InventoryCustomerSummary> = HashMap::new();
+    for item in &filtered {
+        totals.count += 1;
+        totals.in_boxes += item.in_boxes;
+        totals.in_cbm += item.in_cbm;
+        totals.out_boxes += item.out_boxes;
+        totals.out_cbm += item.out_cbm;
+        totals.stock_boxes += item.stock_boxes;
+        totals.stock_cbm += item.stock_cbm;
+        totals.rent += item.rent;
+        if item.status == "in" {
+            totals.live_count += 1;
+            totals.live_rent += item.rent;
+            if item.overdue {
+                totals.overdue_count += 1;
+            }
+            if let Some(index) = warehouse_index.get(&item.warehouse_id) {
+                let summary = &mut warehouses[*index];
+                summary.live_count += 1;
+                summary.live_boxes += item.stock_boxes;
+                summary.live_cbm += item.stock_cbm;
+                summary.live_rent += item.rent;
+            }
+            let customer =
+                customers
+                    .entry(item.customer_id)
+                    .or_insert_with(|| InventoryCustomerSummary {
+                        customer_id: item.customer_id,
+                        customer_name: item.customer_name.clone(),
+                        live_count: 0,
+                        live_cbm: 0.0,
+                        live_rent: 0.0,
+                    });
+            customer.live_count += 1;
+            customer.live_cbm += item.stock_cbm;
+            customer.live_rent += item.rent;
+        } else {
+            totals.out_count += 1;
+        }
+    }
+
+    totals.in_cbm = domain::round3(totals.in_cbm);
+    totals.out_cbm = domain::round3(totals.out_cbm);
+    totals.stock_cbm = domain::round3(totals.stock_cbm);
+    totals.rent = domain::round2(totals.rent);
+    totals.live_rent = domain::round2(totals.live_rent);
+    for summary in warehouses.iter_mut() {
+        summary.live_cbm = domain::round3(summary.live_cbm);
+        summary.live_rent = domain::round2(summary.live_rent);
+    }
+    let mut customers: Vec<InventoryCustomerSummary> = customers.into_values().collect();
+    for summary in customers.iter_mut() {
+        summary.live_cbm = domain::round3(summary.live_cbm);
+        summary.live_rent = domain::round2(summary.live_rent);
+    }
+    customers.sort_by(|a, b| {
+        b.live_rent
+            .partial_cmp(&a.live_rent)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.customer_name.cmp(&b.customer_name))
+    });
+
+    Ok(Json(InventoryReport {
+        month,
+        as_of,
+        status,
+        items: filtered,
+        totals,
+        warehouses,
+        customers,
+    }))
 }
 
 // ---------- 结算单 ----------

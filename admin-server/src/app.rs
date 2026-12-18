@@ -133,6 +133,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/fees/{id}/settle", post(finance::settle_fee))
         // 报表与结算单
         .route("/api/v1/reports/detail", get(finance::report_detail))
+        .route(
+            "/api/v1/reports/inventory",
+            get(finance::inventory_report),
+        )
         .route("/api/v1/reports/settlement", get(finance::settlement))
         .route(
             "/api/v1/reports/settlement/batch",

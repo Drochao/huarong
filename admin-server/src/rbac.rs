@@ -140,6 +140,9 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         }
         // 报表与结算单
         ("GET", ["api", "v1", "reports", "detail"]) => Requirement::Permission("report:view"),
+        ("GET", ["api", "v1", "reports", "inventory"]) => {
+            Requirement::Permission("report:view")
+        }
         ("GET", ["api", "v1", "reports", "settlement"]) => {
             Requirement::Permission("report:view")
         }
@@ -243,6 +246,10 @@ mod tests {
         assert_eq!(
             required_permission(&Method::PATCH, "/api/v1/warehouses/3"),
             Requirement::Permission("warehouse:write")
+        );
+        assert_eq!(
+            required_permission(&Method::GET, "/api/v1/reports/inventory"),
+            Requirement::Permission("report:view")
         );
     }
 
