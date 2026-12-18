@@ -22,14 +22,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun KeyButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun KeyButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    height: Dp = 52.dp,
+    onClick: () -> Unit
+) {
     Box(
         modifier
-            .height(52.dp)
+            .height(height)
             .background(Color.White, RoundedCornerShape(10.dp))
             .border(1.dp, WmsColors.Line, RoundedCornerShape(10.dp))
             .clickable { onClick() },
@@ -43,23 +49,26 @@ fun KeyButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
 fun NumberKeypad(
     modifier: Modifier = Modifier,
     withDot: Boolean = true,
+    keyHeight: Dp = 52.dp,
+    gap: Dp = 9.dp,
+    wideHeight: Dp = 56.dp,
     onKey: (String) -> Unit,
     wideText: String? = null,
     onWide: (() -> Unit)? = null
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         listOf(
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
             listOf("7", "8", "9"),
             listOf(".", "0", "⌫")
         ).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEach { k ->
                     if (k == "." && !withDot) {
                         Box(Modifier.weight(1f))
                     } else {
-                        KeyButton(k, Modifier.weight(1f)) { onKey(k) }
+                        KeyButton(k, Modifier.weight(1f), keyHeight) { onKey(k) }
                     }
                 }
             }
@@ -68,7 +77,7 @@ fun NumberKeypad(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(wideHeight)
                     .background(WmsColors.Brand, RoundedCornerShape(10.dp))
                     .clickable { onWide() },
                 contentAlignment = Alignment.Center
@@ -85,14 +94,15 @@ fun QuantityField(
     value: String,
     active: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fieldHeight: Int = 62
 ) {
     Column(modifier) {
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(fieldHeight.dp)
                 .background(if (active) WmsColors.BrandSoft else Color.White, RoundedCornerShape(11.dp))
                 .border(
                     (if (active) 2 else 2).dp,

@@ -73,35 +73,50 @@ private fun TopBar(vm: WmsViewModel) {
             delay(1000)
         }
     }
-    Row(
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(52.dp)
             .background(WmsColors.TopBg)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("华荣仓库 · 出入库", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk)
-        Spacer(Modifier.width(10.dp))
-        Text(clock, fontSize = 11.5.sp, color = WmsColors.TopDim)
-        Spacer(Modifier.weight(1f))
-        if (ui.page == Page.BIND) {
-            Text("未绑定设备", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.DangerOnDark)
-        } else {
+        val narrow = maxWidth < 620.dp
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (narrow) 12.dp else 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                Warehouse.whName(vm.data.device.wh),
-                fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
+                "华荣仓库 · 出入库",
+                fontSize = if (narrow) 13.sp else 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = WmsColors.TopInk
             )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "设备 " + vm.data.device.no,
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopMuted
-            )
+            if (!narrow) {
+                Spacer(Modifier.width(10.dp))
+                Text(clock, fontSize = 11.5.sp, color = WmsColors.TopDim)
+            }
+            Spacer(Modifier.weight(1f))
+            if (ui.page == Page.BIND) {
+                Text("未绑定设备", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.DangerOnDark)
+            } else {
+                Text(
+                    Warehouse.whName(vm.data.device.wh),
+                    fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
+                )
+                if (!narrow) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "设备 " + vm.data.device.no,
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopMuted
+                    )
+                }
+            }
+            Spacer(Modifier.width(if (narrow) 8.dp else 16.dp))
+            GhostButton("重置演示", onClick = { vm.resetDemo() })
+            Spacer(Modifier.width(8.dp))
+            GhostButton("解绑演示", onClick = { vm.simulateUnbound() })
         }
-        Spacer(Modifier.width(16.dp))
-        GhostButton("重置演示", onClick = { vm.resetDemo() })
-        Spacer(Modifier.width(8.dp))
-        GhostButton("解绑演示", onClick = { vm.simulateUnbound() })
     }
 }
 

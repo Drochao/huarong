@@ -6,9 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,75 +66,150 @@ fun InCustScreen(vm: WmsViewModel) {
 fun InItemScreen(vm: WmsViewModel) {
     val ui = vm.ui
     val cust = Warehouse.customer(ui.custId ?: -1) ?: return
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        BackButton { vm.go(Page.IN_CUST) }
-        Column {
-            KTitle("这是什么货？")
-            KSub("客户：" + cust.name)
-        }
-        if (ui.product == null) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Warehouse.PRODUCTS.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { p ->
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .height(140.dp)
-                                    .background(Color.White, RoundedCornerShape(14.dp))
-                                    .border(2.dp, WmsColors.Line, RoundedCornerShape(14.dp))
-                                    .clickable { vm.pickProduct(p) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(p, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxHeight < 620.dp || maxWidth < 640.dp
+        val portrait = maxHeight > maxWidth
+        val veryShort = maxHeight < 430.dp
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal = if (compact) 16.dp else 24.dp,
+                    vertical = if (compact) 10.dp else 16.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
+        ) {
+            BackButton { vm.go(Page.IN_CUST) }
+            Column {
+                KTitle("这是什么货？", fontSize = if (compact) 22 else 26)
+                KSub("客户：" + cust.name, fontSize = if (compact) 13 else 14)
+            }
+            if (ui.product == null) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+                ) {
+                    Warehouse.PRODUCTS.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+                            row.forEach { p ->
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(if (compact) 104.dp else 140.dp)
+                                        .background(Color.White, RoundedCornerShape(14.dp))
+                                        .border(2.dp, WmsColors.Line, RoundedCornerShape(14.dp))
+                                        .clickable { vm.pickProduct(p) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        p,
+                                        fontSize = if (compact) 18.sp else 21.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = WmsColors.Ink
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-        } else {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            } else if (portrait) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Badge(ui.product, WmsColors.BrandSoft, WmsColors.Brand)
-                        Spacer(Modifier.width(10.dp))
-                        SoftButton("换一个", { vm.pickProduct(null) }, fontSize = 13)
-                    }
-                    QuantityField("箱数", ui.ctns, ui.field == "ctns", { vm.setInputField("ctns") })
-                    QuantityField("体积（方）", ui.cbm, ui.field == "cbm", { vm.setInputField("cbm") })
-                    if (ui.backfill) BackfillDateRow(vm)
-                    val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
-                    Text(
-                        if (cbm > 0) {
-                            "先点数字框选中，再用右侧键盘输入。\n按「${ui.product}」密度 ${
-                                Warehouse.DENSITY[ui.product ?: ""]
-                            } 吨/方换算，本批约 ${
-                                String.format("%.2f", Warehouse.wtOf(ui.product, cbm) / 1000.0)
-                            } 吨，库位承重会一并校验。"
-                        } else {
-                            "先点数字框选中，再用右侧键盘输入。"
-                        },
-                        fontSize = 13.sp, color = WmsColors.Muted, lineHeight = 20.sp
-                    )
+                    InQtyFields(vm, compact, veryShort)
                 }
                 NumberKeypad(
-                    Modifier.width(340.dp),
+                    Modifier.fillMaxWidth(),
                     withDot = true,
+                    keyHeight = if (compact) 44.dp else 52.dp,
+                    gap = if (compact) 6.dp else 9.dp,
+                    wideHeight = if (compact) 48.dp else 56.dp,
                     onKey = { vm.keyDigit(it) },
                     wideText = "下一步",
                     onWide = { vm.nextInStep() }
                 )
+            } else {
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)
+                ) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
+                    ) {
+                        InQtyFields(vm, compact, veryShort)
+                    }
+                    BoxWithConstraints(
+                        Modifier
+                            .width(if (compact) 300.dp else 340.dp)
+                            .fillMaxHeight()
+                    ) {
+                        val gap = if (compact) 6.dp else 9.dp
+                        val wideHeight = if (compact) 46.dp else 56.dp
+                        val keyHeight = ((maxHeight - wideHeight - gap * 4) / 4).coerceIn(30.dp, 52.dp)
+                        NumberKeypad(
+                            Modifier.fillMaxSize(),
+                            withDot = true,
+                            keyHeight = keyHeight,
+                            gap = gap,
+                            wideHeight = wideHeight,
+                            onKey = { vm.keyDigit(it) },
+                            wideText = "下一步",
+                            onWide = { vm.nextInStep() }
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun InQtyFields(vm: WmsViewModel, compact: Boolean, hideDensity: Boolean) {
+    val ui = vm.ui
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Badge(ui.product ?: "", WmsColors.BrandSoft, WmsColors.Brand)
+        Spacer(Modifier.width(10.dp))
+        SoftButton("换一个", { vm.pickProduct(null) }, fontSize = if (compact) 12 else 13)
+    }
+    QuantityField(
+        "箱数",
+        ui.ctns,
+        ui.field == "ctns",
+        { vm.setInputField("ctns") },
+        fieldHeight = if (compact) 52 else 62
+    )
+    QuantityField(
+        "体积（方）",
+        ui.cbm,
+        ui.field == "cbm",
+        { vm.setInputField("cbm") },
+        fieldHeight = if (compact) 52 else 62
+    )
+    if (ui.backfill) BackfillDateRow(vm)
+    val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
+    Text(
+        if (cbm > 0 && !hideDensity) {
+            "先点数字框选中，再用右侧键盘输入。\n按「${ui.product}」密度 ${
+                Warehouse.DENSITY[ui.product ?: ""]
+            } 吨/方换算，本批约 ${
+                String.format("%.2f", Warehouse.wtOf(ui.product, cbm) / 1000.0)
+            } 吨，库位承重会一并校验。"
+        } else {
+            "先点数字框选中，再用右侧键盘输入。"
+        },
+        fontSize = if (compact) 12.sp else 13.sp,
+        color = WmsColors.Muted,
+        lineHeight = if (compact) 16.sp else 20.sp
+    )
+    Spacer(Modifier.height(2.dp))
 }
 
 @Composable

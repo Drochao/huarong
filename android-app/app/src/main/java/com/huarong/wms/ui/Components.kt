@@ -31,20 +31,20 @@ import androidx.compose.ui.unit.sp
 import com.huarong.wms.data.Customer
 
 @Composable
-fun KTitle(text: String, modifier: Modifier = Modifier) {
+fun KTitle(text: String, modifier: Modifier = Modifier, fontSize: Int = 26) {
     Text(
         text,
         modifier = modifier,
-        fontSize = 26.sp,
+        fontSize = fontSize.sp,
         fontWeight = FontWeight.ExtraBold,
         color = WmsColors.Ink,
-        lineHeight = 32.sp
+        lineHeight = (fontSize + 6).sp
     )
 }
 
 @Composable
-fun KSub(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier = modifier, fontSize = 14.sp, color = WmsColors.Dim)
+fun KSub(text: String, modifier: Modifier = Modifier, fontSize: Int = 14) {
+    Text(text, modifier = modifier, fontSize = fontSize.sp, color = WmsColors.Dim)
 }
 
 @Composable
