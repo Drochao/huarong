@@ -68,10 +68,10 @@ fun RecentScreen(vm: WmsViewModel) {
             val canEdit = today && item.status == "in" && refs == 0
             val canDel = today && item.status != "void" && refs == 0
             val badge = when {
-                item.status == "void" -> Triple("已作废", Color(0xFFF0F1F3), WmsColors.Muted)
-                item.status == "out" -> Triple("已出库", WmsColors.SoftBlue, WmsColors.Blue)
-                refs > 0 -> Triple("部分出库", WmsColors.SoftAmber, Color(0xFFA56800))
-                else -> Triple("在库", WmsColors.SoftGreen, WmsColors.Green)
+                item.status == "void" -> Triple("已作废", WmsColors.LineSoft, WmsColors.Muted)
+                item.status == "out" -> Triple("已出库", WmsColors.BrandSoft, WmsColors.Brand)
+                refs > 0 -> Triple("部分出库", WmsColors.WarningSoft, WmsColors.Warning)
+                else -> Triple("在库", WmsColors.SuccessSoft, WmsColors.Success)
             }
             Column(
                 Modifier
@@ -94,18 +94,18 @@ fun RecentScreen(vm: WmsViewModel) {
                         Warehouse.markOf(item.custId, item.mark)?.let { "（${it.text.lineSequence().first()}）" }.orEmpty() +
                         " · 实际库位 " + item.slot.replace(",", "、").ifBlank { "待定" } +
                         if (item.slotOver) "（超限）" else "",
-                    fontSize = 14.sp, color = Color(0xFF3C4553)
+                    fontSize = 14.sp, color = WmsColors.Dim
                 )
                 Spacer(Modifier.height(7.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${item.inDate} · ${item.by.ifBlank { vm.data.device.no }}", fontSize = 12.sp, color = WmsColors.Muted)
                     Spacer(Modifier.weight(1f))
                     if (canEdit) {
-                        SoftButton("修改", { vm.openEditIn(item.id) }, bg = WmsColors.SoftBlue, fg = WmsColors.Blue, fontSize = 13)
+                        SoftButton("修改", { vm.openEditIn(item.id) }, bg = WmsColors.BrandSoft, fg = WmsColors.Brand, fontSize = 13)
                         Spacer(Modifier.width(8.dp))
                     }
                     if (canDel) {
-                        SoftButton("删除", { vm.openDeleteIn(item.id) }, bg = WmsColors.SoftRed, fg = Color(0xFFA02B20), fontSize = 13)
+                        SoftButton("删除", { vm.openDeleteIn(item.id) }, bg = WmsColors.DangerSoft, fg = WmsColors.Danger, fontSize = 13)
                     }
                     if (!canEdit && !canDel) {
                         Text(
@@ -154,7 +154,7 @@ fun EditInScreen(vm: WmsViewModel) {
                 }
                 if (marks.isNotEmpty()) {
                     Column {
-                        Text("唛头", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+                        Text("唛头", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
                         Spacer(Modifier.height(5.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             marks.forEach { m ->
@@ -163,15 +163,15 @@ fun EditInScreen(vm: WmsViewModel) {
                                     Modifier
                                         .weight(1f)
                                         .height(40.dp)
-                                        .background(if (on) WmsColors.SoftGreen else Color.White, RoundedCornerShape(11.dp))
-                                        .border(2.dp, if (on) WmsColors.Green else WmsColors.Line, RoundedCornerShape(11.dp))
+                                        .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(11.dp))
+                                        .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(11.dp))
                                         .clickable { vm.setMark(m.no) }
                                         .padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     Text(
                                         m.no, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-                                        color = if (on) Color(0xFF0F6B4F) else WmsColors.Ink
+                                        color = if (on) WmsColors.Brand else WmsColors.Ink
                                     )
                                 }
                             }
@@ -179,7 +179,7 @@ fun EditInScreen(vm: WmsViewModel) {
                     }
                 }
                 Column {
-                    Text("实际库位（可多选）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+                    Text("实际库位（可多选）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
                     Spacer(Modifier.height(5.dp))
                     slots.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,8 +188,8 @@ fun EditInScreen(vm: WmsViewModel) {
                                 Row(
                                     Modifier
                                         .weight(1f)
-                                        .background(if (on) Color(0xFFF1F7F4) else Color.White, RoundedCornerShape(10.dp))
-                                        .border(1.dp, if (on) WmsColors.Green else Color(0xFFDBE3E8), RoundedCornerShape(10.dp))
+                                        .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(10.dp))
+                                        .border(1.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(10.dp))
                                         .clickable { vm.toggleEditSlot(s.code) }
                                         .padding(horizontal = 6.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -197,7 +197,7 @@ fun EditInScreen(vm: WmsViewModel) {
                                     Checkbox(
                                         checked = on,
                                         onCheckedChange = null,
-                                        colors = CheckboxDefaults.colors(checkedColor = WmsColors.Green)
+                                        colors = CheckboxDefaults.colors(checkedColor = WmsColors.Brand)
                                     )
                                     Text("${s.code} · ${s.shelf()}", fontSize = 12.5.sp, color = WmsColors.Ink, maxLines = 1)
                                 }
@@ -210,7 +210,7 @@ fun EditInScreen(vm: WmsViewModel) {
                         Checkbox(
                             checked = ui.editPending,
                             onCheckedChange = { vm.setEditPending(it) },
-                            colors = CheckboxDefaults.colors(checkedColor = WmsColors.Green)
+                            colors = CheckboxDefaults.colors(checkedColor = WmsColors.Brand)
                         )
                         Text("暂不确定库位，稍后补录", fontSize = 13.sp, color = WmsColors.Ink)
                     }

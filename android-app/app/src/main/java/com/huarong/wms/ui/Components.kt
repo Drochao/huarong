@@ -51,11 +51,11 @@ fun KSub(text: String, modifier: Modifier = Modifier) {
 fun BackButton(text: String = "← 返回", onClick: () -> Unit) {
     Box(
         Modifier
-            .background(Color(0xFFE7ECF2), RoundedCornerShape(9.dp))
+            .background(WmsColors.LineSoft, RoundedCornerShape(9.dp))
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF3C4553))
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
     }
 }
 
@@ -63,11 +63,11 @@ fun BackButton(text: String = "← 返回", onClick: () -> Unit) {
 fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .border(BorderStroke(1.dp, Color(0xFF33455A)), RoundedCornerShape(8.dp))
+            .border(BorderStroke(1.dp, WmsColors.TopAccent), RoundedCornerShape(8.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
-        Text(text, fontSize = 12.sp, color = Color(0xFF8FA0B5))
+        Text(text, fontSize = 12.sp, color = WmsColors.TopDim)
     }
 }
 
@@ -76,7 +76,7 @@ fun PrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = WmsColors.Green,
+    color: Color = WmsColors.Brand,
     enabled: Boolean = true,
     height: Int = 64,
     fontSize: Int = 21
@@ -89,7 +89,7 @@ fun PrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = color,
             contentColor = Color.White,
-            disabledContainerColor = Color(0xFFCBD5DF),
+            disabledContainerColor = WmsColors.Disabled,
             disabledContentColor = Color.White
         )
     ) {
@@ -102,8 +102,8 @@ fun SoftButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    bg: Color = Color(0xFFE7ECF2),
-    fg: Color = Color(0xFF2B3644),
+    bg: Color = WmsColors.LineSoft,
+    fg: Color = WmsColors.Dim,
     fontSize: Int = 14
 ) {
     Box(
@@ -117,7 +117,7 @@ fun SoftButton(
 }
 
 @Composable
-fun Badge(text: String, bg: Color = Color(0xFFEEF1F5), fg: Color = WmsColors.Dim) {
+fun Badge(text: String, bg: Color = WmsColors.LineSoft, fg: Color = WmsColors.Muted) {
     Box(
         Modifier.background(bg, RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 2.dp)
     ) {
@@ -179,7 +179,7 @@ fun ColumnScope.SummaryRow(label: String, value: String, note: String? = null) {
             Text(note, fontSize = 11.5.sp, color = WmsColors.Muted)
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0F3F7)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(WmsColors.LineSoft))
 }
 
 @Composable
@@ -188,7 +188,7 @@ fun OkPage(
     title: String,
     line1: String,
     line2: String? = null,
-    color: Color = WmsColors.Green
+    color: Color = WmsColors.Success
 ) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(
@@ -215,5 +215,5 @@ fun OkPage(
 
 @Composable
 fun DividerLine() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8EDF3)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(WmsColors.LineSoft))
 }

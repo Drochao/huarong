@@ -34,7 +34,7 @@ fun BindScreen(vm: WmsViewModel) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0F1A24))
+            .background(WmsColors.BrandStrong)
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -42,19 +42,19 @@ fun BindScreen(vm: WmsViewModel) {
     ) {
         Text("🔒", fontSize = 62.sp)
         Spacer(Modifier.height(10.dp))
-        Text("这台设备还没绑定仓库", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8EEF6))
+        Text("这台设备还没绑定仓库", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopInk)
         Spacer(Modifier.height(8.dp))
         Text(
             "请输入办公室提供的 6 位绑定码\n绑定码 24 小时内有效，只能用一次",
-            fontSize = 14.5.sp, color = Color(0xFF8FA0B5), textAlign = TextAlign.Center, lineHeight = 22.sp
+            fontSize = 14.5.sp, color = WmsColors.TopDim, textAlign = TextAlign.Center, lineHeight = 22.sp
         )
         Spacer(Modifier.height(16.dp))
         Box(
             Modifier
                 .width(250.dp)
                 .height(62.dp)
-                .background(Color(0xFF16222E), RoundedCornerShape(11.dp))
-                .border(2.dp, WmsColors.Blue, RoundedCornerShape(11.dp)),
+                .background(WmsColors.TopPanel, RoundedCornerShape(11.dp))
+                .border(2.dp, WmsColors.TopAccent, RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -67,12 +67,12 @@ fun BindScreen(vm: WmsViewModel) {
         }
         if (ui.bindError.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text(ui.bindError, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9B8A))
+            Text(ui.bindError, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WmsColors.DangerOnDark)
         }
         Spacer(Modifier.height(8.dp))
         Text(
             "演示提示：办公室当前有效绑定码 " + Warehouse.BIND_CODE,
-            fontSize = 12.5.sp, color = Color(0xFF5F7183)
+            fontSize = 12.5.sp, color = WmsColors.TopMuted
         )
         Spacer(Modifier.height(14.dp))
         Column(Modifier.width(340.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -139,10 +139,10 @@ private fun SlotCard(vm: WmsViewModel, code: String, modifier: Modifier) {
         else -> "部分"
     }
     val color = when (status) {
-        "超限" -> WmsColors.Red
-        "满载" -> Color(0xFFA56800)
+        "超限" -> WmsColors.Danger
+        "满载" -> WmsColors.Warning
         "空置" -> WmsColors.Muted
-        else -> WmsColors.Green
+        else -> WmsColors.Success
     }
     val cust = s.cust?.let { Warehouse.customer(it) }
 

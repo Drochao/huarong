@@ -70,13 +70,13 @@ fun StocktakeStartScreen(vm: WmsViewModel) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFFDF3E0), RoundedCornerShape(9.dp))
+                    .background(WmsColors.WarningSoft, RoundedCornerShape(9.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
                     "上次盘点 ${last.no} · ${last.date} · ${last.n} 单，" +
                         if (last.bad > 0) "${last.bad} 单差异已交办公室" else "全部正常",
-                    fontSize = 13.sp, color = Color(0xFF8A5B00)
+                    fontSize = 13.sp, color = WmsColors.Warning
                 )
             }
         }
@@ -122,7 +122,7 @@ fun StocktakeScreen(vm: WmsViewModel) {
             val groupDone = list.count { ui.stStatus[it.key] != null }
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Badge("库位 $code", Color(0xFFE7EDF6), Color(0xFF2B4A6F))
+                    Badge("库位 $code", WmsColors.BrandSoft, WmsColors.Brand)
                     Spacer(Modifier.width(8.dp))
                     Text("$groupDone / ${list.size} 项已盘 · ${list.size} 个批次", fontSize = 12.5.sp, color = WmsColors.Dim)
                 }
@@ -154,7 +154,7 @@ private fun StCellCard(vm: WmsViewModel, cell: AllocationCell, modifier: Modifie
             .background(Color.White, RoundedCornerShape(13.dp))
             .border(
                 2.dp,
-                if (st != null && st != "ok") Color(0xFFEFC9C4) else WmsColors.Line,
+                if (st != null && st != "ok") WmsColors.Danger else WmsColors.Line,
                 RoundedCornerShape(13.dp)
             )
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -164,9 +164,9 @@ private fun StCellCard(vm: WmsViewModel, cell: AllocationCell, modifier: Modifie
             Spacer(Modifier.weight(1f))
             when (st) {
                 null -> Badge("未盘")
-                "ok" -> Badge("正常", WmsColors.SoftGreen, WmsColors.Green)
-                "qty" -> Badge("数量不符", WmsColors.SoftRed, WmsColors.Red)
-                else -> Badge("位置不符", WmsColors.SoftRed, WmsColors.Red)
+                "ok" -> Badge("正常", WmsColors.SuccessSoft, WmsColors.Success)
+                "qty" -> Badge("数量不符", WmsColors.DangerSoft, WmsColors.Danger)
+                else -> Badge("位置不符", WmsColors.DangerSoft, WmsColors.Danger)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -181,18 +181,18 @@ private fun StCellCard(vm: WmsViewModel, cell: AllocationCell, modifier: Modifie
         if (st == "qty") {
             Text(
                 "本库位 ${cell.ctns} 箱 → 实盘 " + (ui.stQty[cell.key]?.toString() ?: "待录入") + " 箱",
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Red
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Danger
             )
         } else if (st == "slot") {
             Text(
                 "实际库位 " + (ui.stSlot[cell.key] ?: "待选择"),
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Red
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Danger
             )
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StActionButton("正常", st == "ok", WmsColors.Green) { vm.setStOk(cell.key) }
-            StActionButton("不符", st != null && st != "ok", WmsColors.Red) { vm.openStBad(cell.key) }
+            StActionButton("正常", st == "ok", WmsColors.Success) { vm.setStOk(cell.key) }
+            StActionButton("不符", st != null && st != "ok", WmsColors.Danger) { vm.openStBad(cell.key) }
         }
     }
 }
@@ -208,6 +208,6 @@ private fun RowScope.StActionButton(text: String, active: Boolean, color: Color,
             .padding(vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (active) color else Color(0xFF3C4553))
+        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (active) color else WmsColors.Dim)
     }
 }

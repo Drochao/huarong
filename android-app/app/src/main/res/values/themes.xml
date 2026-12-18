@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.Huarong" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowFullscreen">true</item>
-        <item name="android:windowBackground">#0e1319</item>
+        <item name="android:windowBackground">#091240</item>
         <item name="android:navigationBarColor">#00000000</item>
         <item name="android:statusBarColor">#00000000</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

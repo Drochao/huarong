@@ -88,10 +88,10 @@ private fun CheckStep(vm: WmsViewModel) {
             Modifier
                 .fillMaxWidth()
                 .background(Color.White, RoundedCornerShape(12.dp))
-                .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(12.dp))
+                .border(1.dp, WmsColors.Line, RoundedCornerShape(12.dp))
                 .padding(horizontal = 14.dp, vertical = 11.dp)
         ) {
-            Text("这批货挂哪个唛头？", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+            Text("这批货挂哪个唛头？", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
             Text("短码仅内部索引，标签印客户唛头原文", fontSize = 10.5.sp, color = WmsColors.Muted)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -100,12 +100,12 @@ private fun CheckStep(vm: WmsViewModel) {
                     Column(
                         Modifier
                             .weight(1f)
-                            .background(if (on) WmsColors.SoftGreen else Color.White, RoundedCornerShape(11.dp))
-                            .border(2.dp, if (on) WmsColors.Green else WmsColors.Line, RoundedCornerShape(11.dp))
+                            .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(11.dp))
+                            .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(11.dp))
                             .clickable { vm.setMark(m.no) }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text(m.no, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (on) Color(0xFF0F6B4F) else WmsColors.Ink)
+                        Text(m.no, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (on) WmsColors.Brand else WmsColors.Ink)
                         Text(m.use, fontSize = 11.sp, color = WmsColors.Dim, maxLines = 1)
                     }
                 }
@@ -142,15 +142,15 @@ private fun SlotStep(vm: WmsViewModel) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFFF1F7F4), RoundedCornerShape(14.dp))
-            .border(1.dp, Color(0xFFD7E9E0), RoundedCornerShape(14.dp))
+            .background(WmsColors.BrandSoft, RoundedCornerShape(14.dp))
+            .border(1.dp, WmsColors.BrandLine, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("系统推荐库位", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+            Text("系统推荐库位", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
             if (sug.sameMark) {
                 Spacer(Modifier.width(8.dp))
-                Badge("同唛头优先", WmsColors.Green, Color.White)
+                Badge("同唛头优先", WmsColors.Brand, Color.White)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -163,21 +163,21 @@ private fun SlotStep(vm: WmsViewModel) {
             if (sug.sameMark) "优先推荐同唛头库位。"
             else if (sug.group.size > 1) "单个位容量不足，推荐组合库位共同容纳本批。"
             else "已结合库位剩余体积与承重进行推荐。",
-            fontSize = 13.sp, color = Color(0xFF5F7183)
+            fontSize = 13.sp, color = WmsColors.Muted
         )
     }
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFFF1F7F4), RoundedCornerShape(12.dp))
-            .border(1.dp, Color(0xFFD7E9E0), RoundedCornerShape(12.dp))
+            .background(WmsColors.BrandSoft, RoundedCornerShape(12.dp))
+            .border(1.dp, WmsColors.BrandLine, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("实际落位（可多选）", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
             Spacer(Modifier.weight(1f))
             if (ui.slots.isNotEmpty()) {
-                Text("已选 " + ui.slots.joinToString("、"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Green)
+                Text("已选 " + ui.slots.joinToString("、"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -190,12 +190,12 @@ private fun SlotStep(vm: WmsViewModel) {
                         Modifier
                             .weight(1f)
                             .background(
-                                if (on) (if (isOver) Color(0xFFFFF0ED) else Color(0xFFF1F7F4)) else Color.White,
+                                if (on) (if (isOver) WmsColors.DangerSoft else WmsColors.BrandSoft) else Color.White,
                                 RoundedCornerShape(10.dp)
                             )
                             .border(
                                 1.dp,
-                                if (on) (if (isOver) WmsColors.Red else WmsColors.Green) else Color(0xFFDBE3E8),
+                                if (on) (if (isOver) WmsColors.Danger else WmsColors.Brand) else WmsColors.Line,
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable { vm.toggleSlot(s.code) }
@@ -205,14 +205,14 @@ private fun SlotStep(vm: WmsViewModel) {
                         Checkbox(
                             checked = on,
                             onCheckedChange = null,
-                            colors = CheckboxDefaults.colors(checkedColor = WmsColors.Green)
+                            colors = CheckboxDefaults.colors(checkedColor = WmsColors.Brand)
                         )
                         Column {
                             Text(s.code, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
                             Text(
                                 s.shelf() + if (isOver) " · 超出容量" else "",
                                 fontSize = 10.5.sp,
-                                color = if (isOver) WmsColors.Red else WmsColors.Dim,
+                                color = if (isOver) WmsColors.Danger else WmsColors.Dim,
                                 maxLines = 1
                             )
                         }
@@ -226,7 +226,7 @@ private fun SlotStep(vm: WmsViewModel) {
             Checkbox(
                 checked = ui.slotPending,
                 onCheckedChange = { vm.setSlotPending(it) },
-                colors = CheckboxDefaults.colors(checkedColor = WmsColors.Green)
+                colors = CheckboxDefaults.colors(checkedColor = WmsColors.Brand)
             )
             Text("暂不确定库位，稍后补录", fontSize = 13.sp, color = WmsColors.Ink)
         }
@@ -234,22 +234,22 @@ private fun SlotStep(vm: WmsViewModel) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFFFF3E0), RoundedCornerShape(10.dp))
+                    .background(WmsColors.WarningSoft, RoundedCornerShape(10.dp))
                     .padding(horizontal = 11.dp, vertical = 8.dp)
             ) {
-                Text("有库位超出体积或承重容量，请确认实际落位；仍可继续入库。", fontSize = 12.sp, color = Color(0xFF815600))
+                Text("有库位超出体积或承重容量，请确认实际落位；仍可继续入库。", fontSize = 12.sp, color = WmsColors.Warning)
             }
         }
     }
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFFEEF4F7), RoundedCornerShape(12.dp))
+            .background(WmsColors.ScreenBg, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
         Text(
             "仓库取自设备绑定；库位待定时标签标注「待定」，补录后可补打。",
-            fontSize = 11.5.sp, color = Color(0xFF3F5C50)
+            fontSize = 11.5.sp, color = WmsColors.Muted
         )
     }
     PrimaryButton("✅ 确认入库", { vm.submitInbound() }, height = 60, fontSize = 20)
@@ -276,6 +276,6 @@ fun InOkScreen(vm: WmsViewModel) {
         if (ui.backfill) "补录成功" else "入库成功",
         line1,
         line2.ifEmpty { null },
-        if (ui.offline) WmsColors.Amber else WmsColors.Green
+        if (ui.offline) WmsColors.Warning else WmsColors.Success
     )
 }

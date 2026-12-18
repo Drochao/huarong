@@ -60,8 +60,8 @@ fun StocktakeTypeScreen(vm: WmsViewModel) {
             SummaryRow("本库位系统数量", "${cell?.ctns ?: 0} 箱 / ${String.format("%.1f", cell?.cbm ?: 0.0)} 方")
             SummaryRow("批次合计", "${item.ctns} 箱 / ${String.format("%.1f", item.cbm)} 方")
         }
-        BigChoice("数量不符", "录入本库位实盘箱数", WmsColors.Blue) { vm.setStBadType(key, "qty") }
-        BigChoice("位置不符", "这批货实际在哪个库位", Color(0xFF1D5FBF)) { vm.setStBadType(key, "slot") }
+        BigChoice("数量不符", "录入本库位实盘箱数", WmsColors.Brand) { vm.setStBadType(key, "qty") }
+        BigChoice("位置不符", "这批货实际在哪个库位", WmsColors.Accent) { vm.setStBadType(key, "slot") }
     }
 }
 
@@ -161,8 +161,8 @@ fun StocktakeSlotScreen(vm: WmsViewModel) {
                             Modifier
                                 .weight(1f)
                                 .height(84.dp)
-                                .background(if (on) Color(0xFFF2FBF6) else Color.White, RoundedCornerShape(14.dp))
-                                .border(2.dp, if (on) WmsColors.Green else WmsColors.Line, RoundedCornerShape(14.dp))
+                                .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(14.dp))
+                                .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(14.dp))
                                 .clickable { vm.pickStSlot(s.code) }
                                 .padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -192,6 +192,6 @@ fun StocktakeOkScreen(vm: WmsViewModel) {
         Warehouse.whName(r.wh) + " · 共 " + r.n + " 项" +
             if (r.bad > 0) "，${r.bad} 项差异已提交" else "，全部正常",
         "本仓已解锁出库，办公室可在后台查看盘点记录",
-        if (r.bad > 0) Color(0xFFA56800) else WmsColors.Green
+        if (r.bad > 0) WmsColors.Warning else WmsColors.Success
     )
 }

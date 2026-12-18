@@ -97,11 +97,11 @@ fun OutConfirmScreen(vm: WmsViewModel) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFF7F9FB), RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(12.dp))
+                        .background(WmsColors.ScreenBg, RoundedCornerShape(12.dp))
+                        .border(1.dp, WmsColors.Line, RoundedCornerShape(12.dp))
                         .padding(horizontal = 14.dp, vertical = 11.dp)
                 ) {
-                    Text("本次出库数量", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+                    Text("本次出库数量", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
                     Text("箱数与方数分别填写，互不换算", fontSize = 10.5.sp, color = WmsColors.Muted)
                     Spacer(Modifier.height(7.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -117,7 +117,7 @@ fun OutConfirmScreen(vm: WmsViewModel) {
                         if (part) "剩余 ${total - n} 箱 / ${Warehouse.num(restCbm)} 方退回库存，按原批次继续计租"
                         else "整批出库，出库后该批次关闭",
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        color = if (part) WmsColors.Amber else WmsColors.Dim
+                        color = if (part) WmsColors.Warning else WmsColors.Dim
                     )
                     Spacer(Modifier.height(4.dp))
                     SoftButton("整批出库", { vm.allOut() }, fontSize = 12)
@@ -125,29 +125,29 @@ fun OutConfirmScreen(vm: WmsViewModel) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFEEF4FF), RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0xFFCFE0F8), RoundedCornerShape(12.dp))
+                        .background(WmsColors.BrandSoft, RoundedCornerShape(12.dp))
+                        .border(1.dp, WmsColors.BrandLine, RoundedCornerShape(12.dp))
                         .padding(horizontal = 16.dp, vertical = 13.dp)
                 ) {
-                    Text("本次结算（预估）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3F5B7D))
-                    SettleRow("仓租", Warehouse.money(rent), Color(0xFF3F5B7D))
-                    SettleRow("未付杂费（${unpaidCount} 笔）", Warehouse.money(unpaidAmt), if (unpaidAmt > 0) WmsColors.Amber else Color(0xFF6D86A3))
+                    Text("本次结算（预估）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
+                    SettleRow("仓租", Warehouse.money(rent), WmsColors.Brand)
+                    SettleRow("未付杂费（${unpaidCount} 笔）", Warehouse.money(unpaidAmt), if (unpaidAmt > 0) WmsColors.Warning else WmsColors.Muted)
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Text("应收合计", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Blue)
+                        Text("应收合计", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
                         Spacer(Modifier.weight(1f))
-                        Text(Warehouse.money(rent + unpaidAmt), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Blue)
+                        Text(Warehouse.money(rent + unpaidAmt), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
                     }
                     Text(
                         "${k.billDays} 天 × ${Warehouse.num(outCbm)} 方 × ¥${String.format("%.2f", rate.price)}（${rate.name}）" +
                             if (part) " · 剩余量不重新起算" else "",
-                        fontSize = 11.5.sp, color = Color(0xFF6D86A3)
+                        fontSize = 11.5.sp, color = WmsColors.Muted
                     )
                 }
                 PrimaryButton(
                     "🚚 确认出库" + if (part) "（部分）" else "",
                     { vm.submitOutbound() },
-                    color = WmsColors.Blue, height = 68, fontSize = 20
+                    color = WmsColors.Brand, height = 68, fontSize = 20
                 )
             }
         }
@@ -161,10 +161,10 @@ private fun RateBlock(rates: List<com.huarong.wms.data.Rate>, rate: com.huarong.
             Modifier
                 .fillMaxWidth()
                 .background(Color.White, RoundedCornerShape(12.dp))
-                .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(12.dp))
+                .border(1.dp, WmsColors.Line, RoundedCornerShape(12.dp))
                 .padding(horizontal = 14.dp, vertical = 11.dp)
         ) {
-            Text("计费方式", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+            Text("计费方式", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
             Text("按实际提货方式选择，选定后写入单据", fontSize = 10.5.sp, color = WmsColors.Muted)
             Spacer(Modifier.height(7.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,8 +173,8 @@ private fun RateBlock(rates: List<com.huarong.wms.data.Rate>, rate: com.huarong.
                     Column(
                         Modifier
                             .weight(1f)
-                            .background(if (on) Color(0xFFEEF4FF) else Color.White, RoundedCornerShape(10.dp))
-                            .border(2.dp, if (on) WmsColors.Blue else WmsColors.Line, RoundedCornerShape(10.dp))
+                            .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(10.dp))
+                            .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(10.dp))
                             .clickable { onPick(r.id) }
                             .padding(horizontal = 11.dp, vertical = 8.dp)
                     ) {
@@ -184,9 +184,9 @@ private fun RateBlock(rates: List<com.huarong.wms.data.Rate>, rate: com.huarong.
                         )
                         Text(
                             "¥${String.format("%.2f", r.price)} / 方 / 天 · 免租 ${r.free} 天",
-                            fontSize = 12.sp, color = if (on) WmsColors.Blue else WmsColors.Dim
+                            fontSize = 12.sp, color = if (on) WmsColors.Brand else WmsColors.Dim
                         )
-                        if (on) Text("✓ 已选", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Blue)
+                        if (on) Text("✓ 已选", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
                     }
                 }
             }
@@ -196,7 +196,7 @@ private fun RateBlock(rates: List<com.huarong.wms.data.Rate>, rate: com.huarong.
             Modifier
                 .fillMaxWidth()
                 .background(Color.White, RoundedCornerShape(12.dp))
-                .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(12.dp))
+                .border(1.dp, WmsColors.Line, RoundedCornerShape(12.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Text(

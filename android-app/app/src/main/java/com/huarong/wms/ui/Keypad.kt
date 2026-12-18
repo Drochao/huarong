@@ -69,7 +69,7 @@ fun NumberKeypad(
                 Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(WmsColors.Ink, RoundedCornerShape(10.dp))
+                    .background(WmsColors.Brand, RoundedCornerShape(10.dp))
                     .clickable { onWide() },
                 contentAlignment = Alignment.Center
             ) {
@@ -93,10 +93,10 @@ fun QuantityField(
             Modifier
                 .fillMaxWidth()
                 .height(62.dp)
-                .background(if (active) Color(0xFFF4F8FF) else Color.White, RoundedCornerShape(11.dp))
+                .background(if (active) WmsColors.BrandSoft else Color.White, RoundedCornerShape(11.dp))
                 .border(
                     (if (active) 2 else 2).dp,
-                    if (active) WmsColors.Blue else WmsColors.Line,
+                    if (active) WmsColors.Brand else WmsColors.Line,
                     RoundedCornerShape(11.dp)
                 )
                 .clickable { onClick() }

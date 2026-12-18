@@ -102,7 +102,7 @@ fun InItemScreen(vm: WmsViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Badge(ui.product, WmsColors.SoftGreen, WmsColors.Green)
+                        Badge(ui.product, WmsColors.BrandSoft, WmsColors.Brand)
                         Spacer(Modifier.width(10.dp))
                         SoftButton("换一个", { vm.pickProduct(null) }, fontSize = 13)
                     }
@@ -153,13 +153,13 @@ fun BackfillDateRow(vm: WmsViewModel) {
                 Column(
                     Modifier
                         .weight(1f)
-                        .background(if (on) Color(0xFFE9F0FC) else Color.White, RoundedCornerShape(10.dp))
-                        .border(2.dp, if (on) WmsColors.Blue else WmsColors.Line, RoundedCornerShape(10.dp))
+                        .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(10.dp))
+                        .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(10.dp))
                         .clickable { vm.setInDate(date) }
                         .padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = if (on) WmsColors.Blue else Color(0xFF3C4553))
+                    Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = if (on) WmsColors.Brand else WmsColors.Dim)
                     Text(short, fontSize = 11.sp, color = WmsColors.Muted)
                 }
             }

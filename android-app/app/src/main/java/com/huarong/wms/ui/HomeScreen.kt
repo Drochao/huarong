@@ -49,12 +49,12 @@ fun HomeScreen(vm: WmsViewModel) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFFDF3E0), RoundedCornerShape(9.dp))
+                    .background(WmsColors.WarningSoft, RoundedCornerShape(9.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
                     "离线中 · ${ui.pending} 笔待上传，联网后自动上传",
-                    fontSize = 13.sp, color = Color(0xFF8A5B00)
+                    fontSize = 13.sp, color = WmsColors.Warning
                 )
             }
         } else {
@@ -65,8 +65,8 @@ fun HomeScreen(vm: WmsViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            BigAction("📦", "入库", WmsColors.Green, Modifier.weight(1f)) { vm.startInbound(false) }
-            BigAction("🚚", "出库", WmsColors.Blue, Modifier.weight(1f)) { vm.startOutbound() }
+            BigAction("📦", "入库", WmsColors.Brand, Modifier.weight(1f)) { vm.startInbound(false) }
+            BigAction("🚚", "出库", WmsColors.Accent, Modifier.weight(1f)) { vm.startOutbound() }
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

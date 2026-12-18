@@ -68,7 +68,7 @@ fun VoidPwdScreen(vm: WmsViewModel) {
         if (ui.pwdError) {
             Text(
                 "密码不对，再试一次",
-                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Red,
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Danger,
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
             )
         }
@@ -163,5 +163,5 @@ fun VoidOkScreen(vm: WmsViewModel) {
         delay(2000)
         if (vm.ui.page == Page.VOID_OK) vm.goHome()
     }
-    OkPage("✓", "已作废", vm.ui.lastVoidMsg, null, Color(0xFF5B6675))
+    OkPage("✓", "已作废", vm.ui.lastVoidMsg, null, WmsColors.Muted)
 }

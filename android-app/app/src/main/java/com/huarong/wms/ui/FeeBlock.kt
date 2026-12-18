@@ -38,11 +38,11 @@ fun FeeBlock(
         Modifier
             .fillMaxWidth()
             .background(Color.White, RoundedCornerShape(12.dp))
-            .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(12.dp))
+            .border(1.dp, WmsColors.Line, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("现场杂费", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5F7183))
+            Text("现场杂费", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
             Text(" · 可不填", fontSize = 12.sp, color = WmsColors.Muted)
             Box(Modifier.weight(1f))
             Text("未付随仓租结算", fontSize = 11.sp, color = WmsColors.Muted)
@@ -58,15 +58,15 @@ fun FeeBlock(
                 val on = fees.any { it.item == cat.first }
                 Box(
                     Modifier
-                        .background(if (on) Color(0xFFE8F5EE) else Color.White, RoundedCornerShape(20.dp))
-                        .border(1.dp, if (on) WmsColors.Green else WmsColors.Line, RoundedCornerShape(20.dp))
+                        .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(20.dp))
+                        .border(1.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(20.dp))
                         .clickable { onAdd(idx) }
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         (if (on) "✓ " else "+ ") + cat.first,
                         fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
-                        color = if (on) Color(0xFF0F6B4F) else Color(0xFF2B3644)
+                        color = if (on) WmsColors.Brand else WmsColors.Dim
                     )
                 }
             }
@@ -79,7 +79,7 @@ fun FeeBlock(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        fee.item, fontSize = 12.5.sp, color = Color(0xFF2B3644),
+                        fee.item, fontSize = 12.5.sp, color = WmsColors.Ink,
                         modifier = Modifier.weight(1f), maxLines = 1
                     )
                     Text("¥", fontSize = 12.sp, color = WmsColors.Dim)
@@ -92,12 +92,12 @@ fun FeeBlock(
                     Box(
                         Modifier
                             .background(
-                                if (fee.paid) Color(0xFFE8F5EE) else Color(0xFFFDF3E0),
+                                if (fee.paid) WmsColors.SuccessSoft else WmsColors.WarningSoft,
                                 RoundedCornerShape(6.dp)
                             )
                             .border(
                                 1.dp,
-                                if (fee.paid) WmsColors.Green else Color(0xFFE0B07A),
+                                if (fee.paid) WmsColors.Success else WmsColors.Warning,
                                 RoundedCornerShape(6.dp)
                             )
                             .clickable { onTogglePaid(idx) }
@@ -106,7 +106,7 @@ fun FeeBlock(
                         Text(
                             if (fee.paid) "已付" else "未付",
                             fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
-                            color = if (fee.paid) Color(0xFF0F6B4F) else Color(0xFFA56800)
+                            color = if (fee.paid) WmsColors.Success else WmsColors.Warning
                         )
                     }
                     Box(
@@ -114,7 +114,7 @@ fun FeeBlock(
                             .clickable { onDelete(idx) }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text("×", fontSize = 15.sp, color = Color(0xFFA0AAB6))
+                        Text("×", fontSize = 15.sp, color = WmsColors.Muted)
                     }
                 }
             }
@@ -125,7 +125,7 @@ fun FeeBlock(
                 Text(
                     "杂费合计 " + Warehouse.money(total) +
                         if (unpaid > 0) " · 未付 " + Warehouse.money(unpaid) else " · 全部已付",
-                    fontSize = 12.sp, color = Color(0xFF5F7183)
+                    fontSize = 12.sp, color = WmsColors.Muted
                 )
             }
         }

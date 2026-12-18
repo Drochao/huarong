@@ -97,7 +97,7 @@ fun OutListScreen(vm: WmsViewModel) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.product, fontSize = 17.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
                                 Spacer(Modifier.weight(1f))
-                                Text("${k.days} 天", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Red)
+                                Text("${k.days} 天", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
                             }
                             Spacer(Modifier.height(5.dp))
                             Row(Modifier.fillMaxWidth()) {
@@ -124,7 +124,7 @@ fun OutListScreen(vm: WmsViewModel) {
 fun OutOkScreen(vm: WmsViewModel) {
     val o = vm.ui.lastOut
     if (o == null) {
-        OkPage("✓", "出库成功", "", null, if (vm.ui.offline) WmsColors.Amber else WmsColors.Green)
+        OkPage("✓", "出库成功", "", null, if (vm.ui.offline) WmsColors.Warning else WmsColors.Success)
         return
     }
     val cust = Warehouse.customer(o.custId)
@@ -140,6 +140,6 @@ fun OutOkScreen(vm: WmsViewModel) {
         "✓",
         if (o.part) "已部分出库" else "出库成功",
         line1, line2,
-        if (vm.ui.offline) WmsColors.Amber else WmsColors.Green
+        if (vm.ui.offline) WmsColors.Warning else WmsColors.Success
     )
 }
