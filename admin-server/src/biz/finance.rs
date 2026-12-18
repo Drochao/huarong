@@ -1630,6 +1630,29 @@ pub async fn report_detail(
 
 /// 一行 = 一个批次。进仓量取批次原始量，出仓量按该批次有效出库子行聚合，
 /// 在库 = 进仓 − 已出 − 部分转出（作废单与作废批次都不计）。
+/// 批次下的一笔有效出库，用于「笔数」点开的流水弹窗。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryOutbound {
+    pub out_no: String,
+    pub out_at: String,
+    pub boxes: i64,
+    pub volume_cbm: f64,
+    pub charge_days: i64,
+    pub rent: f64,
+}
+
+#[derive(Debug, FromRow)]
+struct InventoryOutboundRow {
+    batch_id: i64,
+    out_no: String,
+    out_at: String,
+    boxes: i64,
+    volume_cbm: f64,
+    charge_days: i64,
+    rent: f64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InventoryReportRow {
@@ -1649,6 +1672,8 @@ pub struct InventoryReportRow {
     /// 最后一次有效出库日期；在库批次仍有历史出库时也会返回。
     pub last_out_at: Option<String>,
     pub outbound_count: i64,
+    /// 逐笔有效出库明细，顺序按出库日期。
+    pub outbounds: Vec<InventoryOutbound>,
     pub out_boxes: i64,
     pub out_cbm: f64,
     pub stock_boxes: i64,
@@ -1816,6 +1841,34 @@ pub async fn inventory_report(
         .fetch_all(&state.pool)
         .await?;
 
+    // 出仓笔数的流水明细：口径与聚合一致（仅 confirmed、出库日不晚于账期截止日）。
+    let outbound_rows = sqlx::query_as::<_, InventoryOutboundRow>(
+        "SELECT o.batch_id, o.out_no, o.out_at, o.boxes, \
+         CAST(o.volume_cbm AS REAL) AS volume_cbm, o.charge_days, CAST(o.rent AS REAL) AS rent \
+         FROM biz_outbound o JOIN biz_batch b ON b.id = o.batch_id \
+         WHERE o.status = 'confirmed' AND o.out_at <= ? AND b.status = 'confirmed' \
+           AND b.customer_id = COALESCE(?, b.customer_id) \
+         ORDER BY o.out_at, o.id",
+    )
+    .bind(&as_of)
+    .bind(query.customer_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut outbound_map: HashMap<i64, Vec<InventoryOutbound>> = HashMap::new();
+    for line in outbound_rows {
+        outbound_map
+            .entry(line.batch_id)
+            .or_default()
+            .push(InventoryOutbound {
+                out_no: line.out_no,
+                out_at: line.out_at,
+                boxes: line.boxes,
+                volume_cbm: domain::round3(line.volume_cbm.max(0.0)),
+                charge_days: line.charge_days.max(0),
+                rent: domain::round2(line.rent),
+            });
+    }
+
     let capacities: Vec<(i64, String, String, f64)> = sqlx::query_as(
         "SELECT w.id, w.code, w.name, CAST(COALESCE(SUM(s.capacity_cbm), 0.0) AS REAL) \
          FROM biz_warehouse w LEFT JOIN biz_slot s ON s.warehouse_id = w.id \
@@ -1882,7 +1935,9 @@ pub async fn inventory_report(
         } else {
             domain::round2(row.out_rent)
         };
-        let overdue = live && days > 30;
+        // 原型口径：超时按计费天数（已扣客户免租）判定，而不是在库自然天。
+        let overdue = live && charge_days > 30;
+        let outbounds = outbound_map.remove(&row.batch_id).unwrap_or_default();
 
         items.push(InventoryReportRow {
             batch_id: row.batch_id,
@@ -1900,6 +1955,7 @@ pub async fn inventory_report(
             in_cbm,
             last_out_at: row.last_out_at,
             outbound_count: row.outbound_count,
+            outbounds,
             out_boxes,
             out_cbm,
             stock_boxes,

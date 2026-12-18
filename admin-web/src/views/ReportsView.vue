@@ -67,7 +67,7 @@
         </button>
       </div>
       <span class="grow" />
-      <span class="note">共 {{ totals.count }} 笔 · 截至 {{ report.asOf || '—' }}</span>
+      <span class="note">点击表头排序：升序 → 降序 → 取消 · 共 {{ totals.count }} 笔 · 截至 {{ report.asOf || '—' }}</span>
       <el-button :disabled="!rows.length" @click="exportCsv">导出 CSV</el-button>
       <el-button type="primary" @click="openSettlement">结算单预览</el-button>
     </div>
@@ -99,19 +99,75 @@
                 <th colspan="4" class="grp g-st">实 时 库 存</th>
               </tr>
               <tr>
-                <th>进仓日期</th>
+                <th
+                  class="sortable"
+                  :class="sortClass('inboundAt')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('inboundAt')"
+                >
+                  进仓日期<span class="sort-arrow">{{ arrow('inboundAt') }}</span>
+                </th>
                 <th>品名</th>
                 <th>柜号</th>
-                <th class="num">箱数</th>
-                <th class="num">体积</th>
-                <th>出仓日期</th>
+                <th
+                  class="num sortable"
+                  :class="sortClass('inBoxes')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('inBoxes')"
+                >
+                  箱数<span class="sort-arrow">{{ arrow('inBoxes') }}</span>
+                </th>
+                <th
+                  class="num sortable"
+                  :class="sortClass('inCbm')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('inCbm')"
+                >
+                  体积<span class="sort-arrow">{{ arrow('inCbm') }}</span>
+                </th>
+                <th
+                  class="sortable"
+                  :class="sortClass('lastOutAt')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('lastOutAt')"
+                >
+                  出仓日期<span class="sort-arrow">{{ arrow('lastOutAt') }}</span>
+                </th>
                 <th class="num">笔数</th>
                 <th class="num">箱数</th>
                 <th class="num">体积</th>
-                <th class="num">箱数</th>
-                <th class="num">体积</th>
-                <th class="num">超时天</th>
-                <th class="num">仓租</th>
+                <th
+                  class="num sortable"
+                  :class="sortClass('stockBoxes')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('stockBoxes')"
+                >
+                  箱数<span class="sort-arrow">{{ arrow('stockBoxes') }}</span>
+                </th>
+                <th
+                  class="num sortable"
+                  :class="sortClass('stockCbm')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('stockCbm')"
+                >
+                  体积<span class="sort-arrow">{{ arrow('stockCbm') }}</span>
+                </th>
+                <th
+                  class="num sortable"
+                  :class="sortClass('chargeDays')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('chargeDays')"
+                >
+                  超时天<span class="sort-arrow">{{ arrow('chargeDays') }}</span>
+                </th>
+                <th
+                  class="num sortable"
+                  :class="sortClass('rent')"
+                  title="点击排序：升序 → 降序 → 取消"
+                  @click="toggleSort('rent')"
+                >
+                  仓租<span class="sort-arrow">{{ arrow('rent') }}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -137,7 +193,16 @@
                   {{ row.lastOutAt || '—' }}
                 </td>
                 <td class="num" :class="{ muted: !row.outboundCount }">
-                  {{ row.outboundCount }}
+                  <button
+                    v-if="row.outboundCount"
+                    type="button"
+                    class="flow-btn"
+                    :title="`查看 ${row.batchNo} 的出库流水`"
+                    @click="openFlow(row)"
+                  >
+                    {{ row.outboundCount }} 笔
+                  </button>
+                  <template v-else>0</template>
                 </td>
                 <td class="num" :class="{ muted: !row.outboundCount }">
                   {{ boxText(row.outBoxes) }}
@@ -148,8 +213,8 @@
                 <td class="num">{{ boxText(row.stockBoxes) }}</td>
                 <td class="num">{{ volText(row.stockCbm) }}</td>
                 <td class="num">
-                  <span v-if="row.overdue" class="pill bad">{{ row.days }}</span>
-                  <template v-else>{{ row.days }}</template>
+                  <span v-if="row.overdue" class="pill bad">{{ row.chargeDays }}</span>
+                  <template v-else>{{ row.chargeDays }}</template>
                 </td>
                 <td class="num"><b class="amount">{{ money(row.rent) }}</b></td>
               </tr>
@@ -272,9 +337,55 @@
 
     <p class="report-note">
       在库 = 进仓 − 已出（作废不计），部分转仓按转出扣减；在库天数 = 账期末
-      {{ report.asOf || '—' }} − 进仓日期，超时 &gt; 30 天按在库天数判定。仓租 =
-      max(0, 在库天数 − 免租天数) × 在库体积 × 客户单价；已出仓行取出口时锁定的仓租，出库后不再变动。
+      {{ report.asOf || '—' }} − 进仓日期。超时天 = 在库天数 − 客户免租天数（即计费天数）：
+      在库行截止到账期末，已出仓行截止到出库日期；超时 &gt; 30 天按超时天判定。
+      仓租 = 超时天 × 在库体积 × 客户单价；已出仓行取出口时锁定的仓租，出库后不再变动。
     </p>
+
+    <el-dialog
+      v-model="flowVisible"
+      :title="flowTitle"
+      width="760px"
+      top="8vh"
+      class="flow-dialog"
+    >
+      <div v-if="flowRow" class="flow">
+        <p class="flow-meta">
+          {{ flowRow.customerName }} · {{ flowRow.productName }} · 进仓 {{ flowRow.inboundAt }} ·
+          进仓 {{ boxText(flowRow.inBoxes) }} 箱 / {{ volText(flowRow.inCbm) }} 方 · 当前剩余
+          {{ boxText(flowRow.stockBoxes) }} 箱 / {{ volText(flowRow.stockCbm) }} 方
+        </p>
+        <table class="report-sum-table flow-table">
+          <thead>
+            <tr>
+              <th>出库单</th>
+              <th>日期</th>
+              <th class="num">箱数</th>
+              <th class="num">方数</th>
+              <th class="num">计费天数</th>
+              <th class="num">锁定仓租</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="line in flowRow.outbounds" :key="line.outNo">
+              <td class="mono">{{ line.outNo }}</td>
+              <td class="mono">{{ line.outAt }}</td>
+              <td class="num">{{ boxText(line.boxes) }}</td>
+              <td class="num">{{ volText(line.volumeCbm) }}</td>
+              <td class="num">{{ line.chargeDays }}</td>
+              <td class="num">{{ money(line.rent) }}</td>
+            </tr>
+            <tr v-if="!flowRow.outbounds.length">
+              <td colspan="6"><div class="empty">该批次暂无有效出库</div></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="flow-total">
+          累计出库 <b>{{ flowTotals.count }}</b> 笔 · <b>{{ boxText(flowTotals.boxes) }}</b> 箱 /
+          <b>{{ volText(flowTotals.cbm) }}</b> 方 · 锁定仓租 <b>{{ money(flowTotals.rent) }}</b>
+        </p>
+      </div>
+    </el-dialog>
 
     <el-dialog v-model="settlementVisible" title="结算单预览" width="960px" top="4vh" class="settle-dialog">
       <div class="settle-filters no-print">
@@ -442,6 +553,7 @@ import {
   listCustomers,
   type Customer,
   type InventoryReport,
+  type InventoryReportRow,
   type InventoryWarehouseSummary,
   type Settlement
 } from '../api/business'
@@ -492,7 +604,90 @@ const filters = reactive<{ customerId: number | undefined; status: string }>({
 
 const customers = ref<Customer[]>([])
 
-const rows = computed(() => report.value.items)
+/** 可排序列与原型一致：升序 → 降序 → 取消。 */
+const sortKey = ref('')
+const sortDir = ref<1 | -1>(1)
+
+const rows = computed(() => {
+  const items = report.value.items
+  const key = sortKey.value
+  if (!key) return items
+  const dir = sortDir.value
+  return [...items].sort((a, b) => {
+    const av = sortValue(a, key)
+    const bv = sortValue(b, key)
+    if (av < bv) return -dir
+    if (av > bv) return dir
+    return 0
+  })
+})
+
+function sortValue(row: InventoryReportRow, key: string): string | number {
+  switch (key) {
+    case 'inBoxes':
+      return row.inBoxes
+    case 'inCbm':
+      return row.inCbm
+    case 'lastOutAt':
+      return row.lastOutAt || ''
+    case 'stockBoxes':
+      return row.status === 'in' ? row.stockBoxes : 0
+    case 'stockCbm':
+      return row.status === 'in' ? row.stockCbm : 0
+    case 'chargeDays':
+      return row.chargeDays
+    case 'rent':
+      return row.rent
+    default:
+      return row.inboundAt
+  }
+}
+
+function toggleSort(key: string) {
+  if (sortKey.value !== key) {
+    sortKey.value = key
+    sortDir.value = 1
+    return
+  }
+  if (sortDir.value === 1) {
+    sortDir.value = -1
+    return
+  }
+  sortKey.value = ''
+  sortDir.value = 1
+}
+
+function sortClass(key: string): Record<string, boolean> {
+  const on = sortKey.value === key
+  return { 'is-sorted': on, 'is-desc': on && sortDir.value === -1 }
+}
+
+function arrow(key: string): string {
+  if (sortKey.value !== key) return '⇅'
+  return sortDir.value === 1 ? '▲' : '▼'
+}
+
+const flowVisible = ref(false)
+const flowRow = ref<InventoryReportRow | null>(null)
+const flowTitle = computed(() =>
+  flowRow.value ? `批次 ${flowRow.value.batchNo} · 出库流水` : '出库流水'
+)
+const flowTotals = computed(() => {
+  const list = flowRow.value?.outbounds ?? []
+  return {
+    count: list.length,
+    boxes: list.reduce((sum, line) => sum + line.boxes, 0),
+    cbm: list.reduce((sum, line) => sum + line.volumeCbm, 0),
+    rent: list.reduce((sum, line) => sum + line.rent, 0)
+  }
+})
+
+function openFlow(row: InventoryReportRow) {
+  if (!row.outboundCount) return
+  flowRow.value = row
+  flowVisible.value = true
+}
+
 const totals = computed(() => report.value.totals)
 const overdueShare = computed(() =>
   totals.value.liveCount
@@ -671,7 +866,7 @@ function exportCsv() {
         volText(row.outCbm),
         row.stockBoxes,
         volText(row.stockCbm),
-        row.days,
+        row.chargeDays,
         money(row.rent)
       ]
         .map(csvCell)
@@ -813,8 +1008,69 @@ onMounted(() => {
   color: var(--ink-3);
 }
 
-.report-table td.muted {
+.report-table tbody td.muted {
   color: var(--ink-3);
+}
+
+.report-table thead th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.report-table thead th.sortable:hover {
+  color: var(--brand);
+}
+
+.report-table thead th.is-sorted {
+  color: var(--brand);
+}
+
+.sort-arrow {
+  display: inline-block;
+  margin-left: 2px;
+  font-size: 10px;
+  opacity: 0.45;
+}
+
+.report-table thead th.is-sorted .sort-arrow {
+  opacity: 1;
+}
+
+.flow-btn {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.flow-btn:hover {
+  border-color: var(--brand);
+  background: rgba(31, 95, 208, 0.06);
+}
+
+.flow-meta {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.flow-table {
+  width: 100%;
+}
+
+.flow-total {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.flow-total b {
+  font-variant-numeric: tabular-nums;
 }
 
 .report-sum-grid {

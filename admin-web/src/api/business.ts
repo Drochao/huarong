@@ -947,6 +947,15 @@ export interface ReportRow {
 }
 
 /** 批次级在库明细：一行一个批次，出仓量由有效出库子行聚合。 */
+export interface InventoryOutbound {
+  outNo: string
+  outAt: string
+  boxes: number
+  volumeCbm: number
+  chargeDays: number
+  rent: number
+}
+
 export interface InventoryReportRow {
   batchId: number
   batchNo: string
@@ -963,6 +972,7 @@ export interface InventoryReportRow {
   inCbm: number
   lastOutAt: string | null
   outboundCount: number
+  outbounds: InventoryOutbound[]
   outBoxes: number
   outCbm: number
   stockBoxes: number

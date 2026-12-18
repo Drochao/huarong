@@ -368,6 +368,82 @@ async fn stock_equals_inbound_minus_outbound_and_totals_match_details() {
     assert_eq!(out_only["totals"]["count"], 0, "{out_only}");
 }
 
+/// 超时按原型口径「计费天数（已扣免租）> 30」判定，而非自然在库天数。
+#[tokio::test]
+async fn overdue_uses_charge_days_after_free_days() {
+    let ctx = Ctx::new().await;
+    let fixture = fixtures(&ctx, "C008", "辛客户", 5, 1.0).await;
+    // 在库 33 天 − 免租 5 天 = 计费 28 天 → 不算超时。
+    let within = inbound(&ctx, &fixture, 10, 10.0, "2025-12-29").await;
+    // 在库 36 天 − 免租 5 天 = 计费 31 天 → 超时。
+    let late = inbound(&ctx, &fixture, 10, 10.0, "2025-12-26").await;
+
+    let body = report(&ctx, "month=2026-01").await;
+    assert_eq!(body["asOf"], "2026-01-31", "{body}");
+
+    let within_row = item(&body, within);
+    assert_eq!(within_row["days"], 33, "{within_row}");
+    assert_eq!(within_row["chargeDays"], 28, "{within_row}");
+    assert_eq!(
+        within_row["overdue"], false,
+        "在库天 > 30 但计费天 ≤ 30 不算超时: {within_row}"
+    );
+    assert!(close(num(&within_row["rent"]), 280.0), "{within_row}");
+
+    let late_row = item(&body, late);
+    assert_eq!(late_row["days"], 36, "{late_row}");
+    assert_eq!(late_row["chargeDays"], 31, "{late_row}");
+    assert_eq!(late_row["overdue"], true, "{late_row}");
+
+    assert_eq!(body["totals"]["overdueCount"], 1, "{body}");
+    let late_only = report(&ctx, "month=2026-01&status=late").await;
+    let late_rows = late_only["items"].as_array().expect("items");
+    assert_eq!(late_rows.len(), 1, "{late_only}");
+    assert_eq!(late_rows[0]["batchId"], json!(late), "{late_only}");
+}
+
+/// 出仓笔数随行返回流水明细：仅有效出库、且出库日不晚于账期截止日。
+#[tokio::test]
+async fn outbound_flow_lines_match_report_scope() {
+    let ctx = Ctx::new().await;
+    let fixture = fixtures(&ctx, "C009", "壬客户", 0, 1.0).await;
+    let batch_id = inbound(&ctx, &fixture, 12, 12.0, "2026-02-01").await;
+    outbound(&ctx, batch_id, 3, 3.0, "2026-02-05").await;
+    outbound(&ctx, batch_id, 2, 2.0, "2026-02-10").await;
+    let voided = outbound(&ctx, batch_id, 1, 1.0, "2026-02-12").await;
+    let (status, _) = ctx
+        .post(
+            &format!("/api/v1/outbound/{voided}/void"),
+            json!({ "password": ADMIN_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // 账期后的出库不进 2 月流水。
+    outbound(&ctx, batch_id, 1, 1.0, "2026-03-02").await;
+
+    let body = report(&ctx, "month=2026-02").await;
+    let row = item(&body, batch_id);
+    let lines = row["outbounds"].as_array().expect("outbounds");
+    assert_eq!(lines.len(), 2, "作废与账期后出库都不计: {row}");
+    assert_eq!(row["outboundCount"], 2, "{row}");
+    assert_eq!(lines[0]["outAt"], "2026-02-05", "{row}");
+    assert_eq!(lines[0]["boxes"], 3, "{row}");
+    assert_eq!(lines[1]["outAt"], "2026-02-10", "{row}");
+    assert_eq!(lines[1]["boxes"], 2, "{row}");
+
+    let sum_boxes: i64 = lines
+        .iter()
+        .map(|line| line["boxes"].as_i64().unwrap_or(0))
+        .sum();
+    assert_eq!(sum_boxes, row["outBoxes"].as_i64().unwrap(), "{row}");
+
+    // 无出库的批次返回空数组而不是 null，前端弹窗可直接渲染。
+    let other = inbound(&ctx, &fixture, 1, 1.0, "2026-02-20").await;
+    let fresh = report(&ctx, "month=2026-02").await;
+    let fresh_row = item(&fresh, other);
+    assert_eq!(fresh_row["outbounds"].as_array().map(|list| list.len()), Some(0), "{fresh_row}");
+}
+
 /// 作废出库不计入已出与仓租；作废批次整行不出现。
 #[tokio::test]
 async fn void_outbound_and_void_batch_are_excluded() {
