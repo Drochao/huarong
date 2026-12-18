@@ -38,7 +38,7 @@ async fn main() -> anyhow::Result<()> {
     seed_fees(&pool, customers[0].id).await?;
     seed_devices(&pool, warehouses[0].id).await?;
 
-    println!("种子数据初始化完成：3 客户 / 6 品名 / 3 仓库 9 库位 / 4 入库 / 2 出库 / 2 杂费 / 2 设备。");
+    println!("种子数据初始化完成：3 客户 / 6 品名 / 3 仓库 9 库位 / 5 入库（含 1 条超时样本）/ 2 出库 / 2 杂费 / 2 设备。");
     println!("演示账号：admin / {}（管理员），clerk / clerk12345（文员，只读客户费率与品名）", config.admin_password);
     Ok(())
 }
@@ -202,11 +202,13 @@ async fn seed_batches(
     let today = Utc::now().date_naive();
 
     // (客户下标, 品名下标记, 仓库下标, 库位下标, 箱数, 体积, 入库天数前, 柜号)
-    let rows: [(usize, usize, usize, usize, i64, f64, i64, &str); 4] = [
+    // 末行是超时回归样本：远洋（免租 10 天）入库 45 天，计费天数 35 > 30，报表应判定超时。
+    let rows: [(usize, usize, usize, usize, i64, f64, i64, &str); 5] = [
         (0, 0, 0, 0, 20, 4.0, 20, "CONT-A101"),
         (1, 1, 1, 0, 60, 12.0, 12, "CONT-B202"),
         (2, 2, 2, 0, 80, 20.0, 6, "CONT-C303"),
         (0, 3, 0, 1, 30, 6.0, 2, "CONT-A102"),
+        (1, 4, 1, 1, 40, 8.0, 45, "CONT-B205"),
     ];
 
     let mut batches: Vec<(i64, i64, f64, f64, i64, String)> = Vec::new();

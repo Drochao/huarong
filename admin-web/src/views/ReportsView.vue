@@ -13,8 +13,8 @@
       </div>
       <div class="kpi">
         <div class="lb">在库应收仓租</div>
-        <div class="val">{{ money(totals.liveRent) }}<small>元</small></div>
-        <div class="sub">含已出仓累计 {{ money(totals.rent) }}</div>
+        <div class="val">{{ yuan(totals.liveRent) }}</div>
+        <div class="sub">含已出仓累计 {{ yuan(totals.rent) }}</div>
       </div>
       <div class="kpi">
         <div class="lb">超时（&gt;30 天）</div>
@@ -178,9 +178,19 @@
               >
                 <td><span class="wh-tag">{{ row.warehouseCode }}</span></td>
                 <td class="mono">{{ row.batchNo }}</td>
-                <td class="ellipsis" :title="row.customerName">{{ row.customerName }}</td>
-                <td class="alias ellipsis" :title="row.customerAlias || '—'">
-                  {{ row.customerAlias || '—' }}
+                <td class="ellipsis" :title="row.customerName">
+                  <el-tooltip :content="row.customerName" placement="top" :show-after="150">
+                    <span class="name-clip">{{ row.customerName }}</span>
+                  </el-tooltip>
+                </td>
+                <td class="alias ellipsis">
+                  <el-tooltip
+                    :content="row.customerAlias || '—'"
+                    placement="top"
+                    :show-after="150"
+                  >
+                    <span class="name-clip">{{ row.customerAlias || '—' }}</span>
+                  </el-tooltip>
                 </td>
                 <td class="mono">{{ row.inboundAt }}</td>
                 <td class="ellipsis" :title="row.productName">{{ row.productName }}</td>
@@ -216,7 +226,7 @@
                   <span v-if="row.overdue" class="pill bad">{{ row.chargeDays }}</span>
                   <template v-else>{{ row.chargeDays }}</template>
                 </td>
-                <td class="num"><b class="amount">{{ money(row.rent) }}</b></td>
+                <td class="num"><b class="amount">{{ yuan(row.rent) }}</b></td>
               </tr>
               <tr v-if="!rows.length && !loading">
                 <td colspan="17">
@@ -239,7 +249,7 @@
                 <td class="num">{{ boxText(totals.stockBoxes) }}</td>
                 <td class="num">{{ volText(totals.stockCbm) }}</td>
                 <td></td>
-                <td class="num">{{ money(totals.rent) }}</td>
+                <td class="num">{{ yuan(totals.rent) }}</td>
               </tr>
             </tfoot>
           </table>
@@ -284,7 +294,7 @@
                         {{ capacityPercent(item) }}% / {{ Math.round(item.capacityCbm) }}
                       </span>
                     </td>
-                    <td class="num"><b>{{ money(item.liveRent) }}</b></td>
+                    <td class="num"><b>{{ yuan(item.liveRent) }}</b></td>
                   </tr>
                 </template>
               </tbody>
@@ -316,7 +326,11 @@
                 </tr>
                 <template v-else>
                   <tr v-for="item in report.customers" :key="item.customerId">
-                    <td class="ellipsis" :title="item.customerName">{{ item.customerName }}</td>
+                    <td class="ellipsis">
+                      <el-tooltip :content="item.customerName" placement="top" :show-after="150">
+                        <span class="name-clip">{{ item.customerName }}</span>
+                      </el-tooltip>
+                    </td>
                     <td class="num">{{ item.liveCount }}</td>
                     <td class="num">{{ volText(item.liveCbm) }} 方</td>
                     <td>
@@ -325,7 +339,7 @@
                       </div>
                       <span class="bar-note">{{ sharePercent(item.liveCbm, totals.stockCbm) }}%</span>
                     </td>
-                    <td class="num"><b>{{ money(item.liveRent) }}</b></td>
+                    <td class="num"><b>{{ yuan(item.liveRent) }}</b></td>
                   </tr>
                 </template>
               </tbody>
@@ -373,7 +387,7 @@
               <td class="num">{{ boxText(line.boxes) }}</td>
               <td class="num">{{ volText(line.volumeCbm) }}</td>
               <td class="num">{{ line.chargeDays }}</td>
-              <td class="num">{{ money(line.rent) }}</td>
+              <td class="num">{{ yuan(line.rent) }}</td>
             </tr>
             <tr v-if="!flowRow.outbounds.length">
               <td colspan="6"><div class="empty">该批次暂无有效出库</div></td>
@@ -382,7 +396,7 @@
         </table>
         <p class="flow-total">
           累计出库 <b>{{ flowTotals.count }}</b> 笔 · <b>{{ boxText(flowTotals.boxes) }}</b> 箱 /
-          <b>{{ volText(flowTotals.cbm) }}</b> 方 · 锁定仓租 <b>{{ money(flowTotals.rent) }}</b>
+          <b>{{ volText(flowTotals.cbm) }}</b> 方 · 锁定仓租 <b>{{ yuan(flowTotals.rent) }}</b>
         </p>
       </div>
     </el-dialog>
@@ -604,9 +618,9 @@ const filters = reactive<{ customerId: number | undefined; status: string }>({
 
 const customers = ref<Customer[]>([])
 
-/** 可排序列与原型一致：升序 → 降序 → 取消。 */
-const sortKey = ref('')
-const sortDir = ref<1 | -1>(1)
+/** 可排序列与原型一致：升序 → 降序 → 取消；默认按进仓日期倒序。 */
+const sortKey = ref('inboundAt')
+const sortDir = ref<1 | -1>(-1)
 
 const rows = computed(() => {
   const items = report.value.items
@@ -718,6 +732,13 @@ const settleChargeDays = computed(
 
 function boxText(value: number | null | undefined): string {
   return Number(value ?? 0).toLocaleString('zh-CN')
+}
+
+/** 金额统一 ¥ + 千分位 + 两位小数（仅展示层）。 */
+function yuan(value: number | null | undefined): string {
+  const n = Number(value ?? 0)
+  const safe = Number.isFinite(n) ? n : 0
+  return `¥${safe.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function volText(value: number | null | undefined): string {
@@ -925,6 +946,18 @@ onMounted(() => {
   width: 100%;
 }
 
+/* 指标卡：≥1200 一行四张；1024 等窄屏收成 2×2，避免 3+1 折行。 */
+.report-page .kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1200px) {
+  .report-page .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .kpi .sub.is-down {
   color: var(--danger);
 }
@@ -964,15 +997,35 @@ onMounted(() => {
 }
 
 .report-table thead th.g-in {
-  color: #1f5fd0;
+  background: #e9f6ef;
+  color: #137a4b;
 }
 
 .report-table thead th.g-out {
-  color: #0f7a5a;
+  background: #eaf1fc;
+  color: #1d5fbf;
 }
 
 .report-table thead th.g-st {
-  color: #8a6417;
+  background: #fdf4e2;
+  color: #a56800;
+}
+
+/* 仓库徽标：绿色编号胶囊 */
+.report-page .wh-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(19, 122, 75, 0.2);
+  background: #e9f6ef;
+  color: #137a4b;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
 }
 
 .report-table .num {
@@ -1006,6 +1059,23 @@ onMounted(() => {
 
 .report-table .alias {
   color: var(--ink-3);
+}
+
+/* 长客户名截断 + tooltip */
+.name-clip {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-table .name-clip {
+  max-width: 100%;
+}
+
+.report-sum-table .name-clip {
+  max-width: 180px;
 }
 
 .report-table tbody td.muted {
