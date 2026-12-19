@@ -29,3 +29,7 @@ admin-web/dist/
 
 # 部署包产物（本地生成，不入库）
 deploy-output/
+
+# Android 端验证产物（APK / bundle 只走共享目录，不入库）
+delivery/**/apk/
+delivery/**/*.bundle

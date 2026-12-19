@@ -1,0 +1,4 @@
+GET /api/v1/customers?pageSize=100 -> HTTP 200
+GET /api/v1/products?pageSize=100 -> HTTP 200
+GET /api/v1/warehouses?pageSize=100 -> HTTP 200
+GET /api/v1/stock?pageSize=100 -> HTTP 200

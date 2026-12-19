@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -24,7 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,30 +133,108 @@ fun Badge(text: String, bg: Color = WmsColors.LineSoft, fg: Color = WmsColors.Mu
 }
 
 @Composable
-fun CustomerGrid(customers: List<Customer>, onPick: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        customers.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { c ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(104.dp)
-                            .background(Color.White, RoundedCornerShape(14.dp))
-                            .border(2.dp, WmsColors.Line, RoundedCornerShape(14.dp))
-                            .clickable { onPick(c.id) }
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column {
-                            Text(c.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
-                            Text(c.alias, fontSize = 13.5.sp, color = WmsColors.Dim)
+fun CustomerGrid(customers: List<Customer>, onPick: (Long) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 560.dp) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            customers.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { c ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(96.dp)
+                                .background(Color.White, RoundedCornerShape(14.dp))
+                                .border(2.dp, WmsColors.Line, RoundedCornerShape(14.dp))
+                                .clickable { onPick(c.id) }
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Column {
+                                Text(c.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
+                                Text(
+                                    listOf(c.alias, c.code).filter { it.isNotBlank() }.joinToString(" · "),
+                                    fontSize = 13.sp,
+                                    color = WmsColors.Dim
+                                )
+                            }
                         }
                     }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+    }
+}
+
+@Composable
+fun LabeledField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    password: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    Column(modifier) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+        Spacer(Modifier.height(5.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = WmsColors.Ink
+            ),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White, RoundedCornerShape(10.dp))
+                .border(2.dp, WmsColors.Line, RoundedCornerShape(10.dp))
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, fontSize = 15.sp, color = WmsColors.Muted)
+                    }
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun ErrorBanner(message: String?, onRetry: (() -> Unit)? = null) {
+    if (message.isNullOrBlank()) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(WmsColors.DangerSoft, RoundedCornerShape(10.dp))
+            .border(1.dp, WmsColors.Danger, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(message, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Danger, modifier = Modifier.weight(1f))
+        if (onRetry != null) {
+            Spacer(Modifier.width(8.dp))
+            SoftButton("重试", onRetry, bg = WmsColors.DangerSoft, fg = WmsColors.Danger, fontSize = 12)
+        }
+    }
+}
+
+@Composable
+fun EmptyHint(text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("—", fontSize = 30.sp, color = WmsColors.Muted)
+        Text(text, fontSize = 14.sp, color = WmsColors.Muted, textAlign = TextAlign.Center)
     }
 }
 
@@ -169,7 +254,7 @@ fun SummaryCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun ColumnScope.SummaryRow(label: String, value: String, note: String? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = 15.sp, color = WmsColors.Dim, modifier = Modifier.weight(1f))

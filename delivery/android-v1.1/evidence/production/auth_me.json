@@ -1,0 +1,1 @@
+{"user":{"id":2,"username":"clerk","displayName":"李倩","role":"clerk","permissions":["dashboard:view","stock:view","slot:view","slot:write","mark:view","mark:write","record:view","record:export","movement:view","movement:create","transfer:view","transfer:write","recon:view","recon:write","report:view","report:export","customer:view","salesperson:view","product:view"]}}

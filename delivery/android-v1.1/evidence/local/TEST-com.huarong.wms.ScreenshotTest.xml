@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.huarong.wms.ScreenshotTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T04:55:43" hostname="team-10-88ckz" time="9.338">
+  <properties/>
+  <testcase name="stock_portrait" classname="com.huarong.wms.ScreenshotTest" time="7.843"/>
+  <testcase name="outbound_portrait" classname="com.huarong.wms.ScreenshotTest" time="0.292"/>
+  <testcase name="inbound_landscape" classname="com.huarong.wms.ScreenshotTest" time="0.269"/>
+  <testcase name="login_landscape" classname="com.huarong.wms.ScreenshotTest" time="0.156"/>
+  <testcase name="login_portrait" classname="com.huarong.wms.ScreenshotTest" time="0.121"/>
+  <testcase name="outbound_landscape" classname="com.huarong.wms.ScreenshotTest" time="0.226"/>
+  <testcase name="inbound_portrait" classname="com.huarong.wms.ScreenshotTest" time="0.229"/>
+  <testcase name="stock_landscape" classname="com.huarong.wms.ScreenshotTest" time="0.2"/>
+  <system-out><![CDATA[screenshot: /tmp/shots-check/stock-portrait-483x1024.png 483x1024
+screenshot: /tmp/shots-check/outbound-portrait-483x1024.png 483x1024
+screenshot: /tmp/shots-check/inbound-landscape-1024x483.png 1024x483
+screenshot: /tmp/shots-check/login-landscape-1024x483.png 1024x483
+screenshot: /tmp/shots-check/login-portrait-483x1024.png 483x1024
+screenshot: /tmp/shots-check/outbound-landscape-1024x483.png 1024x483
+screenshot: /tmp/shots-check/inbound-portrait-483x1024.png 483x1024
+screenshot: /tmp/shots-check/stock-landscape-1024x483.png 1024x483
+]]></system-out>
+  <system-err><![CDATA[Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+]]></system-err>
+</testsuite>
