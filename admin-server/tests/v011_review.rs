@@ -515,6 +515,17 @@ async fn stocktake_partial_submit_requires_confirmation_and_review_adjusts_stock
         .expect("batch");
     assert_eq!(remaining, 10);
 
+    // 后台「待审核」筛选计数。
+    let (status, pending) = ctx
+        .get(&admin, "/api/v1/stocktakes?status=submitted")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{pending}");
+    assert_eq!(pending["total"], 1, "{pending}");
+    let (_, approved_list) = ctx
+        .get(&admin, "/api/v1/stocktakes?status=approved")
+        .await;
+    assert_eq!(approved_list["total"], 0, "{approved_list}");
+
     // 文员不能审核。
     let (status, body) = ctx
         .post(
