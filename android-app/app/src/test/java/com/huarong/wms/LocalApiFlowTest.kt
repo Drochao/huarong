@@ -32,8 +32,8 @@ class LocalApiFlowTest {
         assumeTrue("需要 HUARONG_API_PASS", password.isNotEmpty())
         val app = ApplicationProvider.getApplicationContext<Application>()
         val store = SessionStore(app)
-        val api = ApiClient(store)
-        api.login(base, System.getenv("HUARONG_API_USER") ?: "clerk", password)
+        val api = ApiClient(store, base)
+        api.login(System.getenv("HUARONG_API_USER") ?: "clerk", password)
 
         val customer = api.customers().first { it.status == "active" }
         val product = api.products().first { it.status == "active" }

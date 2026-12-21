@@ -75,7 +75,6 @@ class ScreenshotTest {
         vm.update {
             it.copy(
                 page = Page.LOGIN,
-                baseUrl = baseUrl,
                 username = username,
                 password = "",
                 loginError = ""
@@ -131,8 +130,8 @@ class ScreenshotTest {
 
     private fun newViewModel(): WmsViewModel {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        return WmsViewModel(app).also { vm ->
-            vm.update { it.copy(baseUrl = baseUrl, username = username, password = password) }
+        return WmsViewModel(app, baseUrl).also { vm ->
+            vm.update { it.copy(username = username, password = password) }
         }
     }
 

@@ -24,10 +24,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-class WmsViewModel(app: Application) : AndroidViewModel(app) {
+class WmsViewModel @JvmOverloads constructor(
+    app: Application,
+    apiBaseUrl: String = BuildConfig.API_BASE_URL
+) : AndroidViewModel(app) {
 
     private val store = SessionStore(app)
-    private val api = ApiClient(store)
+    private val api = ApiClient(store, apiBaseUrl)
     private val json = Json { ignoreUnknownKeys = true }
 
     internal var ui by mutableStateOf(initialState())
@@ -40,7 +43,6 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
         val loggedIn = restored != null && store.hasSession
         return UiState(
             page = if (loggedIn) Page.HOME else Page.LOGIN,
-            baseUrl = store.baseUrl,
             username = store.username,
             user = restored,
             deviceCode = store.deviceCode,
@@ -84,7 +86,6 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onBaseUrlChange(value: String) = update { it.copy(baseUrl = value, loginError = "") }
     fun onUsernameChange(value: String) = update { it.copy(username = value, loginError = "") }
     fun onPasswordChange(value: String) = update { it.copy(password = value, loginError = "") }
     fun onRememberChange(value: Boolean) = update { it.copy(remember = value) }
@@ -102,23 +103,22 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
         }
         ui = ui.copy(loginBusy = true, loginError = "")
         return try {
-            val response = api.login(ui.baseUrl, username, password)
+            val response = api.login(username, password)
             ui = ui.copy(
                 user = response.user,
                 username = username,
                 password = "",
                 loginBusy = false,
                 loginError = "",
-                baseUrl = store.baseUrl,
                 page = Page.HOME
             )
             loadAll()
             true
         } catch (e: ApiException) {
-            ui = ui.copy(loginBusy = false, loginError = e.message)
+            ui = ui.copy(loginBusy = false, loginError = e.message, password = "")
             false
         } catch (e: Exception) {
-            ui = ui.copy(loginBusy = false, loginError = "登录失败，请稍后重试")
+            ui = ui.copy(loginBusy = false, loginError = "登录失败，请稍后重试", password = "")
             false
         }
     }
@@ -128,7 +128,6 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { api.logout() }
             ui = UiState(
                 page = Page.LOGIN,
-                baseUrl = store.baseUrl,
                 username = store.username,
                 deviceCode = store.deviceCode
             )
@@ -139,7 +138,6 @@ class WmsViewModel(app: Application) : AndroidViewModel(app) {
         store.clearSession()
         ui = UiState(
             page = Page.LOGIN,
-            baseUrl = store.baseUrl,
             username = ui.username.ifBlank { store.username },
             deviceCode = store.deviceCode,
             loginError = message

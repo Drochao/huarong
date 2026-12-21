@@ -11,10 +11,6 @@ class SessionStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("huarong_wms_session", Context.MODE_PRIVATE)
 
-    var baseUrl: String
-        get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
-        set(value) = prefs.edit().putString(KEY_BASE_URL, value.trim()).apply()
-
     var username: String
         get() = prefs.getString(KEY_USERNAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_USERNAME, value).apply()
@@ -51,9 +47,8 @@ class SessionStore(context: Context) {
 
     val hasSession: Boolean get() = cookies.isNotEmpty() && csrfToken.isNotEmpty()
 
-    fun saveLogin(baseUrl: String, username: String, cookies: String, csrf: String, userJson: String) {
+    fun saveLogin(username: String, cookies: String, csrf: String, userJson: String) {
         prefs.edit()
-            .putString(KEY_BASE_URL, baseUrl.trim())
             .putString(KEY_USERNAME, username)
             .putString(KEY_COOKIES, cookies)
             .putString(KEY_CSRF, csrf)
@@ -70,9 +65,6 @@ class SessionStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://47.106.204.96"
-
-        private const val KEY_BASE_URL = "base_url"
         private const val KEY_USERNAME = "username"
         private const val KEY_COOKIES = "cookies"
         private const val KEY_CSRF = "csrf"

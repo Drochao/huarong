@@ -77,7 +77,7 @@ private fun BrandPanel(modifier: Modifier, deviceCode: String, compact: Boolean 
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "登录后直接读写办公室后台的客户、品名、仓库库位与出入库单据，不再使用本地演示数据。",
+            "登录后直接读写客户、品名、仓库库位与出入库单据，数据来自办公室后台。",
             fontSize = 14.sp,
             color = WmsColors.TopDim,
             lineHeight = 22.sp
@@ -113,13 +113,6 @@ private fun LoginCard(vm: WmsViewModel, modifier: Modifier = Modifier, dense: Bo
             Text("登录", fontSize = if (dense) 21.sp else 24.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
             Text("账号由办公室后台分配，会话保存在本机", fontSize = 12.5.sp, color = WmsColors.Dim)
         }
-        LabeledField(
-            label = "服务器地址",
-            value = ui.baseUrl,
-            onValueChange = vm::onBaseUrlChange,
-            placeholder = "http://47.106.204.96",
-            keyboardType = KeyboardType.Uri
-        )
         LabeledField(
             label = "用户名",
             value = ui.username,
@@ -157,8 +150,6 @@ private fun LoginCard(vm: WmsViewModel, modifier: Modifier = Modifier, dense: Bo
                     color = if (ui.remember) WmsColors.Brand else WmsColors.Muted
                 )
             }
-            Spacer(Modifier.weight(1f))
-            Text("API /api/v1", fontSize = 12.sp, color = WmsColors.Muted)
         }
         if (ui.loginError.isNotBlank()) {
             Box(

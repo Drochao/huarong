@@ -44,15 +44,14 @@ fun HomeScreen(vm: WmsViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column {
                 KTitle("今天要做什么？")
                 KSub(ui.today + " " + DateUtil.weekdayCn(ui.today) + " · " + Fmt.warehouseLabel(warehouse))
             }
-            SoftButton("退出登录", { vm.logout() }, fontSize = 13)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "● 已连接 ${ui.baseUrl.trimEnd('/')}",
+                "● 已连接办公室后台",
                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Success
             )
             Spacer(Modifier.width(10.dp))

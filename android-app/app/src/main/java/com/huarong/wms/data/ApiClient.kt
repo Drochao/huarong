@@ -1,5 +1,6 @@
 package com.huarong.wms.data
 
+import com.huarong.wms.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -22,25 +23,26 @@ class ApiException(
  * 这里自行保存 Cookie 并在写请求带 `X-CSRF-Token`。不引入额外网络库，
  * 使用 JDK 的 HttpURLConnection，便于离线构建。
  */
-class ApiClient(private val store: SessionStore) {
+class ApiClient(
+    private val store: SessionStore,
+    baseUrl: String = BuildConfig.API_BASE_URL
+) {
 
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
-    val baseUrl: String get() = store.baseUrl.trimEnd('/')
+    private val baseUrl: String = baseUrl.trimEnd('/')
 
     /* ---------- 鉴权 ---------- */
 
-    suspend fun login(baseUrl: String, username: String, password: String): LoginResponse =
+    suspend fun login(username: String, password: String): LoginResponse =
         withContext(Dispatchers.IO) {
-            val normalized = normalizeBase(baseUrl)
             val body = json.encodeToString(LoginRequest.serializer(), LoginRequest(username, password))
-            val text = execute(normalized, "POST", "/api/v1/auth/login", body, withCsrf = false)
+            val text = execute("POST", "/api/v1/auth/login", body, withCsrf = false)
             val response = json.decodeFromString(LoginResponse.serializer(), text)
             store.saveLogin(
-                baseUrl = normalized,
                 username = username,
                 cookies = store.cookies,
                 csrf = response.csrfToken,
@@ -50,13 +52,13 @@ class ApiClient(private val store: SessionStore) {
         }
 
     suspend fun me(): UserView = withContext(Dispatchers.IO) {
-        val text = execute(baseUrl, "GET", "/api/v1/auth/me", null, withCsrf = false)
+        val text = execute("GET", "/api/v1/auth/me", null, withCsrf = false)
         json.decodeFromString(MeResponse.serializer(), text).user
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         try {
-            execute(baseUrl, "POST", "/api/v1/auth/logout", null, withCsrf = true)
+            execute("POST", "/api/v1/auth/logout", null, withCsrf = true)
         } finally {
             store.clearSession()
         }
@@ -107,37 +109,29 @@ class ApiClient(private val store: SessionStore) {
     /* ---------- 内部 ---------- */
 
     private suspend inline fun <reified T> get(path: String): T = withContext(Dispatchers.IO) {
-        val text = execute(baseUrl, "GET", path, null, withCsrf = false)
+        val text = execute("GET", path, null, withCsrf = false)
         json.decodeFromString(text)
     }
 
     private suspend inline fun <reified T> post(path: String, body: String): T =
         withContext(Dispatchers.IO) {
-            val text = execute(baseUrl, "POST", path, body, withCsrf = true)
+            val text = execute("POST", path, body, withCsrf = true)
             json.decodeFromString(text)
         }
 
-    private fun normalizeBase(raw: String): String {
-        var value = raw.trim()
-        if (value.isEmpty()) value = SessionStore.DEFAULT_BASE_URL
-        if (!value.startsWith("http://") && !value.startsWith("https://")) value = "http://$value"
-        return value.trimEnd('/')
-    }
-
     private fun execute(
-        base: String,
         method: String,
         path: String,
         body: String?,
         withCsrf: Boolean
     ): String {
-        val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 25_000
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "HuarongWms-Android/1.1")
+            setRequestProperty("User-Agent", "HuarongWms-Android/1.2")
             if (store.cookies.isNotEmpty()) setRequestProperty("Cookie", store.cookies)
             if (withCsrf && store.csrfToken.isNotEmpty()) {
                 setRequestProperty("X-CSRF-Token", store.csrfToken)
@@ -170,7 +164,7 @@ class ApiClient(private val store: SessionStore) {
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
-            throw ApiException(0, "NETWORK", "无法连接服务器，请检查网络与服务器地址")
+            throw ApiException(0, "NETWORK", "无法连接服务器，请检查网络")
         } finally {
             conn.disconnect()
         }

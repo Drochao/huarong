@@ -24,7 +24,6 @@ data class UiState(
     val today: String = DateUtil.today(),
 
     /* 登录 */
-    val baseUrl: String = "",
     val username: String = "",
     val password: String = "",
     val remember: Boolean = true,
