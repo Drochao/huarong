@@ -255,7 +255,8 @@ class WmsViewModel @JvmOverloads constructor(
         )
         viewModelScope.launch {
             refreshDashboardQuietly()
-            loadWarehouseDataQuietly()
+            // 与登录后首次加载同口径：库位、库存、最近录入一起刷新，避免切仓后「最近录入」仍为空。
+            loadWarehouseData(warehouse.id)
         }
     }
 
