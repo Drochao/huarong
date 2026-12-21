@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓储 App v1.5.0 · 登录后选仓 定点复核</title>
+<style>
+  :root{--navy:#0C1B55;--navy2:#091240;--ink:#151A21;--dim:#5B6572;--muted:#6B7480;--line:#E4E8EF;--bg:#F4F6F9;--red:#C0392B;--redsoft:#FDECEA;--amber:#9C5C00;--ambersoft:#FDF4E3;--green:#245B33;--greensoft:#E7F0E9;--blue:#1F4A9E;--bluesoft:#E9EDF8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+  header.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 60%,#182b6b);color:#fff;border-radius:16px;padding:30px 34px;box-shadow:0 18px 40px rgba(9,18,64,.18)}
+  .hero h1{margin:0 0 6px;font-size:27px}
+  .hero p{margin:0;color:#C9D3EC;font-size:13.5px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+  .badge{display:inline-block;border-radius:999px;padding:7px 16px;font-weight:800;font-size:15px}
+  .badge.fail{background:#FFB3A7;color:#5A150D}
+  .hero .meta{margin-left:auto;color:#C9D3EC;font-size:12.5px;text-align:right}
+  h2{font-size:19px;margin:34px 0 10px;padding-left:12px;border-left:5px solid var(--navy)}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  p{margin:8px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:#F7F9FC;text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #EFF2F7;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:20px;white-space:nowrap}
+  .tag.p0{background:var(--redsoft);color:var(--red)}
+  .tag.p1{background:var(--ambersoft);color:var(--amber)}
+  .tag.p2{background:#EEF1F6;color:var(--muted)}
+  .tag.ok{background:var(--greensoft);color:var(--green)}
+  .tag.part{background:var(--ambersoft);color:var(--amber)}
+  .tag.no{background:var(--redsoft);color:var(--red)}
+  .finding{border-left:4px solid var(--red);background:#FFFCFB}
+  .finding h3{margin-top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .finding ul{margin:6px 0 0;padding-left:20px}
+  .finding li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F1F4F9;border-radius:4px;padding:1px 5px}
+  pre{background:#0F1A24;color:#E8EEF6;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit}
+  a{color:var(--blue);text-decoration:none}
+  .note{background:var(--bluesoft);border:1px solid #C9D3EC;border-radius:10px;padding:12px 15px;font-size:13px;color:#263A66}
+  .warn{background:var(--ambersoft);border:1px solid #E8CE9C;border-radius:10px;padding:12px 15px;font-size:13px;color:#6B4400}
+  .danger{background:var(--redsoft);border:1px solid #F0C4BE;border-radius:10px;padding:12px 15px;font-size:13px;color:#6E1D15}
+  .small{font-size:12.5px;color:var(--muted)}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:800px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:19px}
+  .kpi span{font-size:11.5px;color:#C9D3EC}
+  .evidence{background:#FFFDF8;border:1px solid #EFE3C6;border-radius:10px;padding:14px 16px;margin:10px 0}
+  .evidence h4{margin:0 0 6px;font-size:13px;color:#6B4400}
+  .files{font-size:12.5px;color:var(--muted);background:#F7F9FC;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>华荣仓储 App v1.5.0 ·「登录后选仓」定点复核</h1>
+  <p>只复核本轮改动，不重复全量走查。范围：多仓登录→选仓、单仓直进首页、停用仓不可选、记忆选择、顶栏仓名·编码与切换、切仓清空重拉、无写死仓库、双方向不裁切。</p>
+  <div class="verdict">
+    <span class="badge fail">结论：不通过</span>
+    <span style="color:#FFD9D3;font-size:13.5px">6 项代码级通过；2 项（顶栏视觉、双方向不裁切）无截图无法验收；本轮交付目录只有 APK，无截图、无交付报告</span>
+    <div class="meta">复核日期：2026-12-21<br>复核人：UI 设计师（归零团队）</div>
+  </div>
+  <div class="kpi">
+    <div><b>6 / 8</b><span>点检项代码级通过</span></div>
+    <div><b>0 张</b><span>本轮截图（对方未提供）</span></div>
+    <div><b>SHA256 一致</b><span>9,744,319 B；1.5.0 / versionCode 10</span></div>
+    <div><b>2</b><span>项视觉验收缺证据</span></div>
+  </div>
+</header>
+
+<div class="danger" style="margin-top:14px">
+  <b>判定口径说明：</b>本环境没有 <code>/dev/kvm</code>、也没有模拟器镜像，无法安装运行 APK；视觉与交互必须依赖交付方真实截图。本轮交付目录只有 APK，<b>没有任何截图与交付报告</b>，因此「顶栏仓名·编码显示正确」和「1024×483 / 483×1024 不裁切」两项<b>无法验收</b>，按不通过处理。
+</div>
+
+<h2>一、材料核验</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:200px">材料</th><th style="width:110px">状态</th><th>核验结果</th></tr>
+    <tr><td>APK <code>huarong-wms-1.5.0-debug.apk</code></td><td><span class="tag ok">通过</span></td><td>9,744,319 B；SHA256 <code>95f2ddb5…3f05b</code> 与任务书一致；<code>aapt</code> 读到 <code>versionName 1.5.0 / versionCode 10</code>，targetSdk 34，含 Internet 权限，共 6 个 dex。</td></tr>
+    <tr><td>真实 Compose 截图（1024×483 / 483×1024）</td><td><span class="tag p0">缺失</span></td><td>目录内 <b>0 个图片文件</b>。对比前两轮目录（<code>release-v1.4.2</code>、<code>release-v1.4.4</code>）均含 <code>screenshots/</code>、交付报告、<code>SHA256SUMS</code> 与代码 bundle，本轮全部缺失。</td></tr>
+    <tr><td>交付报告</td><td><span class="tag p0">缺失</span></td><td>无「本轮改了什么、怎么验证」的自述，无法对照声明与实现。</td></tr>
+    <tr><td>代码 bundle / 后端包</td><td><span class="tag p2">未提供</span></td><td>本轮未给 <code>.bundle</code>；代码结论由 APK 反编译（jadx + dexdump）取得，已可定位到方法与分支。</td></tr>
+    <tr><td>运行限制</td><td><span class="tag p2">如实记录</span></td><td>无 KVM、SDK 未装 emulator 组件；未安装 APK、未改代码、未部署。所有结论为静态代码/字符串证据。</td></tr>
+  </table>
+  <div class="files">交付目录实际内容：<code>release-v1.5.0/huarong-wms-1.5.0-debug.apk</code>（仅此 1 个文件）</div>
+</div>
+
+<h2>二、逐项结论</h2>
+<table>
+  <tr><th style="width:230px">点检项</th><th style="width:96px">结果</th><th>复核依据（APK 反编译）</th></tr>
+  <tr>
+    <td>① 多启用仓，登录后进入选仓页</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>登录成功后 <code>loadAll()</code> 拉仓库列表，按「启用仓」过滤后取当前仓：<code>selected = active.firstOrNull{ id == 上次 } ?: active.singleOrNull()</code>；<code>selected == null</code> 时页面置 <code>Page.SELECT_WAREHOUSE</code>。选仓页文案「选择仓库」「登录成功。请选择本机所在仓库，选择结果会保存在本机；多仓时可在顶栏切换。」均已在包内。</td>
+  </tr>
+  <tr>
+    <td>② 单仓自动进首页</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>启用仓只有 1 个时 <code>singleOrNull()</code> 直接命中，随后 <code>ui.page == LOGIN → Page.HOME</code>，不经过选仓页；同时调用 <code>loadWarehouseData(id)</code> 拉库存/库位/最近录入。</td>
+  </tr>
+  <tr>
+    <td>③ 停用仓不可选</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>选仓卡片 <code>active = status == "active"</code>，<code>clickable(enabled = active)</code>；停用卡展示「停用」徽标、当前仓展示「当前」。ViewModel 侧还有二次校验：<code>selectWarehouse()</code> 只接受 <code>status == "active"</code> 的仓，否则直接 return。停用仓不会写入 <code>warehouse_id</code>。</td>
+  </tr>
+  <tr>
+    <td>④ 记住上次选择，退出登录不清除</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>SharedPreferences 键 <code>warehouse_id</code> 独立存储；<code>SessionStore.clearSession()</code> 只删 <code>cookies / csrf / user</code>，<b>不动 warehouse_id</b>；<code>ApiClient.logout()</code> 在 finally 里仅调用 <code>clearSession()</code>。冷启动与再次登录都用 <code>previousId</code> 命中启用仓并复用。</td>
+  </tr>
+  <tr>
+    <td>⑤ 顶栏仓名·编码正确，多仓可切换</td>
+    <td><span class="tag no">代码正确，未见截图</span></td>
+    <td>顶栏左区文案为 <code>Fmt.warehouseLabel(currentWarehouse)</code> → <code>名称 + " · " + 编码</code>，空值回落「未选择仓库」；右区再单独显示编码，空值回落「—」。<code>canSwitch = 启用仓数 &gt; 1</code>：为真时显示「⇄」且整块可点，点击进选仓页；单仓时不可点。<b>但「显示是否正确、是否被挤压/截断」需要截图，本轮没有。</b></td>
+  </tr>
+  <tr>
+    <td>⑥ 切换后旧仓数据清空并重拉</td>
+    <td><span class="tag ok">通过</span></td>
+    <td><code>selectWarehouse()</code> 先落盘新 id，并把 <code>slots / stock / outRows / recent / marks / stDrafts / dashboard / loadError / stockKeyword</code> 全部清空、页面回首页，再顺序执行 <code>refreshDashboardQuietly()</code> + <code>loadWarehouseDataQuietly()</code>（按新 <code>warehouse_id</code> 拉 slots / stock）。<code>loadWarehouseData()</code> 另含 recent（3 个并发请求）。</td>
+  </tr>
+  <tr>
+    <td>⑦ 全局无写死「一号仓 / WH-A」</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>对 <code>classes.dex ~ classes6.dex</code> 与 <code>resources.arsc</code> 全文检索「一号仓」「WH-A」：<b>命中 0</b>。仓库名/编码全部来自接口 <code>Warehouse.name / code</code>。</td>
+  </tr>
+  <tr>
+    <td>⑧ 1024×483 与 483×1024 不裁切</td>
+    <td><span class="tag no">不通过（无证据）</span></td>
+    <td>静态可确认布局有做自适应：选仓页 <code>maxWidth ≥ 640dp → 2 列，否则 1 列</code>，整页 <code>verticalScroll</code>；顶栏 <code>maxWidth &lt; 700dp → 紧凑布局</code>（内边距 12/10 替代 18）。但<b>两种方向是否真的不裁切，必须有截图；本轮 0 张，无法判定</b>。</td>
+  </tr>
+</table>
+
+<h2>三、阻断项</h2>
+
+<div class="finding card">
+  <h3><span class="tag p0">B-1</span> 本轮交付材料不完整，视觉项无法验收</h3>
+  <ul>
+    <li><b>现象</b>：<code>release-v1.5.0/</code> 只有 APK；无 <code>screenshots/</code>、无交付报告、无 <code>SHA256SUMS</code>、无代码 bundle。</li>
+    <li><b>影响</b>：第⑤项「顶栏仓名·编码显示正确」和第⑧项「1024×483 / 483×1024 不裁切」属于纯视觉判定，静态代码只能证明「取值与分支写对了」，不能证明「真机上显示对了」。按发布前验收口径，这两项不能算通过。</li>
+    <li><b>补齐要求</b>（最少 8 张，两种方向各一套）：
+      <ol>
+        <li>多启用仓：登录成功 → 选仓页（横屏）</li>
+        <li>选仓页（竖屏 483×1024）</li>
+        <li>选仓页含「停用」仓卡片（灰化、不可点）</li>
+        <li>停用仓点击后仍停留在选仓页</li>
+        <li>单启用仓：登录后直接进首页（不再出现选仓页）</li>
+        <li>首页顶栏：仓名 · 编码 + 「⇄」切换入口（两种方向各 1 张）</li>
+        <li>切到另一个仓后首页：顶栏名称/编码已变、看板与库存为另一仓数据</li>
+        <li>退出登录 → 重新登录：直接回到上次所选仓（或选仓页中该仓标「当前」）</li>
+      </ol>
+    </li>
+  </ul>
+</div>
+
+<h2>四、证据摘录（反编译自 1.5.0 APK）</h2>
+
+<div class="evidence">
+  <h4>证据 1｜登录后页面决策（dexdump: WmsViewModel.loadAll$app_debug）</h4>
+  <pre><code>if (selected == null)                page = Page.SELECT_WAREHOUSE   // 无可用/未记住 → 选仓页
+else if (ui.page == Page.LOGIN)       page = Page.HOME               // 单仓或已记住 → 首页
+else if (ui.page == SELECT_WAREHOUSE
+         &amp;&amp; previousId == null)       page = Page.HOME               // 从选仓页选完 → 首页
+store.warehouseId = selected?.id ?: 0L
+if (selected != null) { loadWarehouseData(selected.id); if (selected.id != previousId) refreshDashboardQuietly() }</code></pre>
+  <p class="small">对应字节码：<code>01e6: if-nez v6 → SELECT_WAREHOUSE</code>；<code>01f7: if-ne page, LOGIN → HOME</code>；<code>0208/020a: page==SELECT_WAREHOUSE &amp;&amp; previousId==null → HOME</code>；<code>01b3: SessionStore.setWarehouseId</code>。</p>
+</div>
+
+<div class="evidence">
+  <h4>证据 2｜选仓页与停用仓（WarehouseSelectScreenKt / WarehouseCard）</h4>
+  <pre><code>val columns = if (maxWidth &gt;= 640.dp) 2 else 1        // 1024 宽两列 / 483 宽单列
+Modifier.verticalScroll(rememberScrollState())         // 整页可滚动
+val active = warehouse.status == "active"
+Card(modifier.clickable(enabled = active))             // 停用仓不可点
+Badge(if (active) "当前" else "停用")</code></pre>
+  <p class="small">页面文案：<code>选择仓库</code> / <code>登录成功。请选择本机所在仓库，选择结果会保存在本机；多仓时可在顶栏切换。</code> / <code>正在加载仓库…</code> / <code>后台未返回可用仓库，请联系管理员检查仓库档案后重试</code> / <code>重试</code> / <code>退出登录</code>。</p>
+</div>
+
+<div class="evidence">
+  <h4>证据 3｜记忆选择与退出登录（SessionStore / ApiClient）</h4>
+  <pre><code>// SessionStore
+private const val KEY_WAREHOUSE = "warehouse_id"
+fun clearSession() { prefs.edit().remove(KEY_COOKIES).remove(KEY_CSRF).remove(KEY_USER).apply() }
+// ↑ 不含 warehouse_id
+
+// ApiClient.logout()
+try { execute("POST", "/api/v1/auth/logout", null, withCsrf = true) }
+finally { store.clearSession() }</code></pre>
+</div>
+
+<div class="evidence">
+  <h4>证据 4｜顶栏仓名·编码与切换（WmsAppKt.TopBar / Fmt）</h4>
+  <pre><code>// Fmt.warehouseLabel
+if (wh == null) "未选择仓库" else wh.name + " · " + wh.code
+
+// TopBar
+val canSwitch = warehouses.count { it.status == "active" } &gt; 1
+val narrow = maxWidth &lt; 700.dp
+Text(Fmt.warehouseLabel(vm.currentWarehouse))                     // 左区：名称 · 编码
+Text(currentWarehouse?.code ?: "—", textAlign = End)               // 右区：编码，右对齐
+if (canSwitch) Text(" ⇄")                                          // 多仓切换提示
+Row(Modifier.clickable(enabled = canSwitch) { vm.openWarehousePicker() })</code></pre>
+  <p class="small"><code>openWarehousePicker()</code> 内部还有一道保护：启用仓 ≤ 1 直接 return，不会误入选仓页。</p>
+</div>
+
+<div class="evidence">
+  <h4>证据 5｜切仓清空 + 重拉（WmsViewModel.selectWarehouse）</h4>
+  <pre><code>store.warehouseId = wh.id
+update { it.copy(
+    page = Page.HOME,
+    warehouseId = wh.id,
+    slots = emptyList(), stock = null, outRows = emptyList(),
+    recent = emptyList(), marks = emptyList(), stDrafts = emptyMap(),
+    dashboard = null, loadError = "", stockKeyword = ""
+) }
+refreshDashboardQuietly(); loadWarehouseDataQuietly()   // 均按新 warehouseId 请求</code></pre>
+</div>
+
+<h2>五、P2（不阻断，但建议本轮一并处理）</h2>
+<table>
+  <tr><th style="width:210px">项目</th><th>说明</th></tr>
+  <tr><td>停用卡无点击反馈</td><td>卡片是 <code>clickable(enabled=false)</code>，手指按下去没有任何反应，现场容易误判为卡死。建议点击时给「该仓已停用，请选择其他仓」的 toast（与 v1.4.2 超容卡同一类问题）。</td></tr>
+  <tr><td>全部仓停用时的空态</td><td>此时选仓页会列出若干「停用」卡但都不可点，页面只剩「退出登录」；<code>后台未返回可用仓库…</code> 这句提示在「列表为空」时才出现，是否覆盖「有仓但全停用」场景，需要截图确认。</td></tr>
+  <tr><td>「登录后选仓」与「记住上次」的边界</td><td>冷启动或再次登录时，只要上次的仓仍启用就直接进首页，多仓用户不会再看选仓页。符合第④条，但与第①条「多仓登录进选仓页」的字面描述存在解释空间，建议产品明确：<b>仅在「无有效记忆仓」时才强制选仓</b>。</td></tr>
+  <tr><td>「最近录入」不随切仓预取</td><td>切仓只清空 <code>recent</code>，不预拉；进入「最近录入」页时按新仓重新请求（<code>openRecent</code> 带当前 warehouseId）。因为切仓后回首页、首页不展示最近录入，实际影响很小。</td></tr>
+  <tr><td>单仓无「不可切换」提示</td><td>单仓时顶栏不显示「⇄」且点击无效，行为正确；若现场有「点了没反应」的反馈，可考虑长按或副文案说明「本机仅绑定 1 个仓」。</td></tr>
+</table>
+
+<h2>六、结论与下一步</h2>
+<div class="card">
+  <p><b>结论：不通过。</b>「登录后选仓」这一轮的产品逻辑是完整的：多仓进选仓页、单仓直进首页、停用仓不可选、记住上次选择且退出登录不清除、顶栏名称·编码取值正确且多仓可切换、切仓清空并重拉、包内没有写死仓库——这 6 项都能在 1.5.0 APK 里找到明确代码路径，没有发现逻辑缺口。</p>
+  <p>不通过的原因在<b>交付证据链</b>：本轮没有截图，也没有交付报告，导致第⑤项（顶栏显示是否正确）与第⑧项（两种方向是否裁切）无法验收。这两项恰好是本轮改动最集中的界面，不能用代码推断替代真机截图。</p>
+  <p><b>复审只需补材料，不需要改代码</b>：按第三节 B-1 的 8 张截图清单补齐（含 1024×483 与 483×1024 各一套）+ 一份说明「本轮改了什么、如何验证」的交付报告，即可完成本轮定点复核。若同时采纳第五节 P2 的「停用卡点击提示」，请在报告中标注并补一张对应截图。</p>
+</div>
+
+<p class="small">复核方式：APK 静态核验（<code>aapt dump badging</code>、<code>sha256sum</code>）+ 反编译（jadx 1.5.1 与 SDK <code>dexdump -d</code>）定位到方法级分支与字符串；未安装运行、未修改代码、未部署。所有第⑤⑧项视觉判定均待截图。</p>
+
+</div>
+</body>
+</html>
