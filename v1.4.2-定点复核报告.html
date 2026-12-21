@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓储 App v1.4.2 · 定点复核</title>
+<style>
+  :root{--navy:#0C1B55;--navy2:#091240;--ink:#151A21;--dim:#5B6572;--muted:#6B7480;--line:#E4E8EF;--bg:#F4F6F9;--red:#C0392B;--redsoft:#FDECEA;--amber:#9C5C00;--ambersoft:#FDF4E3;--green:#245B33;--greensoft:#E7F0E9;--blue:#1F4A9E;--bluesoft:#E9EDF8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+  header.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 60%,#182b6b);color:#fff;border-radius:16px;padding:30px 34px;box-shadow:0 18px 40px rgba(9,18,64,.18)}
+  .hero h1{margin:0 0 6px;font-size:27px}
+  .hero p{margin:0;color:#C9D3EC;font-size:13.5px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+  .badge{display:inline-block;border-radius:999px;padding:7px 16px;font-weight:800;font-size:15px}
+  .badge.fail{background:#FFB3A7;color:#5A150D}
+  .hero .meta{margin-left:auto;color:#C9D3EC;font-size:12.5px;text-align:right}
+  h2{font-size:19px;margin:34px 0 10px;padding-left:12px;border-left:5px solid var(--navy)}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  p{margin:8px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:#F7F9FC;text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #EFF2F7;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:20px;white-space:nowrap}
+  .tag.p0{background:var(--redsoft);color:var(--red)}
+  .tag.p1{background:var(--ambersoft);color:var(--amber)}
+  .tag.p2{background:#EEF1F6;color:var(--muted)}
+  .tag.ok{background:var(--greensoft);color:var(--green)}
+  .tag.part{background:var(--ambersoft);color:var(--amber)}
+  .tag.no{background:var(--redsoft);color:var(--red)}
+  figure{margin:14px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+  figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #EEF1F6}
+  figcaption{font-size:12.5px;color:var(--dim);margin-top:8px}
+  .finding{border-left:4px solid var(--amber);background:#FFFDF8}
+  .finding.p1{border-left-color:var(--amber);background:#FFFDF8}
+  .finding h3{margin-top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .finding ul{margin:6px 0 0;padding-left:20px}
+  .finding li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F1F4F9;border-radius:4px;padding:1px 5px}
+  pre{background:#0F1A24;color:#E8EEF6;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit}
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .note{background:var(--bluesoft);border:1px solid #C9D3EC;border-radius:10px;padding:12px 15px;font-size:13px;color:#263A66}
+  .warn{background:var(--ambersoft);border:1px solid #E8CE9C;border-radius:10px;padding:12px 15px;font-size:13px;color:#6B4400}
+  .danger{background:var(--redsoft);border:1px solid #F0C4BE;border-radius:10px;padding:12px 15px;font-size:13px;color:#6E1D15}
+  .gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  @media(max-width:900px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .gallery figure{margin:0;padding:8px}
+  .gallery figcaption{font-size:11.5px;margin-top:6px}
+  .gallery img{width:100%;height:150px;object-fit:contain;background:#F7F9FC}
+  .small{font-size:12.5px;color:var(--muted)}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:800px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:20px}
+  .kpi span{font-size:11.5px;color:#C9D3EC}
+  details{margin-top:12px}
+  summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--navy);padding:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>华荣仓储 App v1.4.2 · 定点复核</h1>
+  <p>只复核上轮 P0/P1/P2 的闭环情况，不做全量走查。材料：APK 1.4.2、38 张真实 Compose 截图、交付报告。</p>
+  <div class="verdict">
+    <span class="badge fail">结论：不通过</span>
+    <span style="color:#FFD9D3;font-size:13.5px">9 项点检 UI 均通过；1 项财务 P1 未闭环（杂费非原子保存，重试会重复计费）</span>
+    <div class="meta">复核日期：2026-12-21<br>复核人：UI 设计师（归零团队）</div>
+  </div>
+  <div class="kpi">
+    <div><b>38 / 38</b><span>截图尺寸与数量已核对（1024×483 / 483×1024）</span></div>
+    <div><b>SHA256 一致</b><span>APK 9,715,722 B，versionName 1.4.2 / code 7</span></div>
+    <div><b>9 / 9</b><span>点检 UI 项通过</span></div>
+    <div><b>1</b><span>项 P1 财务风险未闭环</span></div>
+  </div>
+</header>
+
+<div class="card">
+  <h2 style="margin-top:0">材料核验</h2>
+  <table>
+    <tr><th>材料</th><th>结果</th></tr>
+    <tr><td>APK <code>huarong-wms-1.4.2-debug.apk</code></td><td>9,715,722 B；SHA256 <code>dbf7c086…a24a8</code> 与 SHA256SUMS 一致；<code>aapt</code> 读到 1.4.2 / code 7。</td></tr>
+    <tr><td>38 张截图</td><td>全部为 1024×483 或 483×1024；覆盖首页、入库超容/无可用库位、杂费三态、杂费失败、出库、作废、最近录入等。</td></tr>
+    <tr><td>交付分支</td><td>App <code>5b59537</code>；后端沿用 v0.10.0（<code>paid</code> 已在 <code>CreateFeeRequest</code> 与 INSERT 中落库，已核实，不是假开关）。</td></tr>
+    <tr><td>运行限制</td><td>沙箱无 <code>/dev/kvm</code> 与模拟器镜像，未安装 APK；结论基于真实截图、APK 静态信息与交付分支代码，未改代码、未部署。</td></tr>
+  </table>
+</div>
+
+<h2>一、点检项结论</h2>
+<table>
+  <tr><th style="width:220px">点检项</th><th style="width:90px">结果</th><th>复核依据</th></tr>
+  <tr><td>超容库位不可点击/不可选；已有选中自动取消</td><td><span class="tag ok">通过</span></td><td>超容卡片 <code>clickable(enabled=false)</code>，无「已选」；<code>toggleInSlot()</code> 加入前预判超容并拒绝，加入后及改箱数时会把超容项自动移出。截图覆盖「红字 + 无已选 + 无推荐」；自动取消无独立截图（P2 证据缺口）。</td></tr>
+  <tr><td>无可用库位不推荐超容位，提示走待定</td><td><span class="tag ok">通过</span></td><td><code>recommendSlot()</code> 只返回装得下的库位，否则 null；页面显示「无可用库位，请选择『库位待定』或调整箱数/体积」，不再出现「推荐 XX / 选它」。</td></tr>
+  <tr><td>未选杂费不显示「全部已付」</td><td><span class="tag ok">通过</span></td><td>未选任何杂费时底部显示「未选杂费（点选左侧项目录入金额）」；已选未付显示「合计 · 未付」；已选且全部已付才显示「全部已付」。</td></tr>
+  <tr><td>杂费保存失败会中止并保留输入</td><td><span class="tag part">功能通过，原子性未闭环</span></td><td>失败 toast「杂费保存失败：装卸费 客户不存在」后仍停在确认库位页，代码保留 <code>ui.inFees</code>；但见 P1-1：多条杂费时前面已成功的项不会回滚，重试会重复计费。</td></tr>
+  <tr><td>竖屏「退出」完整</td><td><span class="tag ok">通过</span></td><td>483 宽下「退出」按钮四边完整、右侧留白可见；顶栏仓库码右对齐，不再被裁切。</td></tr>
+  <tr><td>出库主按钮品牌深蓝</td><td><span class="tag ok">通过</span></td><td>首页「出库」由近黑改为 <code>WmsColors.Brand</code>，与「入库」一致。</td></tr>
+  <tr><td>首页仓库信息只剩一处</td><td><span class="tag part">基本通过</span></td><td>正文已合并为一行「星期一 · 设备即仓库 · 本机仓库 一号仓 · WH-A，录单自动归本仓」，原来的徽标/重复说明已删；顶栏仍保留全局「一号仓 · WH-A」，视觉上仍有两处（P2）。</td></tr>
+  <tr><td>补录文案中性</td><td><span class="tag ok">通过</span></td><td>首页入口说明改为「回填进仓日期」，不再写「昨天的货今天录」。</td></tr>
+  <tr><td>入库唛头只能档案点选</td><td><span class="tag ok">通过</span></td><td>手填输入框已删除，改为只读「唛头（仅档案点选）」；未选显示「未选唛头」，档案卡仍显示原文首行、柜号。</td></tr>
+</table>
+
+<h2>二、阻断项（P1）</h2>
+
+<div class="finding card">
+  <h3><span class="tag p1">P1-1</span> 杂费保存不是原子的：部分成功后会重复计费</h3>
+  <p><code>saveSceneFees()</code> 逐条提交杂费，任一条失败就返回错误；但<b>前面已经提交成功的项不会回滚</b>，UI 又保留全部输入供重试。重试时这些已成功的项会再次 INSERT，后台出现两笔同额杂费。</p>
+  <pre><code>for (fee in activeFees(fees)) {
+    try {
+        api.createFee(CreateFeeRequest(...))   // 未带 clientRequestId
+    } catch (e: ApiException) {
+        return "杂费保存失败：${fee.item} ${e.message}"
+    }
+}</code></pre>
+  <ul>
+    <li><b>复现路径 A</b>：选 2 条杂费 → 第 1 条成功、第 2 条 500/超时 → 页面保留 2 条输入 → 重试 → 第 1 条重复入账。</li>
+    <li><b>复现路径 B</b>：杂费全部成功 → <code>createInbound()</code> 失败（网络/校验）→ 页面停在库位页、费用已落库 → 重试 → 再次保存全部杂费。入库 <code>refNo</code> 还为空，后台无法按批次自动去重。</li>
+    <li><b>后端其实已支持幂等</b>：<code>CreateFeeRequest</code> 有 <code>client_request_id</code>，<code>create_fee</code> 会 <code>idempotency::replay/save</code>；但 App 的 <code>CreateFeeRequest</code> 没有该字段，也没有批次化/回滚，导致幂等能力未被使用。</li>
+    <li><b>影响</b>：客户应收被重复计费，属于财务口径错误；当前截图测试只覆盖「单条 404、首条即失败」，没有覆盖「前几条成功、后一条失败」。</li>
+    <li><b>修复建议</b>：每条杂费生成并携带稳定的 <code>clientRequestId</code>（重试复用）；或改为批量接口/事务，失败时回滚或记录已保存项并跳过；入库单创建失败时清理本次已保存的杂费。</li>
+  </ul>
+</div>
+
+<h2>三、P2 与证据缺口</h2>
+<table>
+  <tr><th style="width:220px">项目</th><th>说明</th></tr>
+  <tr><td>未选杂费提示方向错误</td><td>提示写「点选左侧项目录入金额」，但横屏杂费项在右侧、竖屏在下方。建议改为「点选上方/下方项目」或不写方位。<br><img src="screenshots/v1.4.2/annotated/ann-02-fee-left-copy.png" alt="未选杂费提示方向" style="max-width:520px;margin-top:8px;border:1px solid var(--line);border-radius:8px"></td></tr>
+  <tr><td>首页仓库信息仍有两处</td><td>正文一处 + 顶栏全局一处；若验收要求视觉上只出现一次，需要把正文的仓库名去掉，只保留「设备即仓库 · 录单自动归本仓」。<br><img src="screenshots/v1.4.2/annotated/ann-01-home-warehouse.png" alt="首页两处仓库信息" style="max-width:720px;margin-top:8px;border:1px solid var(--line);border-radius:8px"></td></tr>
+  <tr><td>禁用超容卡无点击反馈</td><td>卡片是 <code>clickable(enabled=false)</code>，真实用户点击不会出现报告里那句「不可选」toast；截图中的 toast 由测试直接调用 <code>toggleInSlot()</code> 产生。建议给 A-01 这类「有剩余但装不下」的卡片补「不可选」字样或点击提示。</td></tr>
+  <tr><td>自动取消无独立截图</td><td>代码在 <code>toggleInSlot()</code>/<code>setInSlotBoxes()</code> 中会移除超容项并 toast「已自动取消选择」，但 38 张图没有「先选中、后改箱数触发取消」的证据。</td></tr>
+  <tr><td>杂费失败保留输入无画面</td><td><code>fee-save-error</code> 证明中止和停留页面；被保留的杂费勾选/金额在上一页，截图未展示。代码断言 <code>feePickedCount == 1</code>，但证据不够直观。</td></tr>
+  <tr><td>「已付」状态仅 UI 截图</td><td>后端 <code>CreateFeeRequest.paid</code> 与 INSERT 已核实会落库，非假开关；但本轮没有「已付杂费不出现在出库应收」的跨页对账截图。</td></tr>
+</table>
+
+<h2>四、关键证据</h2>
+
+<figure>
+  <h3>超容全部不可选、无推荐、提示待定</h3>
+  <img src="screenshots/v1.4.2/annotated/ann-04-over-no-slot.png" alt="超容无可用库位">
+  <figcaption>483×1024：三张卡全部红字「超出容量」，没有「已选」；无推荐区，顶部提示「无可用库位，请选择『库位待定』或调整箱数/体积」；提交按钮禁用；退出按钮完整。</figcaption>
+</figure>
+
+<figure>
+  <h3>杂费保存失败：中止并停留</h3>
+  <img src="screenshots/v1.4.2/annotated/ann-03-fee-save-error.png" alt="杂费保存失败">
+  <figcaption>toast「杂费保存失败：装卸费 客户不存在」；页面仍为确认库位，「库位待定」保持已选。输入保留由 <code>ui.inFees</code> 未清空保证，截图未直接展示。</figcaption>
+</figure>
+
+<figure>
+  <h3>未选杂费 vs 全部已付</h3>
+  <img src="screenshots/v1.4.2/inbound-fee-unselected-1024x483.png" alt="未选杂费">
+  <figcaption>未选时底部为「未选杂费」，不再出现「全部已付」；已选且全部已付（<code>inbound-fee-all-paid-1024x483.png</code>）才显示「杂费合计 ¥200.00 · 全部已付」。</figcaption>
+</figure>
+
+<h2>五、38 张截图索引</h2>
+<details>
+  <summary>展开全部 38 张（点击查看原图）</summary>
+  <div class="gallery">
+    <figure><a href="screenshots/v1.4.2/edit-1024x483.png"><img src="screenshots/v1.4.2/edit-1024x483.png" alt="edit-1024x483.png"></a><figcaption>edit-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/edit-483x1024.png"><img src="screenshots/v1.4.2/edit-483x1024.png" alt="edit-483x1024.png"></a><figcaption>edit-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/fee-save-error-1024x483.png"><img src="screenshots/v1.4.2/fee-save-error-1024x483.png" alt="fee-save-error-1024x483.png"></a><figcaption>fee-save-error-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/home-landscape-1024x483.png"><img src="screenshots/v1.4.2/home-landscape-1024x483.png" alt="home-landscape-1024x483.png"></a><figcaption>home-landscape-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/home-portrait-483x1024.png"><img src="screenshots/v1.4.2/home-portrait-483x1024.png" alt="home-portrait-483x1024.png"></a><figcaption>home-portrait-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-confirm-1024x483.png"><img src="screenshots/v1.4.2/inbound-confirm-1024x483.png" alt="inbound-confirm-1024x483.png"></a><figcaption>inbound-confirm-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-confirm-483x1024.png"><img src="screenshots/v1.4.2/inbound-confirm-483x1024.png" alt="inbound-confirm-483x1024.png"></a><figcaption>inbound-confirm-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-fee-1024x483.png"><img src="screenshots/v1.4.2/inbound-fee-1024x483.png" alt="inbound-fee-1024x483.png"></a><figcaption>inbound-fee-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-fee-all-paid-1024x483.png"><img src="screenshots/v1.4.2/inbound-fee-all-paid-1024x483.png" alt="inbound-fee-all-paid-1024x483.png"></a><figcaption>inbound-fee-all-paid-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-fee-unselected-1024x483.png"><img src="screenshots/v1.4.2/inbound-fee-unselected-1024x483.png" alt="inbound-fee-unselected-1024x483.png"></a><figcaption>inbound-fee-unselected-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-no-slot-1024x483.png"><img src="screenshots/v1.4.2/inbound-no-slot-1024x483.png" alt="inbound-no-slot-1024x483.png"></a><figcaption>inbound-no-slot-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-slot-1024x483.png"><img src="screenshots/v1.4.2/inbound-slot-1024x483.png" alt="inbound-slot-1024x483.png"></a><figcaption>inbound-slot-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-slot-483x1024.png"><img src="screenshots/v1.4.2/inbound-slot-483x1024.png" alt="inbound-slot-483x1024.png"></a><figcaption>inbound-slot-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-slot-over-1024x483.png"><img src="screenshots/v1.4.2/inbound-slot-over-1024x483.png" alt="inbound-slot-over-1024x483.png"></a><figcaption>inbound-slot-over-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/inbound-slot-over-483x1024.png"><img src="screenshots/v1.4.2/inbound-slot-over-483x1024.png" alt="inbound-slot-over-483x1024.png"></a><figcaption>inbound-slot-over-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/login-landscape-1024x483.png"><img src="screenshots/v1.4.2/login-landscape-1024x483.png" alt="login-landscape-1024x483.png"></a><figcaption>login-landscape-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/login-portrait-483x1024.png"><img src="screenshots/v1.4.2/login-portrait-483x1024.png" alt="login-portrait-483x1024.png"></a><figcaption>login-portrait-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/offline-landscape-1024x483.png"><img src="screenshots/v1.4.2/offline-landscape-1024x483.png" alt="offline-landscape-1024x483.png"></a><figcaption>offline-landscape-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/offline-portrait-483x1024.png"><img src="screenshots/v1.4.2/offline-portrait-483x1024.png" alt="offline-portrait-483x1024.png"></a><figcaption>offline-portrait-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/outbound-1024x483.png"><img src="screenshots/v1.4.2/outbound-1024x483.png" alt="outbound-1024x483.png"></a><figcaption>outbound-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/outbound-483x1024.png"><img src="screenshots/v1.4.2/outbound-483x1024.png" alt="outbound-483x1024.png"></a><figcaption>outbound-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/outbound-fee-483x1024.png"><img src="screenshots/v1.4.2/outbound-fee-483x1024.png" alt="outbound-fee-483x1024.png"></a><figcaption>outbound-fee-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/outbound-receivable-1024x483.png"><img src="screenshots/v1.4.2/outbound-receivable-1024x483.png" alt="outbound-receivable-1024x483.png"></a><figcaption>outbound-receivable-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/outbound-receivable-483x1024.png"><img src="screenshots/v1.4.2/outbound-receivable-483x1024.png" alt="outbound-receivable-483x1024.png"></a><figcaption>outbound-receivable-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/recent-1024x483.png"><img src="screenshots/v1.4.2/recent-1024x483.png" alt="recent-1024x483.png"></a><figcaption>recent-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/recent-483x1024.png"><img src="screenshots/v1.4.2/recent-483x1024.png" alt="recent-483x1024.png"></a><figcaption>recent-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/recent-delete-483x1024.png"><img src="screenshots/v1.4.2/recent-delete-483x1024.png" alt="recent-delete-483x1024.png"></a><figcaption>recent-delete-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/stock-1024x483.png"><img src="screenshots/v1.4.2/stock-1024x483.png" alt="stock-1024x483.png"></a><figcaption>stock-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/stock-483x1024.png"><img src="screenshots/v1.4.2/stock-483x1024.png" alt="stock-483x1024.png"></a><figcaption>stock-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/stocktake-1024x483.png"><img src="screenshots/v1.4.2/stocktake-1024x483.png" alt="stocktake-1024x483.png"></a><figcaption>stocktake-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/stocktake-483x1024.png"><img src="screenshots/v1.4.2/stocktake-483x1024.png" alt="stocktake-483x1024.png"></a><figcaption>stocktake-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-1024x483.png"><img src="screenshots/v1.4.2/void-1024x483.png" alt="void-1024x483.png"></a><figcaption>void-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-483x1024.png"><img src="screenshots/v1.4.2/void-483x1024.png" alt="void-483x1024.png"></a><figcaption>void-483x1024 · 483×1024</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-gate-error-1024x483.png"><img src="screenshots/v1.4.2/void-gate-error-1024x483.png" alt="void-gate-error-1024x483.png"></a><figcaption>void-gate-error-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-list-1024x483.png"><img src="screenshots/v1.4.2/void-list-1024x483.png" alt="void-list-1024x483.png"></a><figcaption>void-list-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-ok-1024x483.png"><img src="screenshots/v1.4.2/void-ok-1024x483.png" alt="void-ok-1024x483.png"></a><figcaption>void-ok-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-stock-after-1024x483.png"><img src="screenshots/v1.4.2/void-stock-after-1024x483.png" alt="void-stock-after-1024x483.png"></a><figcaption>void-stock-after-1024x483 · 1024×483</figcaption></figure>
+    <figure><a href="screenshots/v1.4.2/void-stock-before-1024x483.png"><img src="screenshots/v1.4.2/void-stock-before-1024x483.png" alt="void-stock-before-1024x483.png"></a><figcaption>void-stock-before-1024x483 · 1024×483</figcaption></figure>
+  </div>
+</details>
+
+<h2>六、声明</h2>
+<div class="card">
+  <p><b>本轮为只读定点复核：未修改任何业务代码、未改样式、未提交、未部署、未在生产环境写入单据。</b> 工作区新增内容仅为截图副本与本报告。</p>
+  <p class="small">复核依据：38 张真实 Compose 截图、APK SHA256/元数据、交付报告、交付分支 <code>5b59537</code> 的 App 与后端代码路径。沙箱无模拟器，未进行 APK 安装点击测试。</p>
+</div>
+
+</div>
+</body>
+</html>
