@@ -44,7 +44,7 @@ fun BasicDataScreen(vm: WmsViewModel) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 KTitle("基础资料")
-                KSub("来自后台客户、品名、仓库库位与费率接口 · 只读")
+                KSub("来自办公室后台 · 只读")
             }
             SoftButton("刷新", { vm.reload() }, fontSize = 13)
         }
@@ -175,7 +175,7 @@ fun SlotListScreen(vm: WmsViewModel) {
         BackButton { vm.goHome() }
         Column {
             KTitle("库位情况")
-            KSub(Fmt.warehouseLabel(warehouse) + " · ${slots.size} 个库位 · 来自 /api/v1/warehouses/{id}/slots")
+            KSub(Fmt.warehouseLabel(warehouse) + " · ${slots.size} 个库位 · 来自办公室后台")
         }
         ErrorBanner(ui.loadError.ifBlank { null }, onRetry = { vm.reload() })
         if (slots.isEmpty()) {

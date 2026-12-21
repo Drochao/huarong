@@ -157,14 +157,14 @@ class ApiClient(
                     status = status,
                     code = parsed?.code.orEmpty(),
                     message = parsed?.message?.takeIf { it.isNotBlank() }
-                        ?: "请求失败（HTTP $status）"
+                        ?: "操作失败，请稍后重试"
                 )
             }
             return text
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
-            throw ApiException(0, "NETWORK", "无法连接服务器，请检查网络")
+            throw ApiException(0, "NETWORK", "无法连接办公室后台，请检查网络")
         } finally {
             conn.disconnect()
         }

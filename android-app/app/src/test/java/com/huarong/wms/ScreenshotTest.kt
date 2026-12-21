@@ -46,6 +46,22 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun home_landscape() = renderHome("home-landscape-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun home_portrait() = renderHome("home-portrait-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun offline_landscape() = renderOffline("offline-landscape-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun offline_portrait() = renderOffline("offline-portrait-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
     fun inbound_landscape() = renderInbound("inbound-landscape-1024x483.png")
 
     @Test
@@ -122,6 +138,23 @@ class ScreenshotTest {
         val vm = loggedIn()
         vm.update { it.copy(page = Page.STOCK) }
         runBlocking { vm.loadStockFor("") }
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderHome(name: String) {
+        val vm = loggedIn()
+        vm.goHome()
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderOffline(name: String) {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = WmsViewModel(app, "http://127.0.0.1:9")
+        vm.update { it.copy(username = username, password = "offline-test") }
+        val ok = runBlocking { vm.doLogin() }
+        check(!ok) { "断网场景不应登录成功" }
         show(vm)
         capture(name)
     }

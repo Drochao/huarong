@@ -169,7 +169,7 @@ private fun LoginCard(vm: WmsViewModel, modifier: Modifier = Modifier, dense: Bo
             fontSize = if (dense) 17 else 19
         )
         Text(
-            "密码不会保存在本机；退出登录会清除会话与 CSRF 令牌。",
+            "密码不会保存在本机；退出登录会清除本机登录状态。",
             fontSize = 11.5.sp,
             color = WmsColors.Muted
         )

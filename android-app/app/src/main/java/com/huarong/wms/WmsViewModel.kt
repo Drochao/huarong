@@ -115,12 +115,18 @@ class WmsViewModel @JvmOverloads constructor(
             loadAll()
             true
         } catch (e: ApiException) {
-            ui = ui.copy(loginBusy = false, loginError = e.message, password = "")
+            ui = ui.copy(loginBusy = false, loginError = loginErrorMessage(e), password = "")
             false
         } catch (e: Exception) {
             ui = ui.copy(loginBusy = false, loginError = "登录失败，请稍后重试", password = "")
             false
         }
+    }
+
+    private fun loginErrorMessage(e: ApiException): String = when {
+        e.status == 0 -> "无法连接办公室后台，请检查网络"
+        e.status == 401 || e.status in 400..499 -> "用户名或密码错误"
+        else -> "登录失败，请稍后重试"
     }
 
     fun logout() {

@@ -76,7 +76,7 @@ fun OutListScreen(vm: WmsViewModel) {
         BackButton { vm.go(Page.OUT_CUST) }
         Column {
             KTitle("出哪一笔？")
-            KSub("${customer.name} · ${vm.currentWarehouse?.name ?: "—"} 在库 ${ui.outRows.size} 笔 · 来自 /api/v1/stock")
+            KSub("${customer.name} · ${vm.currentWarehouse?.name ?: "—"} 在库 ${ui.outRows.size} 笔 · 来自办公室后台")
         }
         if (ui.stockBusy) {
             Text("正在读取在库批次…", fontSize = 13.sp, color = WmsColors.Muted)

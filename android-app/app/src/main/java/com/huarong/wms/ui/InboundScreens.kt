@@ -48,7 +48,7 @@ fun InCustScreen(vm: WmsViewModel) {
         BackButton { vm.goHome() }
         Column {
             KTitle("这批货是谁的？")
-            KSub("客户来自后台 /api/v1/customers · 共 ${ui.customers.size} 户")
+            KSub("客户来自办公室后台 · 共 ${ui.customers.size} 户")
         }
         if (ui.customers.isEmpty()) {
             EmptyHint("暂无客户档案，请联系办公室维护")
@@ -75,7 +75,7 @@ fun InItemScreen(vm: WmsViewModel) {
         BackButton { vm.go(Page.IN_CUST) }
         Column {
             KTitle("这是什么货？")
-            KSub("客户：" + customer.name + " · 品名来自 /api/v1/products")
+            KSub("客户：" + customer.name + " · 品名来自办公室后台")
         }
         if (ui.products.isEmpty()) {
             EmptyHint("暂无品名档案，请联系办公室维护")

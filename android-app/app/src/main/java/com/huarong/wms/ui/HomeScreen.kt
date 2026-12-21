@@ -136,7 +136,7 @@ fun HomeScreen(vm: WmsViewModel) {
             Spacer(Modifier.width(8.dp))
             SoftButton("刷新", { vm.reload() }, fontSize = 13)
             Spacer(Modifier.weight(1f))
-            Text("数据来自办公室后台 /api/v1", fontSize = 12.sp, color = WmsColors.Muted)
+            Text("数据来自办公室后台", fontSize = 12.sp, color = WmsColors.Muted)
         }
     }
 }
