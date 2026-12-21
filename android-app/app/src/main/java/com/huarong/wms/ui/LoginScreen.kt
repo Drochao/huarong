@@ -52,11 +52,11 @@ fun LoginScreen(vm: WmsViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(40.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BrandPanel(Modifier.weight(1f), deviceCode = ui.deviceCode)
+                    BrandPanel(Modifier.weight(1f))
                     LoginCard(vm, Modifier.widthIn(max = 460.dp), dense)
                 }
             } else {
-                BrandPanel(Modifier.fillMaxWidth(), deviceCode = ui.deviceCode, compact = true)
+                BrandPanel(Modifier.fillMaxWidth(), compact = true)
                 Spacer(Modifier.height(16.dp))
                 LoginCard(vm, Modifier.fillMaxWidth(), dense)
             }
@@ -65,7 +65,7 @@ fun LoginScreen(vm: WmsViewModel) {
 }
 
 @Composable
-private fun BrandPanel(modifier: Modifier, deviceCode: String, compact: Boolean = false) {
+private fun BrandPanel(modifier: Modifier, compact: Boolean = false) {
     Column(modifier) {
         Text("华荣仓储", fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
         Spacer(Modifier.height(4.dp))
@@ -75,28 +75,6 @@ private fun BrandPanel(modifier: Modifier, deviceCode: String, compact: Boolean 
             fontWeight = FontWeight.Bold,
             color = WmsColors.TopAccent
         )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "登录后直接读写客户、品名、仓库库位与出入库单据，数据来自办公室后台。",
-            fontSize = 14.sp,
-            color = WmsColors.TopDim,
-            lineHeight = 22.sp
-        )
-        if (!compact) {
-            Spacer(Modifier.height(26.dp))
-            listOf(
-                "入库：客户 → 品名 → 数量体积 → 库位 → 提交",
-                "出库：客户 → 在库批次 → 数量 → 提交",
-                "库存：按仓库查看实时在库与汇总"
-            ).forEach { line ->
-                Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("·", fontSize = 18.sp, color = WmsColors.TopAccent)
-                    Text("  $line", fontSize = 14.sp, color = WmsColors.TopDim)
-                }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("设备码 $deviceCode", fontSize = 12.5.sp, color = WmsColors.TopMuted)
     }
 }
 
@@ -111,7 +89,6 @@ private fun LoginCard(vm: WmsViewModel, modifier: Modifier = Modifier, dense: Bo
     ) {
         Column {
             Text("登录", fontSize = if (dense) 21.sp else 24.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
-            Text("账号由办公室后台分配，会话保存在本机", fontSize = 12.5.sp, color = WmsColors.Dim)
         }
         LabeledField(
             label = "用户名",
@@ -167,11 +144,6 @@ private fun LoginCard(vm: WmsViewModel, modifier: Modifier = Modifier, dense: Bo
             enabled = !ui.loginBusy,
             height = if (dense) 50 else 58,
             fontSize = if (dense) 17 else 19
-        )
-        Text(
-            "密码不会保存在本机；退出登录会清除本机登录状态。",
-            fontSize = 11.5.sp,
-            color = WmsColors.Muted
         )
     }
 }

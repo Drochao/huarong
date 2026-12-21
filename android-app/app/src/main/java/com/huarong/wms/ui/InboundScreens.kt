@@ -48,7 +48,7 @@ fun InCustScreen(vm: WmsViewModel) {
         BackButton { vm.goHome() }
         Column {
             KTitle("这批货是谁的？")
-            KSub("客户来自办公室后台 · 共 ${ui.customers.size} 户")
+            KSub("共 ${ui.customers.size} 户客户")
         }
         if (ui.customers.isEmpty()) {
             EmptyHint("暂无客户档案，请联系办公室维护")
@@ -75,7 +75,7 @@ fun InItemScreen(vm: WmsViewModel) {
         BackButton { vm.go(Page.IN_CUST) }
         Column {
             KTitle("这是什么货？")
-            KSub("客户：" + customer.name + " · 品名来自办公室后台")
+            KSub("客户：" + customer.name + " · 请选择品名")
         }
         if (ui.products.isEmpty()) {
             EmptyHint("暂无品名档案，请联系办公室维护")
@@ -200,7 +200,7 @@ private fun QuantityInputs(vm: WmsViewModel, weight: Double) {
     }
     Text(
         if (ui.cbm.isBlank()) "点数字框选中，再用右侧键盘输入；箱数与体积都要填。"
-        else "按品名密度 ${vm.currentProduct?.density ?: 0.0} 吨/方换算，本批约 ${String.format("%.2f", weight)} 吨（以后台计算为准）。",
+        else "按品名密度 ${vm.currentProduct?.density ?: 0.0} 吨/方换算，本批约 ${String.format("%.2f", weight)} 吨（以最终结算为准）。",
         fontSize = 12.5.sp, color = WmsColors.Muted, lineHeight = 19.sp
     )
 }
@@ -289,7 +289,7 @@ private fun SlotPicker(
             )
         }
         Text(
-            "后台建议 ${recommended?.code ?: "暂无可用"} · 一个批次只落一个库位",
+            "建议库位 ${recommended?.code ?: "暂无可用"} · 一个批次只落一个库位",
             fontSize = 11.5.sp, color = WmsColors.Muted, maxLines = 2
         )
         Spacer(Modifier.height(6.dp))
@@ -342,7 +342,7 @@ private fun SlotPicker(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text("库位不足仍可提交，后台标记超限", fontSize = 11.sp, color = WmsColors.Muted, maxLines = 2)
+            Text("库位不足仍可提交，将标记超限", fontSize = 11.sp, color = WmsColors.Muted, maxLines = 2)
         }
     }
 }

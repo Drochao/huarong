@@ -124,7 +124,7 @@ class WmsViewModel @JvmOverloads constructor(
     }
 
     private fun loginErrorMessage(e: ApiException): String = when {
-        e.status == 0 -> "无法连接办公室后台，请检查网络"
+        e.status == 0 -> "网络连接失败，请检查网络"
         e.status == 401 || e.status in 400..499 -> "用户名或密码错误"
         else -> "登录失败，请稍后重试"
     }
@@ -327,7 +327,7 @@ class WmsViewModel @JvmOverloads constructor(
         if (ui.warehouseId == null) return "请选择仓库"
         if ((ui.ctns.toLongOrNull() ?: 0L) <= 0L) return "请填写箱数"
         if ((ui.cbm.toDoubleOrNull() ?: 0.0) <= 0.0) return "请填写体积"
-        if (ui.slotId == null && !ui.slotPending) return "请选择库位，或勾选由后台自动推荐"
+        if (ui.slotId == null && !ui.slotPending) return "请选择库位，或勾选自动推荐"
         return null
     }
 

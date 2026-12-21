@@ -1,0 +1,11 @@
+APK: versionCode=4 versionName=1.3 allowBackup=false
+Dex/资源字符串复核（用户可见文案）
+47.106.204.96 dex=2 res=0
+http:// dex=5 res=0
+/api/v1 dex=12 res=0
+服务器地址 dex=0 res=0
+办公室后台 dex=0 res=0
+数据来自 dex=0 res=0
+已连接 dex=0 res=0
+API dex=67 res=0
+说明：47.106.204.96/http:///api/v1 仅存在于 BuildConfig 与网络请求常量，无 UI 引用；UI 文案源码扫描为零。

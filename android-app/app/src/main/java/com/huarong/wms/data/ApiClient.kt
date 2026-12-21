@@ -164,7 +164,7 @@ class ApiClient(
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
-            throw ApiException(0, "NETWORK", "无法连接办公室后台，请检查网络")
+            throw ApiException(0, "NETWORK", "网络连接失败，请检查网络")
         } finally {
             conn.disconnect()
         }

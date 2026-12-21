@@ -49,7 +49,7 @@ fun OutCustScreen(vm: WmsViewModel) {
         BackButton { vm.goHome() }
         Column {
             KTitle("哪家的货要出？")
-            KSub("客户来自后台 · 只列出当前仓库的在库货")
+            KSub("只列出当前仓库的在库货")
         }
         if (ui.customers.isEmpty()) {
             EmptyHint("暂无客户档案")
@@ -76,7 +76,7 @@ fun OutListScreen(vm: WmsViewModel) {
         BackButton { vm.go(Page.OUT_CUST) }
         Column {
             KTitle("出哪一笔？")
-            KSub("${customer.name} · ${vm.currentWarehouse?.name ?: "—"} 在库 ${ui.outRows.size} 笔 · 来自办公室后台")
+            KSub("${customer.name} · ${vm.currentWarehouse?.name ?: "—"} 在库 ${ui.outRows.size} 笔")
         }
         if (ui.stockBusy) {
             Text("正在读取在库批次…", fontSize = 13.sp, color = WmsColors.Muted)
@@ -199,7 +199,7 @@ private fun OutSummaryColumn(
             SummaryRow(
                 "费率",
                 "¥${String.format("%.2f", row.unitPrice)} / ${if (row.billingUnit == "ton_day") "吨" else "方"} / 天",
-                "后台返回"
+                "系统计算"
             )
         }
         Column(
@@ -213,7 +213,7 @@ private fun OutSummaryColumn(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(Fmt.money(estimated), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
                 Spacer(Modifier.weight(1f))
-                Text("以提交后后台返回为准", fontSize = 11.5.sp, color = WmsColors.Muted)
+                Text("以提交后结果为准", fontSize = 11.5.sp, color = WmsColors.Muted)
             }
             Text(
                 "$charge 天 × ${Fmt.num(cbm)} ${if (row.billingUnit == "ton_day") "吨" else "方"} × ¥${String.format("%.2f", row.unitPrice)}" +

@@ -51,11 +51,6 @@ fun HomeScreen(vm: WmsViewModel) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "● 已连接办公室后台",
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Success
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
                 "用户 ${ui.user?.displayName ?: "-"}（${roleLabel(ui.user?.role)}）· 设备 ${ui.deviceCode}",
                 fontSize = 12.5.sp, color = WmsColors.Muted
             )
@@ -135,8 +130,6 @@ fun HomeScreen(vm: WmsViewModel) {
             SoftButton("库位情况", { vm.go(Page.SLOTS) }, fontSize = 13)
             Spacer(Modifier.width(8.dp))
             SoftButton("刷新", { vm.reload() }, fontSize = 13)
-            Spacer(Modifier.weight(1f))
-            Text("数据来自办公室后台", fontSize = 12.sp, color = WmsColors.Muted)
         }
     }
 }

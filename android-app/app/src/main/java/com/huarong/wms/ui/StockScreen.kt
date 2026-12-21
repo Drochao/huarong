@@ -48,7 +48,7 @@ fun StockScreen(vm: WmsViewModel) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 KTitle("库存")
-                KSub("仓库 ${vm.currentWarehouse?.name ?: "—"} · 来自办公室后台 · 只读")
+                KSub("仓库 ${vm.currentWarehouse?.name ?: "—"} · 只读")
             }
             SoftButton(if (ui.stockBusy) "刷新中…" else "刷新", { vm.refreshStock() }, fontSize = 13)
         }
