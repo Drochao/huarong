@@ -33,3 +33,6 @@ deploy-output/
 # Android 端验证产物（APK / bundle 只走共享目录，不入库）
 delivery/**/apk/
 delivery/**/*.bundle
+delivery/**/*.apk
+delivery/**/*.tar.gz
+delivery/**/SHA256SUMS
