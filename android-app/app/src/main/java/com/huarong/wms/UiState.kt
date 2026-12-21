@@ -25,12 +25,23 @@ enum class Page {
     ST_START, ST_ITEM, ST_OK
 }
 
-/** 现场杂费草稿：常用项点选后可改金额。 */
+/** 现场杂费草稿：常用项点选后可改金额、标记已付/未付或删除。 */
 data class FeeDraft(
     val item: String,
     val amount: String,
-    val picked: Boolean = true
+    val picked: Boolean = true,
+    val paid: Boolean = false
 )
+
+/** 入库第 2 段的分摊预估：与后台 distribute 口径一致，用于超容阻断。 */
+data class SlotPlan(
+    val slot: Slot,
+    val boxes: Long,
+    val cbm: Double,
+    val weightTon: Double
+) {
+    val over: Boolean get() = cbm > slot.freeCbm + 0.001 || weightTon > slot.freeWeightTon + 0.001
+}
 
 /** 盘点逐单录入的实盘数据。 */
 data class StocktakeDraft(
@@ -111,8 +122,17 @@ data class UiState(
     val editCtns: String = "",
     val editCbm: String = "",
     val editMarkNo: String = "",
+    val editMarkId: Long? = null,
+    val editMarks: List<Mark> = emptyList(),
     val editSlotId: Long? = null,
     val editBusy: Boolean = false,
+
+    /* 最近录入删除（管理员密码） */
+    val deleteBatchId: Long? = null,
+    val deleteBatchNo: String = "",
+    val deletePassword: String = "",
+    val deleteError: String = "",
+    val deleteBusy: Boolean = false,
 
     /* 作废 */
     val voidPassword: String = "",

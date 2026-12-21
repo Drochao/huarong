@@ -48,30 +48,25 @@ fun StockScreen(vm: WmsViewModel) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 KTitle("库存")
-                KSub("仓库 ${vm.currentWarehouse?.name ?: "—"} · 只读")
+                KSub("本机仓库 ${Fmt.warehouseLabel(vm.currentWarehouse)} · 只读")
             }
             SoftButton(if (ui.stockBusy) "刷新中…" else "刷新", { vm.refreshStock() }, fontSize = 13)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("切换仓库", fontSize = 12.5.sp, color = WmsColors.Muted)
+            Text("本机仓库", fontSize = 12.5.sp, color = WmsColors.Muted)
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                ui.warehouses.forEach { wh ->
-                    val on = wh.id == ui.warehouseId
-                    Box(
-                        Modifier
-                            .background(if (on) WmsColors.Brand else Color.White, RoundedCornerShape(20.dp))
-                            .border(1.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(20.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .clickable { vm.selectWarehouse(wh.id); vm.refreshStock() }
-                    ) {
-                        Text(
-                            wh.code, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                            color = if (on) Color.White else WmsColors.Dim
-                        )
-                    }
-                }
+            Box(
+                Modifier
+                    .background(WmsColors.Brand, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    Fmt.warehouseLabel(vm.currentWarehouse), fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold, color = Color.White
+                )
             }
+            Spacer(Modifier.weight(1f))
+            Text("设备即仓库，不跨仓查询", fontSize = 11.5.sp, color = WmsColors.Muted)
         }
         if (stock != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {

@@ -64,6 +64,17 @@ class ApiClient(
         }
     }
 
+    /** 只校验当前账号密码，不建会话；作废/删除前的前端口令门用。 */
+    suspend fun verifyPassword(password: String): Unit = withContext(Dispatchers.IO) {
+        execute(
+            "POST",
+            "/api/v1/auth/verify-password",
+            json.encodeToString(PasswordRequest.serializer(), PasswordRequest(password)),
+            withCsrf = true
+        )
+        Unit
+    }
+
     /* ---------- 基础资料 ---------- */
 
     suspend fun dashboard(warehouseId: Long? = null): DashboardSummary {
@@ -121,8 +132,19 @@ class ApiClient(
     suspend fun updateBatch(id: Long, request: UpdateBatchRequest): Batch =
         patch("/api/v1/batches/$id", json.encodeToString(UpdateBatchRequest.serializer(), request))
 
-    suspend fun voidBatch(id: Long, password: String): Batch =
-        post(
+    /** 删除入库单（管理员密码二次确认），删除后库位占用由后台释放。 */
+    suspend fun deleteBatch(id: Long, password: String) {
+        withContext(Dispatchers.IO) {
+            execute(
+                "DELETE",
+                "/api/v1/batches/$id",
+                json.encodeToString(PasswordRequest.serializer(), PasswordRequest(password)),
+                withCsrf = true
+            )
+        }
+    }
+
+    suspend fun voidBatch(id: Long, password: String): Batch =        post(
             "/api/v1/batches/$id/void",
             json.encodeToString(PasswordRequest.serializer(), PasswordRequest(password))
         )
@@ -207,7 +229,7 @@ class ApiClient(
             readTimeout = 25_000
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "HuarongWms-Android/1.2")
+            setRequestProperty("User-Agent", "HuarongWms-Android/1.4.1")
             if (store.cookies.isNotEmpty()) setRequestProperty("Cookie", store.cookies)
             if (withCsrf && store.csrfToken.isNotEmpty()) {
                 setRequestProperty("X-CSRF-Token", store.csrfToken)

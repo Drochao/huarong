@@ -52,7 +52,42 @@ fun RecentScreen(vm: WmsViewModel) {
             SoftButton(if (ui.recentBusy) "刷新中…" else "刷新", { vm.openRecent() }, fontSize = 13)
         }
         if (!ui.recentBusy && ui.recent.isEmpty()) EmptyHint("本仓还没有入库记录")
-        ui.recent.forEach { batch -> RecentRow(batch, ui.today) { vm.openEdit(batch) } }
+        if (ui.deleteBatchId != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(WmsColors.DangerSoft, RoundedCornerShape(13.dp))
+                    .border(2.dp, WmsColors.Danger, RoundedCornerShape(13.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("删除入库单 ${ui.deleteBatchNo}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Danger)
+                Text(
+                    "删除后单据不可恢复，库位占用同步释放；请输入当前账号密码确认。",
+                    fontSize = 12.sp, color = WmsColors.Dim
+                )
+                LabeledField(
+                    "管理员密码", ui.deletePassword, vm::onDeletePasswordChange,
+                    password = true, keyboardType = KeyboardType.Password
+                )
+                ErrorBanner(ui.deleteError.ifBlank { null })
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    SoftButton("取消", { vm.cancelDelete() }, Modifier.weight(1f), fontSize = 14)
+                    PrimaryButton(
+                        if (ui.deleteBusy) "删除中…" else "确认删除",
+                        { vm.confirmDelete() },
+                        Modifier.weight(1f),
+                        color = WmsColors.Danger,
+                        enabled = !ui.deleteBusy,
+                        height = 46,
+                        fontSize = 15
+                    )
+                }
+            }
+        }
+        ui.recent.forEach { batch ->
+            RecentRow(batch, ui.today, { vm.openEdit(batch) }, { vm.startDelete(batch) })
+        }
         Text(
             "只有「当日、在库、且没有出库记录」的批次可以改数量；其余请走作废重录。",
             fontSize = 11.5.sp, color = WmsColors.Muted
@@ -61,9 +96,11 @@ fun RecentScreen(vm: WmsViewModel) {
 }
 
 @Composable
-private fun RecentRow(batch: Batch, today: String, onEdit: () -> Unit) {
+private fun RecentRow(batch: Batch, today: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     val editable = batch.inboundAt == today && batch.remainingBoxes == batch.boxes &&
         batch.status == "confirmed"
+    val deletable = batch.inboundAt == today && batch.status != "void" &&
+        batch.remainingBoxes == batch.boxes
     Row(
         Modifier
             .fillMaxWidth()
@@ -91,7 +128,7 @@ private fun RecentRow(batch: Batch, today: String, onEdit: () -> Unit) {
                 }
             }
             Text(
-                "${batch.customerName} · ${batch.productName} · 库位 ${batch.slotLabel}",
+                "${batch.customerName} · ${batch.productName} · 唛头 ${batch.markNo.ifBlank { "无唛头" }} · 库位 ${batch.slotLabel}",
                 fontSize = 12.5.sp, color = WmsColors.Dim, maxLines = 1
             )
             Text(
@@ -99,10 +136,15 @@ private fun RecentRow(batch: Batch, today: String, onEdit: () -> Unit) {
                 fontSize = 11.5.sp, color = WmsColors.Muted
             )
         }
-        if (editable) {
-            SoftButton("改单", onEdit, fontSize = 13)
-        } else {
-            Text("不可改", fontSize = 12.sp, color = WmsColors.Muted)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (editable) {
+                SoftButton("改单", onEdit, fontSize = 13)
+            } else {
+                Text("不可改", fontSize = 12.sp, color = WmsColors.Muted)
+            }
+            if (deletable) {
+                SoftButton("删除", onDelete, bg = WmsColors.DangerSoft, fg = WmsColors.Danger, fontSize = 13)
+            }
         }
     }
 }
@@ -130,7 +172,25 @@ fun EditInScreen(vm: WmsViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             LabeledField("箱数", ui.editCtns, vm::setEditCtns, Modifier.weight(1f), keyboardType = KeyboardType.Number)
             LabeledField("体积 m³", ui.editCbm, vm::setEditCbm, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
-            LabeledField("唛头", ui.editMarkNo, vm::setEditMarkNo, Modifier.weight(1f))
+        }
+        Text(
+            "唛头（必须从档案选择，短码仅内部索引）",
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim
+        )
+        if (ui.editMarks.isEmpty()) {
+            Text(
+                "该客户暂无唛头档案，本单保持原唛头 ${ui.editMarkNo.ifBlank { "无" }}",
+                fontSize = 12.sp, color = WmsColors.Muted
+            )
+        } else {
+            ui.editMarks.filter { it.status == "active" }.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { mark ->
+                        MarkChip(mark, ui.editMarkId == mark.id, Modifier.weight(1f)) { vm.setEditMark(mark) }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
         Text("实际库位（补录待定批次的落位）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
         ui.slots.chunked(4).forEach { row ->

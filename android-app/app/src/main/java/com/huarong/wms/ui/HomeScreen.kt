@@ -42,32 +42,29 @@ fun HomeScreen(vm: WmsViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 14.dp)
         ) {
-            // 顶栏只保留日期与仓库切换（品牌、用户与退出登录在全局顶栏）。
+            // 顶栏只保留日期与「设备即仓库」标识（品牌、用户与退出登录在全局顶栏）。
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(ui.today, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
                     Text(
-                        "${DateUtil.weekdayCn(ui.today)} · ${vm.currentWarehouse?.name ?: "—"}",
+                        "${DateUtil.weekdayCn(ui.today)} · 本机仓库 ${Fmt.warehouseLabel(vm.currentWarehouse)}",
                         fontSize = 12.5.sp, color = WmsColors.Dim
                     )
                 }
-                ui.warehouses.forEach { wh ->
-                    val on = wh.id == ui.warehouseId
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .background(if (on) WmsColors.Brand else Color.White, RoundedCornerShape(16.dp))
-                            .border(1.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(16.dp))
-                            .clickable { vm.selectWarehouse(wh.id) }
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            wh.name, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            color = if (on) Color.White else WmsColors.Dim
-                        )
-                    }
+                Box(
+                    Modifier
+                        .background(WmsColors.BrandSoft, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        "设备即仓库", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand
+                    )
                 }
             }
+            Text(
+                "本机已绑定本仓，录单自动归到本仓，不用选仓",
+                fontSize = 11.5.sp, color = WmsColors.Muted
+            )
 
             Spacer(Modifier.height(10.dp))
             Text(

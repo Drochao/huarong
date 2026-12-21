@@ -139,13 +139,14 @@ fun BasicDataScreen(vm: WmsViewModel) {
                             .weight(1f)
                             .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(12.dp))
                             .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(12.dp))
-                            .clickable { vm.selectWarehouse(warehouse.id) }
                             .padding(horizontal = 15.dp, vertical = 11.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(warehouse.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
                             Spacer(Modifier.weight(1f))
-                            Text(warehouse.code, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
+                            if (on) Badge("本机", WmsColors.Brand, Color.White) else Text(
+                                warehouse.code, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand
+                            )
                         }
                         Text(warehouse.address.ifBlank { "—" }, fontSize = 12.sp, color = WmsColors.Dim)
                         Text(

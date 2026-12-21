@@ -126,6 +126,32 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun void_flow_landscape() = renderVoidFlow()
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_slot_over_landscape() = renderSlotOver("inbound-slot-over-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun inbound_slot_over_portrait() = renderSlotOver("inbound-slot-over-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun outbound_fee_portrait() =
+        renderOutboundScrolled("outbound-fee-483x1024.png", "现场杂费")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun outbound_receivable_portrait() =
+        renderOutboundScrolled("outbound-receivable-483x1024.png", "应收合计")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun recent_delete_portrait() = renderRecentDelete("recent-delete-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
     fun stocktake_landscape() = renderStocktake("stocktake-1024x483.png")
 
     @Test
@@ -281,6 +307,7 @@ class ScreenshotTest {
         await("最近录入") { vm.ui.recent.isNotEmpty() }
         val batch = vm.ui.recent.firstOrNull() ?: error("没有最近录入")
         vm.openEdit(batch)
+        waitFor(3000) { vm.ui.editMarks.isNotEmpty() }
         show(vm)
         capture(name)
     }
@@ -289,10 +316,111 @@ class ScreenshotTest {
         val vm = loggedIn()
         prepareTodayDocs()
         vm.openVoid()
-        vm.onVoidPasswordChange(adminPass.ifBlank { "local-test-12345" })
+        vm.onVoidPasswordChange(password)
         vm.confirmVoidPassword()
         await("今日单据") { vm.ui.page == Page.VOID_LIST || vm.ui.voidError.isNotBlank() }
         check(vm.ui.page == Page.VOID_LIST) { "作废列表未打开：${vm.ui.voidError}" }
+        show(vm)
+        capture(name)
+    }
+
+    /** 作废全流程：密码门（错误密码不放行）→ 今日单据 → 作废成功 → 库存/库位回补前后。 */
+    private fun renderVoidFlow() {
+        val vm = loggedIn()
+        val api = AdminApi(baseUrl)
+        api.login(adminUser, adminPass.ifBlank { "local-test-12345" })
+        val (batchId, boxes, cbm) = seedBatch(api, boxes = 3, cbm = 4.0)
+
+        // 让 VM 的库位/库存与刚建的批次对齐，作废前后的对比才有说服力。
+        runBlocking { vm.loadWarehouseData(vm.ui.warehouseId!!) }
+        vm.update { it.copy(page = Page.STOCK) }
+        runBlocking { vm.loadStockFor("") }
+        val beforeBoxes = vm.ui.stock?.summary?.totalBoxes ?: 0L
+        val beforeUsed = vm.ui.slots.sumOf { it.usedCbm }
+        show(vm)
+        capture("void-stock-before-1024x483.png")
+
+        vm.openVoid()
+        vm.onVoidPasswordChange("wrong-password")
+        vm.confirmVoidPassword()
+        await("错误密码提示") { vm.ui.voidError.isNotBlank() }
+        check(vm.ui.page == Page.VOID_PWD) { "错误密码不应进入今日单据列表" }
+        capture("void-gate-error-1024x483.png")
+
+        vm.onVoidPasswordChange(password)
+        vm.confirmVoidPassword()
+        await("今日单据") { vm.ui.page == Page.VOID_LIST }
+        capture("void-list-1024x483.png")
+
+        val target = vm.ui.voidBatches.firstOrNull { it.id == batchId }
+            ?: error("作废列表里没有待作废单据 $batchId")
+        vm.voidBatch(target)
+        await("作废成功") { vm.ui.page == Page.VOID_OK }
+        capture("void-ok-1024x483.png")
+
+        runBlocking { vm.loadStockFor("") }
+        val afterBoxes = vm.ui.stock?.summary?.totalBoxes ?: 0L
+        vm.update { it.copy(page = Page.STOCK) }
+        capture("void-stock-after-1024x483.png")
+        check(afterBoxes == beforeBoxes - boxes) { "作废后库存未回补：$beforeBoxes -> $afterBoxes" }
+        val afterUsed = vm.ui.slots.sumOf { it.usedCbm }
+        check(afterUsed <= beforeUsed - cbm + 0.001) { "作废后库位占用未释放：$beforeUsed -> $afterUsed" }
+    }
+
+    /** 库位超容：一个库位已满（不可选）+ 一个库位分摊后超容（红字+警示条+提交阻断）。 */
+    private fun renderSlotOver(name: String) {
+        val api = AdminApi(baseUrl)
+        val adminPwd = adminPass.ifBlank { "local-test-12345" }
+        api.login(adminUser, adminPwd)
+        val warehouses = api.get("/api/v1/warehouses?page=1&pageSize=5")["items"]!!.jsonArray
+        val warehouse = warehouses.first().jsonObject
+        val warehouseId = warehouse["id"]!!.jsonPrimitive.content
+        val slots = api.getArray("/api/v1/warehouses/$warehouseId/slots")
+            .sortedByDescending { jsonFreeCbm(it.jsonObject) }
+        val fullSlot = slots[0].jsonObject
+        val nearSlot = slots[1].jsonObject
+        val fullFree = jsonFreeCbm(fullSlot)
+        val nearFree = jsonFreeCbm(nearSlot)
+        val created = mutableListOf<String>()
+        try {
+            if (fullFree > 0.05) {
+                created += fillSlot(api, warehouseId, fullSlot, fullFree)
+            }
+            val keepFree = 5.0
+            val fillNear = (nearFree - keepFree).coerceAtLeast(0.1)
+            if (fillNear > 0.05) {
+                created += fillSlot(api, warehouseId, nearSlot, fillNear)
+            }
+
+            val vm = loggedIn()
+            vm.startInbound()
+            val customer = vm.ui.customers.first { it.status == "active" }
+            vm.pickInCustomer(customer.id)
+            waitFor(3000) { vm.ui.marks.isNotEmpty() }
+            vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+            vm.setInputField("ctns")
+            "10".forEach { vm.keyDigit(it.toString()) }
+            vm.setInputField("cbm")
+            "12".forEach { vm.keyDigit(it.toString()) }
+            vm.goInSlot()
+            val nearId = nearSlot["id"]!!.jsonPrimitive.content.toLong()
+            vm.toggleInSlot(nearId)
+            check(vm.inSlotOverflow() != null) { "超容库位未被识别：${vm.inSlotPlans()}" }
+            show(vm)
+            capture(name)
+        } finally {
+            created.forEach { id ->
+                api.delete("/api/v1/batches/$id", """{"password":"$adminPwd"}""")
+            }
+        }
+    }
+
+    private fun renderRecentDelete(name: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.openRecent()
+        await("最近录入") { vm.ui.recent.isNotEmpty() }
+        vm.startDelete(vm.ui.recent.first())
         show(vm)
         capture(name)
     }
@@ -381,6 +509,64 @@ class ScreenshotTest {
             """{"batchId":$batchId,"boxes":1,"outAt":"$today","deviceCode":"DEV-0001"}"""
         )
     }
+
+    private fun jsonFreeCbm(slot: JsonObject): Double =
+        slot["capacityCbm"]!!.jsonPrimitive.content.toDouble() -
+            slot["usedCbm"]!!.jsonPrimitive.content.toDouble()
+
+    /** 建一张当日入库单，返回 (id, 箱数, 体积)，供作废流程截图使用。 */
+    private fun seedBatch(api: AdminApi, boxes: Long, cbm: Double): Triple<Long, Long, Double> {
+        val (customerId, productId, warehouseId, slots) = basicRefs(api)
+        val slotId = slots.first().jsonObject["id"]!!.jsonPrimitive.content
+        val batch = api.post(
+            "/api/v1/inbound",
+            """
+            {"customerId":$customerId,"productId":$productId,"warehouseId":$warehouseId,
+             "boxes":$boxes,"volumeCbm":$cbm,"inboundAt":"${com.huarong.wms.data.DateUtil.today()}",
+             "source":"app","deviceCode":"DEV-0001",
+             "slots":[{"slotId":$slotId,"boxes":$boxes,"volumeCbm":$cbm}]}
+            """.trimIndent()
+        )
+        return Triple(batch["id"]!!.jsonPrimitive.content.toLong(), boxes, cbm)
+    }
+
+    /** 往指定库位灌入指定体积，把库位做成「已满」或「仅剩一点」。返回批次 id。 */
+    private fun fillSlot(api: AdminApi, warehouseId: String, slot: JsonObject, volume: Double): String {
+        val (customerId, productId, _, _) = basicRefs(api)
+        val slotId = slot["id"]!!.jsonPrimitive.content
+        val volumeText = String.format(java.util.Locale.US, "%.3f", volume)
+        val batch = api.post(
+            "/api/v1/inbound",
+            """
+            {"customerId":$customerId,"productId":$productId,"warehouseId":$warehouseId,
+             "boxes":1,"volumeCbm":$volumeText,"inboundAt":"${com.huarong.wms.data.DateUtil.today()}",
+             "source":"app","deviceCode":"DEV-0001",
+             "slots":[{"slotId":$slotId,"boxes":1,"volumeCbm":$volumeText}]}
+            """.trimIndent()
+        )
+        return batch["id"]!!.jsonPrimitive.content
+    }
+
+    private fun basicRefs(api: AdminApi): BasicRefs {
+        val customers = api.get("/api/v1/customers?page=1&pageSize=5")["items"]!!.jsonArray
+        val products = api.get("/api/v1/products?page=1&pageSize=5")["items"]!!.jsonArray
+        val warehouses = api.get("/api/v1/warehouses?page=1&pageSize=5")["items"]!!.jsonArray
+        val warehouseId = warehouses.first().jsonObject["id"]!!.jsonPrimitive.content
+        val slots = api.getArray("/api/v1/warehouses/$warehouseId/slots")
+        return BasicRefs(
+            customerId = customers.first().jsonObject["id"]!!.jsonPrimitive.content,
+            productId = products.first().jsonObject["id"]!!.jsonPrimitive.content,
+            warehouseId = warehouseId,
+            slots = slots
+        )
+    }
+
+    private data class BasicRefs(
+        val customerId: String,
+        val productId: String,
+        val warehouseId: String,
+        val slots: JsonArray
+    )
 
     /* ---------- 工具 ---------- */
 
@@ -479,6 +665,19 @@ class ScreenshotTest {
         fun get(path: String): JsonObject = call("GET", path, null).jsonObject
 
         fun post(path: String, body: String): JsonObject = call("POST", path, body).jsonObject
+
+        fun delete(path: String, body: String) {
+            val conn = open("DELETE", path)
+            conn.setRequestProperty("Cookie", session)
+            conn.setRequestProperty("X-CSRF-Token", csrf)
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val status = conn.responseCode
+            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "DELETE $path -> $status $text" }
+        }
 
         fun getArray(path: String): JsonArray = call("GET", path, null).jsonArray
 

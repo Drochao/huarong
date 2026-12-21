@@ -114,8 +114,12 @@ fun OutConfirmScreen(vm: WmsViewModel) {
         row.inboundAt, ui.today, row.freeDays, row.billingUnit, row.unitPrice, cbm, weight
     )
     val unpaid = ui.outUnpaidFees.sumOf { it.amount }
-    val picked = ui.outFees.filter { it.picked }.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
+    val picked = vm.feeUnpaidTotal(ui.outFees)
+    val pickedTotal = vm.feeTotal(ui.outFees)
     val receivable = Fmt.round2(rent + unpaid + picked)
+    val part = boxes in 1 until row.remainingBoxes || (boxes > 0 && (cbm + 0.001 < row.remainingCbm))
+    val restBoxes = (row.remainingBoxes - boxes).coerceAtLeast(0L)
+    val restCbm = Fmt.round3((row.remainingCbm - cbm).coerceAtLeast(0.0))
 
     Column(
         Modifier
@@ -134,6 +138,7 @@ fun OutConfirmScreen(vm: WmsViewModel) {
             SoftButton("全部出库", { vm.allOut() }, fontSize = 13)
         }
         SummaryCard {
+            SummaryRow("唛头", row.markNo.ifBlank { "无唛头" })
             SummaryRow("品名", row.productName)
             SummaryRow("库位", row.slotLabel)
             SummaryRow("在库", "${row.remainingBoxes} 箱 · ${Fmt.num(row.remainingCbm)} 方")
@@ -143,6 +148,12 @@ fun OutConfirmScreen(vm: WmsViewModel) {
             QuantityField("出库箱数", ui.outCtns, ui.field == "outCtns", { vm.setInputField("outCtns") }, Modifier.weight(1f))
             QuantityField("出库体积 m³", ui.outCbm, ui.field == "outCbm", { vm.setInputField("outCbm") }, Modifier.weight(1f))
         }
+        Text(
+            if (part) "部分出库：剩余 $restBoxes 箱 / ${Fmt.num(restCbm)} 方退回库存，按原批次继续计租"
+            else "整批出库：出库后该批次关闭",
+            fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+            color = if (part) WmsColors.Warning else WmsColors.Muted
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             NumberKeypad(
                 Modifier.weight(1f),
@@ -160,7 +171,15 @@ fun OutConfirmScreen(vm: WmsViewModel) {
                     SummaryRow("本次仓租", Fmt.money(rent))
                 }
                 Text("现场杂费", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
-                FeeListEditor(ui.outFees, vm::toggleOutFee, vm::setOutFeeAmount)
+                FeeListEditor(
+                    fees = ui.outFees,
+                    total = pickedTotal,
+                    unpaid = picked,
+                    onToggle = vm::toggleOutFee,
+                    onAmount = vm::setOutFeeAmount,
+                    onPaid = vm::toggleOutFeePaid,
+                    onRemove = vm::removeOutFee
+                )
             }
         }
         if (ui.outUnpaidFees.isNotEmpty()) {
@@ -186,7 +205,7 @@ fun OutConfirmScreen(vm: WmsViewModel) {
         ) {
             Text("应收合计", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WmsColors.Dim, modifier = Modifier.weight(1f))
             Text(
-                "仓租 ${Fmt.money(rent)} + 杂费 ${Fmt.money(unpaid + picked)}",
+                "仓租 ${Fmt.money(rent)} + 未付杂费 ${Fmt.money(unpaid + picked)}",
                 fontSize = 12.5.sp, color = WmsColors.Dim
             )
             Spacer(Modifier.width(12.dp))
@@ -196,7 +215,8 @@ fun OutConfirmScreen(vm: WmsViewModel) {
             ErrorBanner("出库数量不能超过剩余 ${row.remainingBoxes} 箱 / ${Fmt.num(row.remainingCbm)} 方")
         }
         PrimaryButton(
-            if (ui.outBusy) "提交中…" else "确认出库 · 应收 ${Fmt.money(receivable)}",
+            if (ui.outBusy) "提交中…"
+            else (if (part) "确认部分出库" else "确认出库") + " · 应收 ${Fmt.money(receivable)}",
             { vm.submitOutbound() },
             height = 62,
             enabled = !ui.outBusy && boxes in 1..row.remainingBoxes && cbm > 0.0 && cbm <= row.remainingCbm
@@ -209,12 +229,14 @@ private fun com.huarong.wms.data.StockRow.billedByTon(): Boolean = billingUnit =
 @Composable
 fun OutOkScreen(vm: WmsViewModel) {
     val out = vm.ui.lastOut
+    val partial = out?.isPartial == 1
     OkPage(
         mark = "✓",
-        title = "出库完成",
+        title = if (partial) "已部分出库" else "出库完成",
         line1 = out?.let { "${it.outNo} · ${it.customerName}" } ?: "已出库",
         line2 = out?.let {
-            "${it.productName} · ${it.boxes} 箱 · 仓租 ${Fmt.money(it.rent)} · 库位 ${it.slotCodes.ifBlank { it.slotCode }}"
+            "${it.productName} · ${it.boxes} 箱 · 仓租 ${Fmt.money(it.rent)} · 库位 ${it.slotCodes.ifBlank { it.slotCode }}" +
+                if (partial) " · 剩余按原批次继续计租" else ""
         }
     )
     androidx.compose.runtime.LaunchedEffect(out?.id) { vm.autoHomeAfterSuccess(Page.OUT_OK) }

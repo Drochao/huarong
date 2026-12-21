@@ -188,16 +188,6 @@ class WmsViewModel @JvmOverloads constructor(
         }
     }
 
-    fun selectWarehouse(id: Long) {
-        if (id == ui.warehouseId) return
-        store.warehouseId = id
-        ui = ui.copy(warehouseId = id, slots = emptyList(), stock = null)
-        viewModelScope.launch {
-            loadWarehouseData(id)
-            refreshDashboardQuietly()
-        }
-    }
-
     internal suspend fun loadWarehouseData(warehouseId: Long) {
         ui = ui.copy(loading = true)
         try {
@@ -410,8 +400,35 @@ class WmsViewModel @JvmOverloads constructor(
         })
     }
 
-    private fun pickedFeeTotal(fees: List<FeeDraft>): Double =
-        fees.filter { it.picked }.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
+    fun toggleInFeePaid(index: Int) {
+        ui = ui.copy(inFees = ui.inFees.mapIndexed { i, fee ->
+            if (i == index) fee.copy(paid = !fee.paid) else fee
+        })
+    }
+
+    fun toggleOutFeePaid(index: Int) {
+        ui = ui.copy(outFees = ui.outFees.mapIndexed { i, fee ->
+            if (i == index) fee.copy(paid = !fee.paid) else fee
+        })
+    }
+
+    fun removeInFee(index: Int) {
+        ui = ui.copy(inFees = ui.inFees.filterIndexed { i, _ -> i != index })
+    }
+
+    fun removeOutFee(index: Int) {
+        ui = ui.copy(outFees = ui.outFees.filterIndexed { i, _ -> i != index })
+    }
+
+    /** 已点选且有金额的杂费。 */
+    private fun activeFees(fees: List<FeeDraft>): List<FeeDraft> =
+        fees.filter { it.picked && (it.amount.toDoubleOrNull() ?: 0.0) > 0.0 }
+
+    fun feeTotal(fees: List<FeeDraft>): Double =
+        Fmt.round2(activeFees(fees).sumOf { it.amount.toDoubleOrNull() ?: 0.0 })
+
+    fun feeUnpaidTotal(fees: List<FeeDraft>): Double =
+        Fmt.round2(activeFees(fees).filter { !it.paid }.sumOf { it.amount.toDoubleOrNull() ?: 0.0 })
 
     /** 第一段「核对」：校验数量后进入库位确认页。 */
     fun goInSlot() {
@@ -453,12 +470,49 @@ class WmsViewModel @JvmOverloads constructor(
         return null
     }
 
+    /** 第 2 段的分摊预估：与后台 distribute 一致，有箱数按箱数比例，全空则平均。 */
+    fun inSlotPlans(): List<SlotPlan> {
+        val picks = ui.inSlotPicks.entries.toList()
+        if (picks.isEmpty()) return emptyList()
+        val totalBoxes = ui.ctns.toLongOrNull() ?: 0L
+        val totalCbm = ui.cbm.toDoubleOrNull() ?: 0.0
+        val totalWeight = Fmt.weightOf(currentProduct?.density ?: 0.3, totalCbm)
+        val weights = picks.map { (_, text) -> (text.toLongOrNull() ?: 0L).coerceAtLeast(0L).toDouble() }
+        val effective = if (weights.sum() > 0.0) weights else List(picks.size) { 1.0 }
+        val sumEffective = effective.sum()
+        var usedBoxes = 0L
+        var usedCbm = 0.0
+        var usedWeight = 0.0
+        return picks.mapIndexedNotNull { index, (slotId, _) ->
+            val slot = ui.slots.firstOrNull { it.id == slotId } ?: return@mapIndexedNotNull null
+            val last = index == picks.lastIndex
+            val boxes = if (last) (totalBoxes - usedBoxes).coerceAtLeast(0L)
+            else (totalBoxes * effective[index] / sumEffective).toLong()
+            val cbm = if (last) Fmt.round3((totalCbm - usedCbm).coerceAtLeast(0.0))
+            else Fmt.round3(totalCbm * effective[index] / sumEffective)
+            val weight = if (last) Fmt.round3((totalWeight - usedWeight).coerceAtLeast(0.0))
+            else Fmt.round3(totalWeight * effective[index] / sumEffective)
+            usedBoxes += boxes
+            usedCbm += cbm
+            usedWeight += weight
+            SlotPlan(slot, boxes, cbm, weight)
+        }
+    }
+
+    /** 分摊后超出库位剩余容量的第一条，用于红字提示与提交阻断。 */
+    fun inSlotOverflow(): SlotPlan? = inSlotPlans().firstOrNull { it.over }
+
     fun submitInbound() {
         val error = validateInboundBasics() ?: run {
             if (ui.inSlotPicks.isEmpty() && !ui.slotPending) "请选择实际库位，或勾选「库位待定」" else null
         }
         if (error != null) {
             toast(error)
+            return
+        }
+        val overflow = inSlotOverflow()
+        if (overflow != null) {
+            toast("库位 ${overflow.slot.code} 超出容量，请调整库位或箱数分摊")
             return
         }
         viewModelScope.launch {
@@ -471,12 +525,12 @@ class WmsViewModel @JvmOverloads constructor(
                 val allocations = if (ui.slotPending) {
                     null
                 } else {
-                    ui.inSlotPicks.map { (slotId, boxesText) ->
+                    inSlotPlans().map { plan ->
                         SlotAllocationRequest(
-                            slotId = slotId,
-                            boxes = boxesText.toLongOrNull(),
-                            volumeCbm = null,
-                            weightTon = null
+                            slotId = plan.slot.id,
+                            boxes = plan.boxes,
+                            volumeCbm = plan.cbm,
+                            weightTon = plan.weightTon
                         )
                     }
                 }
@@ -519,9 +573,8 @@ class WmsViewModel @JvmOverloads constructor(
         refNo: String,
         weightTon: Double
     ) {
-        fees.filter { it.picked }.forEach { fee ->
+        activeFees(fees).forEach { fee ->
             val amount = fee.amount.toDoubleOrNull() ?: return@forEach
-            if (amount <= 0.0) return@forEach
             runCatching {
                 api.createFee(
                     CreateFeeRequest(
@@ -531,6 +584,7 @@ class WmsViewModel @JvmOverloads constructor(
                         category = category,
                         feeDate = ui.today,
                         refNo = refNo,
+                        paid = fee.paid,
                         note = if (weightTon > 0.0) "现场录入" else null
                     )
                 )
@@ -583,14 +637,76 @@ class WmsViewModel @JvmOverloads constructor(
             editCtns = batch.boxes.toString(),
             editCbm = Fmt.numPlain(batch.volumeCbm),
             editMarkNo = batch.markNo,
+            editMarkId = batch.markId,
+            editMarks = emptyList(),
             editSlotId = batch.slotId
         )
+        viewModelScope.launch {
+            runCatching { api.marks(batch.customerId) }
+                .onSuccess { ui = ui.copy(editMarks = it) }
+        }
     }
 
     fun setEditCtns(value: String) = update { it.copy(editCtns = value.filter { it.isDigit() }.take(6)) }
     fun setEditCbm(value: String) = update { it.copy(editCbm = value.filter { it.isDigit() || it == '.' }) }
-    fun setEditMarkNo(value: String) = update { it.copy(editMarkNo = value) }
+
+    /** 改单唛头只能从档案点选：再点一次取消，回到「无唛头」。 */
+    fun setEditMark(mark: Mark) {
+        ui = if (ui.editMarkId == mark.id) {
+            ui.copy(editMarkId = null, editMarkNo = "")
+        } else {
+            ui.copy(editMarkId = mark.id, editMarkNo = mark.shortCode)
+        }
+    }
+
     fun setEditSlot(id: Long) = update { it.copy(editSlotId = if (it.editSlotId == id) null else id) }
+
+    /* ---------- 最近录入删除（管理员密码） ---------- */
+
+    fun startDelete(batch: Batch) {
+        ui = ui.copy(
+            deleteBatchId = batch.id,
+            deleteBatchNo = batch.batchNo,
+            deletePassword = "",
+            deleteError = ""
+        )
+    }
+
+    fun cancelDelete() {
+        ui = ui.copy(deleteBatchId = null, deleteBatchNo = "", deletePassword = "", deleteError = "")
+    }
+
+    fun onDeletePasswordChange(value: String) =
+        update { it.copy(deletePassword = value, deleteError = "") }
+
+    fun confirmDelete() {
+        val id = ui.deleteBatchId ?: return
+        val no = ui.deleteBatchNo
+        if (ui.deletePassword.isBlank()) {
+            ui = ui.copy(deleteError = "请输入管理员密码")
+            return
+        }
+        viewModelScope.launch {
+            ui = ui.copy(deleteBusy = true, deleteError = "")
+            try {
+                api.deleteBatch(id, ui.deletePassword)
+                ui = ui.copy(
+                    deleteBusy = false,
+                    deleteBatchId = null,
+                    deleteBatchNo = "",
+                    deletePassword = "",
+                    toast = "已删除入库单 $no"
+                )
+                openRecent()
+                loadWarehouseDataQuietly()
+                refreshDashboardQuietly()
+            } catch (e: ApiException) {
+                ui = ui.copy(deleteBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
+                else ui = ui.copy(deleteError = if (e.status == 400) "密码错误，操作未执行" else e.message)
+            }
+        }
+    }
 
     fun saveEdit() {
         val batch = ui.editBatch ?: return
@@ -611,7 +727,8 @@ class WmsViewModel @JvmOverloads constructor(
                 api.updateBatch(
                     batch.id,
                     UpdateBatchRequest(
-                        markNo = ui.editMarkNo.trim(),
+                        markNo = ui.editMarkNo.trim().ifBlank { null },
+                        markId = ui.editMarkId,
                         boxes = boxes,
                         volumeCbm = cbm,
                         weightTon = weight,
@@ -645,6 +762,8 @@ class WmsViewModel @JvmOverloads constructor(
         ui = ui.copy(voidBusy = true, voidError = "")
         viewModelScope.launch {
             try {
+                // 先校验密码，密码不对不进入今日单据列表。
+                api.verifyPassword(ui.voidPassword)
                 val batches = api.inboundList(ui.warehouseId, pageSize = 100)
                     .filter { it.inboundAt == ui.today && it.status != "void" }
                 val outbounds = api.outboundList(ui.warehouseId, ui.today)
@@ -658,7 +777,7 @@ class WmsViewModel @JvmOverloads constructor(
             } catch (e: ApiException) {
                 ui = ui.copy(voidBusy = false)
                 if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
-                else ui = ui.copy(voidError = e.message)
+                else ui = ui.copy(voidError = if (e.status == 400) "密码错误，操作未执行" else e.message)
             }
         }
     }
@@ -962,12 +1081,6 @@ class WmsViewModel @JvmOverloads constructor(
             }
         }
     }
-
-    /** 出库应收 = 仓租 + 未付杂费 + 本次新增杂费。 */
-    fun outboundReceivable(row: StockRow, cbm: Double, rent: Double): Double =
-        Fmt.round2(
-            rent + ui.outUnpaidFees.sumOf { it.amount } + pickedFeeTotal(ui.outFees)
-        )
 
     /* ---------- 查询辅助 ---------- */
 

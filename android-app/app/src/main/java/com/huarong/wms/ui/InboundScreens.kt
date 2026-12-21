@@ -127,12 +127,20 @@ fun InConfirmScreen(vm: WmsViewModel) {
 
         if (ui.inBackfill) {
             Column(Modifier.fillMaxWidth()) {
-                Text("进仓日期（补录可回填昨天）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+                Text("进仓日期（补录可选今天/昨天/前天）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0, 1, 2).forEach { offset ->
                         val date = DateUtil.addDays(ui.today, -offset)
                         val on = date == ui.inDate
+                        // 相对日按日期差计算，不能写死「昨天」。
+                        val daysAgo = DateUtil.daysBetween(ui.today, date)
+                        val label = when (daysAgo) {
+                            0 -> "今天"
+                            1 -> "昨天"
+                            2 -> "前天"
+                            else -> "$daysAgo 天前"
+                        }
                         Box(
                             Modifier
                                 .background(if (on) WmsColors.Warning else Color.White, RoundedCornerShape(9.dp))
@@ -141,7 +149,7 @@ fun InConfirmScreen(vm: WmsViewModel) {
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                if (offset == 0) "今天 ${date.takeLast(5)}" else "${date.takeLast(5)}（昨天）",
+                                "$label ${date.takeLast(5)}",
                                 fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                 color = if (on) Color.White else WmsColors.Dim
                             )
@@ -151,7 +159,7 @@ fun InConfirmScreen(vm: WmsViewModel) {
             }
         }
 
-        SectionLabel("唛头档案（点选带出短码与柜号）")
+        SectionLabel("唛头档案（点选带出短码与柜号，标签印客户原文）")
         val marks = ui.marks.filter { it.status == "active" }
         if (marks.isEmpty()) {
             Text("该客户暂无唛头档案，可直接手填唛头", fontSize = 12.5.sp, color = WmsColors.Muted)
@@ -207,6 +215,8 @@ fun InSlotScreen(vm: WmsViewModel) {
     val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
     val weight = Fmt.weightOf(vm.currentProduct?.density ?: 0.3, cbm)
     val recommended = Fmt.recommendSlot(ui.slots, cbm, weight)
+    val plans = vm.inSlotPlans().associateBy { it.slot.id }
+    val overflow = plans.values.filter { it.over }
     val pickedBoxes = ui.inSlotPicks.entries.sumOf { entry ->
         entry.value.toLongOrNull() ?: 0L
     }
@@ -248,11 +258,14 @@ fun InSlotScreen(vm: WmsViewModel) {
         ui.slots.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { slot ->
+                    val full = slot.freeCbm <= 0.001 || slot.freeWeightTon <= 0.001
                     SlotPickCard(
                         slot = slot,
                         picked = ui.inSlotPicks.containsKey(slot.id),
                         boxes = ui.inSlotPicks[slot.id] ?: "",
-                        disabled = ui.slotPending,
+                        disabled = ui.slotPending || (full && !ui.inSlotPicks.containsKey(slot.id)),
+                        over = plans[slot.id]?.over == true,
+                        full = full,
                         modifier = Modifier.weight(1f),
                         onPick = { vm.toggleInSlot(slot.id) },
                         onBoxes = { vm.setInSlotBoxes(slot.id, it) }
@@ -260,6 +273,12 @@ fun InSlotScreen(vm: WmsViewModel) {
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+        if (overflow.isNotEmpty()) {
+            ErrorBanner(
+                "超出容量：${overflow.joinToString("、") { it.slot.code }}，" +
+                    "红字库位不可提交，请改选库位或调整箱数分摊"
+            )
         }
         Row(
             Modifier
@@ -280,10 +299,10 @@ fun InSlotScreen(vm: WmsViewModel) {
         )
         ErrorBanner(ui.loadError.ifBlank { null })
         PrimaryButton(
-            if (ui.inBusy) "提交中…" else "确认入库",
+            if (ui.inBusy) "提交中…" else if (overflow.isNotEmpty()) "有库位超出容量，不可提交" else "确认入库",
             { vm.submitInbound() },
             height = 62,
-            enabled = !ui.inBusy && (ui.slotPending || ui.inSlotPicks.isNotEmpty())
+            enabled = !ui.inBusy && overflow.isEmpty() && (ui.slotPending || ui.inSlotPicks.isNotEmpty())
         )
     }
 }
@@ -301,7 +320,7 @@ fun InOkScreen(vm: WmsViewModel) {
 }
 
 @Composable
-private fun MarkChip(mark: Mark, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun MarkChip(mark: Mark, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier
             .background(if (selected) WmsColors.BrandSoft else Color.White, RoundedCornerShape(11.dp))
@@ -310,9 +329,14 @@ private fun MarkChip(mark: Mark, selected: Boolean, modifier: Modifier = Modifie
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         Text(mark.shortCode, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (selected) WmsColors.Brand else WmsColors.Ink)
+        // 短码只做内部索引，现场要能核对客户唛头原文。
+        Text(
+            mark.markText.lineSequence().firstOrNull().orEmpty().ifBlank { "—" },
+            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim, maxLines = 1
+        )
         Text(
             listOf(mark.usageNote, mark.containerNo).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" },
-            fontSize = 11.sp, color = WmsColors.Muted, maxLines = 1
+            fontSize = 10.5.sp, color = WmsColors.Muted, maxLines = 1
         )
     }
 }
@@ -323,24 +347,44 @@ private fun SlotPickCard(
     picked: Boolean,
     boxes: String,
     disabled: Boolean,
+    over: Boolean,
+    full: Boolean,
     modifier: Modifier = Modifier,
     onPick: () -> Unit,
     onBoxes: (String) -> Unit
 ) {
+    val bg = when {
+        over -> WmsColors.DangerSoft
+        picked -> WmsColors.BrandSoft
+        else -> Color.White
+    }
+    val line = when {
+        over -> WmsColors.Danger
+        picked -> WmsColors.Brand
+        else -> WmsColors.Line
+    }
     Column(
         modifier
-            .background(if (picked) WmsColors.BrandSoft else Color.White, RoundedCornerShape(12.dp))
-            .border(2.dp, if (picked) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(12.dp))
+            .background(bg, RoundedCornerShape(12.dp))
+            .border(2.dp, line, RoundedCornerShape(12.dp))
             .clickable(enabled = !disabled) { onPick() }
             .padding(horizontal = 13.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(slot.code, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink, modifier = Modifier.weight(1f))
-            if (picked) Badge("已选", WmsColors.Brand, Color.White)
+            Text(
+                slot.code, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+                color = if (over) WmsColors.Danger else WmsColors.Ink, modifier = Modifier.weight(1f)
+            )
+            when {
+                over -> Badge("超出容量", WmsColors.DangerSoft, WmsColors.Danger)
+                picked -> Badge("已选", WmsColors.Brand, Color.White)
+                full -> Badge("已满", WmsColors.LineSoft, WmsColors.Muted)
+            }
         }
         Text(
-            "剩余 ${Fmt.num(slot.freeCbm)} 方 / ${Fmt.num(slot.freeWeightTon)} 吨",
-            fontSize = 11.5.sp, color = WmsColors.Dim
+            "剩余 ${Fmt.num(slot.freeCbm)} 方 / ${Fmt.num(slot.freeWeightTon)} 吨" +
+                if (full && !picked) " · 不可选" else "",
+            fontSize = 11.5.sp, color = if (over) WmsColors.Danger else WmsColors.Dim
         )
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -376,14 +420,21 @@ private fun SectionLabel(text: String) {
     Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
 }
 
-/** 现场杂费：点选常用项，未付杂费出库时并入应收。 */
+/** 现场杂费：点选常用项，可标已付/未付、删除；未付杂费出库时并入应收。 */
 @Composable
 fun FeeListEditor(
     fees: List<FeeDraft>,
+    total: Double,
+    unpaid: Double,
     onToggle: (Int) -> Unit,
-    onAmount: (Int, String) -> Unit
+    onAmount: (Int, String) -> Unit,
+    onPaid: (Int) -> Unit,
+    onRemove: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (fees.isEmpty()) {
+            Text("未选用杂费", fontSize = 12.5.sp, color = WmsColors.Muted)
+        }
         fees.forEachIndexed { index, fee ->
             Row(
                 Modifier
@@ -391,16 +442,16 @@ fun FeeListEditor(
                     .background(if (fee.picked) WmsColors.BrandSoft else Color.White, RoundedCornerShape(9.dp))
                     .border(1.dp, if (fee.picked) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(9.dp))
                     .clickable { onToggle(index) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(fee.item, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink, modifier = Modifier.weight(1f))
+                Text(fee.item, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink, modifier = Modifier.weight(1f))
                 Box(
                     Modifier
-                        .width(74.dp)
+                        .width(68.dp)
                         .background(Color.White, RoundedCornerShape(7.dp))
                         .border(1.dp, WmsColors.Line, RoundedCornerShape(7.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {
                     BasicTextField(
                         value = fee.amount,
@@ -415,7 +466,37 @@ fun FeeListEditor(
                         }
                     )
                 }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .background(
+                            if (fee.paid) WmsColors.SuccessSoft else WmsColors.WarningSoft,
+                            RoundedCornerShape(6.dp)
+                        )
+                        .clickable { onPaid(index) }
+                        .padding(horizontal = 7.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        if (fee.paid) "已付" else "未付",
+                        fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                        color = if (fee.paid) WmsColors.Success else WmsColors.Warning
+                    )
+                }
+                Box(
+                    Modifier
+                        .clickable { onRemove(index) }
+                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                ) {
+                    Text("×", fontSize = 17.sp, color = WmsColors.Muted)
+                }
             }
+        }
+        if (fees.isNotEmpty()) {
+            Text(
+                "杂费合计 ${Fmt.money(total)}" +
+                    if (unpaid > 0.0) " · 未付 ${Fmt.money(unpaid)}" else " · 全部已付",
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Dim
+            )
         }
     }
 }
@@ -424,7 +505,18 @@ fun FeeListEditor(
 private fun InFeeEditor(vm: WmsViewModel) {
     val ui = vm.ui
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("现场杂费（不收可不选）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
-        FeeListEditor(ui.inFees, vm::toggleInFee, vm::setInFeeAmount)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("现场杂费（不收可不选）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim, modifier = Modifier.weight(1f))
+            Text("未付随仓租结算", fontSize = 11.sp, color = WmsColors.Muted)
+        }
+        FeeListEditor(
+            fees = ui.inFees,
+            total = vm.feeTotal(ui.inFees),
+            unpaid = vm.feeUnpaidTotal(ui.inFees),
+            onToggle = vm::toggleInFee,
+            onAmount = vm::setInFeeAmount,
+            onPaid = vm::toggleInFeePaid,
+            onRemove = vm::removeInFee
+        )
     }
 }

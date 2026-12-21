@@ -179,6 +179,7 @@ data class Batch(
     val slotPending: Int = 0,
     val containerNo: String = "",
     val markNo: String = "",
+    val markId: Long? = null,
     val billingUnit: String = "cbm_day",
     val unitPrice: Double = 0.0,
     val freeDays: Int = 0,
@@ -363,6 +364,7 @@ data class OutboundRequest(
 data class UpdateBatchRequest(
     val containerNo: String? = null,
     val markNo: String? = null,
+    val markId: Long? = null,
     val boxes: Long? = null,
     val volumeCbm: Double? = null,
     val weightTon: Double? = null,
@@ -402,6 +404,7 @@ data class CreateFeeRequest(
     val feeDate: String,
     val refNo: String? = null,
     val outboundId: Long? = null,
+    val paid: Boolean = false,
     val note: String? = null
 )
 
