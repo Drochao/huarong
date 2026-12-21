@@ -17,7 +17,7 @@ import com.huarong.wms.data.UserView
 import com.huarong.wms.data.Warehouse
 
 enum class Page {
-    LOGIN, HOME, BASIC, SLOTS, STOCK,
+    LOGIN, SELECT_WAREHOUSE, HOME, BASIC, SLOTS, STOCK,
     IN_CUST, IN_ITEM, IN_CONFIRM, IN_SLOT, IN_OK,
     OUT_CUST, OUT_LIST, OUT_CONFIRM, OUT_OK,
     RECENT, EDIT_IN,
