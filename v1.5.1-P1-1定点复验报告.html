@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓储 App v1.5.1 · P1-1 定点复验</title>
+<style>
+  :root{--navy:#0C1B55;--navy2:#091240;--ink:#151A21;--dim:#5B6572;--muted:#6B7480;--line:#E4E8EF;--bg:#F4F6F9;--red:#C0392B;--redsoft:#FDECEA;--amber:#9C5C00;--ambersoft:#FDF4E3;--green:#245B33;--greensoft:#E7F0E9;--blue:#1F4A9E;--bluesoft:#E9EDF8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 28px 56px}
+  header.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 60%,#182b6b);color:#fff;border-radius:16px;padding:28px 32px;box-shadow:0 18px 40px rgba(9,18,64,.18)}
+  .hero h1{margin:0 0 6px;font-size:25px}
+  .hero p{margin:0;color:#C9D3EC;font-size:13.5px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
+  .badge{display:inline-block;border-radius:999px;padding:7px 16px;font-weight:800;font-size:15px}
+  .badge.pass{background:#BFE7C8;color:#123D1F}
+  .hero .meta{margin-left:auto;color:#C9D3EC;font-size:12.5px;text-align:right}
+  h2{font-size:18.5px;margin:32px 0 10px;padding-left:12px;border-left:5px solid var(--navy)}
+  h3{font-size:15px;margin:18px 0 8px}
+  p{margin:8px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:#F7F9FC;text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #EFF2F7;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:20px;white-space:nowrap}
+  .tag.ok{background:var(--greensoft);color:var(--green)}
+  .tag.p2{background:#EEF1F6;color:var(--muted)}
+  .tag.closed{background:var(--greensoft);color:var(--green)}
+  figure{margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+  figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #EEF1F6}
+  figcaption{font-size:12.5px;color:var(--dim);margin-top:8px}
+  .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  @media(max-width:820px){.gallery{grid-template-columns:1fr}}
+  .gallery figure{margin:0;padding:8px}
+  .gallery figcaption{font-size:11.5px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F1F4F9;border-radius:4px;padding:1px 5px}
+  pre{background:#0F1A24;color:#E8EEF6;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit}
+  .okbox{background:var(--greensoft);border:1px solid #BFD9C5;border-radius:10px;padding:12px 15px;font-size:13px;color:#1C4A28}
+  .warn{background:var(--ambersoft);border:1px solid #E8CE9C;border-radius:10px;padding:12px 15px;font-size:13px;color:#6B4400}
+  .note{background:var(--bluesoft);border:1px solid #C9D3EC;border-radius:10px;padding:12px 15px;font-size:13px;color:#263A66}
+  .small{font-size:12.5px;color:var(--muted)}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:800px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:18px}
+  .kpi span{font-size:11.5px;color:#C9D3EC}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>华荣仓储 App v1.5.1 · P1-1「切仓后最近录入」定点复验</h1>
+  <p>只验两张重截图是否显示「最近录入 2 批」并与看板「在库 2 批」一致，并确认 APK 版本为 1.5.1。其余 6 张哈希未变。</p>
+  <div class="verdict">
+    <span class="badge pass">结论：通过</span>
+    <span style="color:#CFEBD6;font-size:13.5px">P1-1 关闭；v1.5.0 的 8 张截图证据链完整可复用</span>
+    <div class="meta">复核日期：2026-12-21<br>复核人：UI 设计师（归零团队）</div>
+  </div>
+  <div class="kpi">
+    <div><b>1.5.1 / 11</b><span>versionName / versionCode</span></div>
+    <div><b>SHA256 一致</b><span>b9c9a7dd…e742，9,446,110 B</span></div>
+    <div><b>2 / 2</b><span>重截图显示 2 批且与看板一致</span></div>
+    <div><b>6</b><span>其余截图哈希与 1.5.0 完全相同</span></div>
+  </div>
+</header>
+
+<h2>一、材料与版本核验</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:220px">项目</th><th style="width:96px">结果</th><th>详情</th></tr>
+    <tr><td>APK 版本</td><td><span class="tag ok">通过</span></td><td><code>aapt dump badging</code>：<code>versionName='1.5.1' versionCode='11'</code>（1.5.0 为 10），包名仍为 <code>com.huarong.wms</code>。</td></tr>
+    <tr><td>APK 哈希</td><td><span class="tag ok">通过</span></td><td><code>b9c9a7dd4e9fe54b237fdb61807f926bf9a963661191768a69bd908d9ebce742</code>，与任务书一致；9,446,110 B。</td></tr>
+    <tr><td><code>SHA256SUMS</code></td><td><span class="tag ok">通过</span></td><td>11 行 <code>sha256sum -c</code> 全部 OK（APK + bundle + 交付报告 + 8 张截图）。</td></tr>
+    <tr><td>截图变更范围</td><td><span class="tag ok">通过</span></td><td>自行逐张比对哈希：仅 <code>warehouse-switched-home-1024x483.png</code>、<code>warehouse-switched-home-483x1024.png</code> 变化，其余 6 张与 1.5.0 <b>逐字节相同</b>；8 张尺寸仍为 4×1024×483 + 4×483×1024。</td></tr>
+    <tr><td>修复点（代码）</td><td><span class="tag ok">通过</span></td><td>1.5.1 的 <code>selectWarehouse$1</code> 由「<code>refreshDashboardQuietly</code> + <code>loadWarehouseDataQuietly</code>」改为「<code>refreshDashboardQuietly</code> + <code>loadWarehouseData(id)</code>」；完整加载含 slots / stock / <b>recent</b> 三路请求（<code>loadWarehouseData$2$recent$1</code> 确实调 <code>inboundList</code>），静默方法本身未改。</td></tr>
+  </table>
+</div>
+
+<h2>二、两张重截图判定</h2>
+<table>
+  <tr><th style="width:250px">文件</th><th style="width:150px">最近录入</th><th style="width:150px">看板</th><th style="width:90px">结果</th></tr>
+  <tr>
+    <td><code>warehouse-switched-home-1024x483.png</code></td>
+    <td>本仓最近 <b>2 批</b> · 可改单</td>
+    <td>占用 <b>2/3</b> · 在库 <b>2 批</b></td>
+    <td><span class="tag ok">通过</span></td>
+  </tr>
+  <tr>
+    <td><code>warehouse-switched-home-483x1024.png</code></td>
+    <td>本仓最近 <b>2 批</b> · 可改单</td>
+    <td>占用 <b>2/3</b> · 在库 <b>2 批</b></td>
+    <td><span class="tag ok">通过</span></td>
+  </tr>
+</table>
+
+<div class="okbox" style="margin-top:12px">
+  <b>一致性成立：</b>两张图的「最近录入 2 批」与看板「在库 2 批」数值一致，且库位占用 2/3 与二号仓吻合；顶栏仍为「二号仓 · WH-B」（横屏带「切换」、竖屏为「WH-B ⇄」），没有因为修复而改变布局或引入新裁切。
+</div>
+
+<h2>三、修复前后对照</h2>
+<div class="gallery">
+  <figure><img src="screenshots/v1.5.1/annotated/ann-00-before-1024.png" alt="1.5.0 修复前 0 批"><figcaption>1.5.0（修复前）：本仓最近 <b>0</b> 批 —— P1-1 的原始证据</figcaption></figure>
+  <figure><img src="screenshots/v1.5.1/annotated/ann-01-fixed-1024.png" alt="1.5.1 修复后 2 批"><figcaption>1.5.1（修复后）：本仓最近 <b>2</b> 批</figcaption></figure>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <p><b>像素级比对（1.5.0 vs 1.5.1 的同名图）：</b></p>
+  <ul>
+    <li>横屏差异只落在两条横带：<code>y=0–60</code>（顶栏时间 16:35→16:45、设备码 HR-97A9D6→HR-C8AC0D，属新会话的正常变化）与 <code>y=362–422</code>（最近录入 0 批→2 批）。</li>
+    <li>竖屏差异仅 <code>(71,364)–(77,373)</code> 一处 7×10 像素，即数字 <b>0→2</b>；顶栏与其余区域逐像素相同。</li>
+    <li>说明这次确实是「同一张图只改了计数」，不是换了一套界面或重新排版。</li>
+  </ul>
+</div>
+
+<h2>四、竖屏与顶栏复核图</h2>
+<div class="gallery">
+  <figure><img src="screenshots/v1.5.1/annotated/ann-02-fixed-483.png" alt="竖屏最近录入 2 批"><figcaption>竖屏 483×1024：本仓最近 2 批</figcaption></figure>
+  <figure><img src="screenshots/v1.5.1/warehouse-switched-home-483x1024.png" alt="竖屏整页"><figcaption>竖屏整页：无裁切，顶栏「WH-B ⇄」完整</figcaption></figure>
+</div>
+<figure>
+  <img src="screenshots/v1.5.1/annotated/ann-03-topbar-1024.png" alt="横屏顶栏">
+  <figcaption>横屏顶栏：<code>二号仓 · WH-B　切换　李倩 · 设备 HR-C8AC0D　退出登录</code>，四段完整。</figcaption>
+</figure>
+
+<h2>五、遗留 P2（本轮未处理，不阻断）</h2>
+<div class="warn">
+  以下为上一轮提的视觉建议，1.5.1 未涉及，不影响本次 P1-1 关闭：停用仓卡片仍未置灰（仅「停用」徽标区分）；竖屏顶栏仍只显示仓库编码、无仓名；选仓页顶栏的「⇄」点击后回到同一页；竖屏 <code>WH-B / ⇄ / 退出</code> 间距约 8dp 偏挤。
+</div>
+
+<h2>六、结论</h2>
+<div class="card">
+  <p><b>通过。</b>APK 确为 1.5.1（versionCode 11，哈希 <code>b9c9a7dd…e742</code>）；两张重截图在两种方向上都显示「本仓最近 2 批」，与看板「在库 2 批」「占用 2/3」一致，且修复未改变布局、未引入裁切；其余 6 张与 1.5.0 逐字节相同，证据链可整体沿用。</p>
+  <p>P1-1 关闭。v1.5.0 第⑤⑧项与其余各项结论继续有效，v1.5.1 可进入发布流程；上面 4 条 P2 建议排到下一版本处理。</p>
+</div>
+
+<p class="small">复核方式：<code>aapt dump badging</code>、<code>sha256sum -c</code>、逐张尺寸校验、1.5.0/1.5.1 同名图逐字节与逐像素比对、APK 反汇编确认 <code>selectWarehouse$1</code> 调用路径已改为完整加载；未安装运行、未修改代码、未部署。</p>
+
+</div>
+</body>
+</html>
