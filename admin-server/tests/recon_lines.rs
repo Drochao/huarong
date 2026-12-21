@@ -12,7 +12,6 @@ use huarong_admin_server::config::Config;
 use huarong_admin_server::{auth, db};
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
-use sqlx::SqlitePool;
 use tower::ServiceExt;
 
 const ADMIN_PASSWORD: &str = "admin12345";

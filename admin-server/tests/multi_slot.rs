@@ -623,3 +623,179 @@ async fn stocktake_finish_does_not_write_back_stock_and_clerk_can_view() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{outbound}");
 }
+
+/// 老库升级演练：只有 0001–0008 的库（含数据）再跑 0009，数据必须原样保留并回填分摊。
+#[tokio::test]
+async fn migration_0009_keeps_legacy_single_slot_data() {
+    let dir = std::env::temp_dir().join(format!("huarong-mig-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("legacy.db");
+    let _ = std::fs::remove_file(&path);
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&path)
+        .create_if_missing(true);
+    let pool = sqlx::SqlitePool::connect_with(options).await.expect("connect");
+    sqlx::query("PRAGMA foreign_keys = ON")
+        .execute(&pool)
+        .await
+        .expect("fk");
+
+    for name in [
+        "0001_init.sql",
+        "0002_user_roles.sql",
+        "0003_business.sql",
+        "0004_prd_v2.sql",
+        "0005_v05.sql",
+        "0006_v051_transfer_revert.sql",
+        "0007_doc_sequence.sql",
+        "0008_recon_lines.sql",
+    ] {
+        let sql = std::fs::read_to_string(format!("migrations/{name}")).expect("read migration");
+        sqlx::raw_sql(&sql).execute(&pool).await.expect(name);
+    }
+
+    let ts = "2026-01-02T00:00:00Z";
+    sqlx::query(
+        "INSERT INTO biz_customer (code, name, alias, contact, phone, status, created_at, updated_at) \
+         VALUES ('C9','老客户','老客户','张三','13800000000','active',?,?)",
+    )
+    .bind(ts)
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("customer");
+    sqlx::query(
+        "INSERT INTO biz_product (code, name, spec, density, billing_unit, status, created_at, updated_at) \
+         VALUES ('P9','老品名','',0.5,'cbm_day','active',?,?)",
+    )
+    .bind(ts)
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("product");
+    sqlx::query(
+        "INSERT INTO biz_warehouse (code, name, address, status, created_at) \
+         VALUES ('W9','老仓','','active',?)",
+    )
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("warehouse");
+    sqlx::query(
+        "INSERT INTO biz_slot (warehouse_id, code, capacity_cbm, max_weight_ton, used_cbm, used_weight_ton, status) \
+         VALUES (1,'W9-01',100,50,12,3,'active')",
+    )
+    .execute(&pool)
+    .await
+    .expect("slot");
+    sqlx::query(
+        "INSERT INTO biz_batch (batch_no, customer_id, product_id, warehouse_id, slot_id, container_no, \
+         mark_no, rate_id, billing_unit, unit_price, free_days, boxes, volume_cbm, weight_ton, \
+         remaining_boxes, remaining_cbm, remaining_weight_ton, status, inbound_at, created_at, updated_at) \
+         VALUES ('IN-OLD-0001',1,1,1,1,'CONT-OLD','MK-OLD',NULL,'cbm_day',2.0,5,10,12,3,10,12,3,'confirmed','2026-01-02',?,?)",
+    )
+    .bind(ts)
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("batch");
+    sqlx::query(
+        "INSERT INTO biz_outbound (out_no, batch_id, customer_id, product_id, warehouse_id, slot_id, \
+         boxes, volume_cbm, weight_ton, rent, is_partial, charge_days, days, status, out_at, \
+         created_at, updated_at) \
+         VALUES ('OUT-OLD-0001',1,1,1,1,1,2,2.4,0.6,5.0,1,1,1,'confirmed','2026-01-03',?,?)",
+    )
+    .bind(ts)
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("outbound");
+    sqlx::query(
+        "INSERT INTO biz_transfer (transfer_no, transfer_date, customer_id, source_batch_id, \
+         source_batch_no, source_warehouse_id, source_slot_id, target_warehouse_id, target_slot_id, \
+         boxes, volume_cbm, weight_ton, is_partial, status, created_at) \
+         VALUES ('TR-OLD-0001','2026-01-03',1,1,'IN-OLD-0001',1,1,1,1,1,1.2,0.3,1,'cancelled',?)",
+    )
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("transfer");
+    sqlx::query(
+        "INSERT INTO biz_stocktake (stocktake_no, warehouse_id, status, note, locked_at, created_at) \
+         VALUES ('PD-OLD-0001',1,'finished','',?,?)",
+    )
+    .bind(ts)
+    .bind(ts)
+    .execute(&pool)
+    .await
+    .expect("stocktake");
+    sqlx::query(
+        "INSERT INTO biz_stocktake_item (stocktake_id, batch_id, book_boxes, actual_boxes, \
+         diff_boxes, book_cbm, actual_cbm, diff_cbm) VALUES (1,1,10,9,-1,12,11,-1)",
+    )
+    .execute(&pool)
+    .await
+    .expect("stocktake item");
+
+    // 与 sqlx 迁移一致：整个迁移脚本在一个事务里执行，defer_foreign_keys 才生效。
+    let migration = std::fs::read_to_string("migrations/0009_multi_slot.sql").expect("0009");
+    let mut tx = pool.begin().await.expect("begin");
+    sqlx::raw_sql(&migration).execute(&mut *tx).await.expect("apply 0009");
+    tx.commit().await.expect("commit 0009");
+
+    // 批次与出库单原样保留，库位不变。
+    let (batch_no, slot_id, boxes, remaining): (String, Option<i64>, i64, i64) =
+        sqlx::query_as("SELECT batch_no, slot_id, boxes, remaining_boxes FROM biz_batch WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("batch after");
+    assert_eq!(batch_no, "IN-OLD-0001");
+    assert_eq!(slot_id, Some(1));
+    assert_eq!((boxes, remaining), (10, 10));
+
+    // 老批次回填一条单库位分摊，数量与批次一致。
+    let (alloc_slot, alloc_boxes, alloc_remaining): (Option<i64>, i64, i64) = sqlx::query_as(
+        "SELECT slot_id, boxes, remaining_boxes FROM biz_batch_slot WHERE batch_id = 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("allocation");
+    assert_eq!((alloc_slot, alloc_boxes, alloc_remaining), (Some(1), 10, 10));
+
+    // 老出库单回填库位留痕。
+    let outbound_slot: Option<i64> =
+        sqlx::query_scalar("SELECT slot_id FROM biz_outbound_slot WHERE outbound_id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("outbound slot");
+    assert_eq!(outbound_slot, Some(1));
+
+    // 转仓单保留，未指定来源时按历史数据处理。
+    let (transfer_no, source_slot): (String, Option<i64>) =
+        sqlx::query_as("SELECT transfer_no, source_slot_id FROM biz_transfer WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("transfer");
+    assert_eq!(transfer_no, "TR-OLD-0001");
+    assert_eq!(source_slot, Some(1));
+
+    // 新列默认值：历史批次不算补录。
+    let (backfill, source): (i64, String) =
+        sqlx::query_as("SELECT backfill, source FROM biz_batch WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("flags");
+    assert_eq!(backfill, 0);
+    assert_eq!(source, "legacy");
+
+    // 盘点明细带上系统库位。
+    let item_slot: Option<i64> =
+        sqlx::query_scalar("SELECT slot_id FROM biz_stocktake_item WHERE stocktake_id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("item slot");
+    assert_eq!(item_slot, Some(1));
+
+    pool.close().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
