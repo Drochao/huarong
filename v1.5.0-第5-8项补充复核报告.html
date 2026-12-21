@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓储 App v1.5.0 · 第⑤⑧项截图复核（补充）</title>
+<style>
+  :root{--navy:#0C1B55;--navy2:#091240;--ink:#151A21;--dim:#5B6572;--muted:#6B7480;--line:#E4E8EF;--bg:#F4F6F9;--red:#C0392B;--redsoft:#FDECEA;--amber:#9C5C00;--ambersoft:#FDF4E3;--green:#245B33;--greensoft:#E7F0E9;--blue:#1F4A9E;--bluesoft:#E9EDF8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+  header.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 60%,#182b6b);color:#fff;border-radius:16px;padding:30px 34px;box-shadow:0 18px 40px rgba(9,18,64,.18)}
+  .hero h1{margin:0 0 6px;font-size:26px}
+  .hero p{margin:0;color:#C9D3EC;font-size:13.5px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+  .badge{display:inline-block;border-radius:999px;padding:7px 16px;font-weight:800;font-size:15px}
+  .badge.pass{background:#BFE7C8;color:#123D1F}
+  .badge.fail{background:#FFB3A7;color:#5A150D}
+  .hero .meta{margin-left:auto;color:#C9D3EC;font-size:12.5px;text-align:right}
+  h2{font-size:19px;margin:34px 0 10px;padding-left:12px;border-left:5px solid var(--navy)}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  p{margin:8px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:#F7F9FC;text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #EFF2F7;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:20px;white-space:nowrap}
+  .tag.p1{background:var(--redsoft);color:var(--red)}
+  .tag.p2{background:#EEF1F6;color:var(--muted)}
+  .tag.ok{background:var(--greensoft);color:var(--green)}
+  .tag.no{background:var(--redsoft);color:var(--red)}
+  .tag.part{background:var(--ambersoft);color:var(--amber)}
+  figure{margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+  figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #EEF1F6}
+  figcaption{font-size:12.5px;color:var(--dim);margin-top:8px}
+  .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  @media(max-width:820px){.gallery{grid-template-columns:1fr}}
+  .gallery figure{margin:0;padding:8px}
+  .gallery figcaption{font-size:11.5px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F1F4F9;border-radius:4px;padding:1px 5px}
+  pre{background:#0F1A24;color:#E8EEF6;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit}
+  .finding{border-left:4px solid var(--red);background:#FFFCFB}
+  .finding h3{margin-top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .finding ul{margin:6px 0 0;padding-left:20px}
+  .note{background:var(--bluesoft);border:1px solid #C9D3EC;border-radius:10px;padding:12px 15px;font-size:13px;color:#263A66}
+  .warn{background:var(--ambersoft);border:1px solid #E8CE9C;border-radius:10px;padding:12px 15px;font-size:13px;color:#6B4400}
+  .okbox{background:var(--greensoft);border:1px solid #BFD9C5;border-radius:10px;padding:12px 15px;font-size:13px;color:#1C4A28}
+  .danger{background:var(--redsoft);border:1px solid #F0C4BE;border-radius:10px;padding:12px 15px;font-size:13px;color:#6E1D15}
+  .small{font-size:12.5px;color:var(--muted)}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:800px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:19px}
+  .kpi span{font-size:11.5px;color:#C9D3EC}
+  .files{font-size:12.5px;color:var(--muted);background:#F7F9FC;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>华荣仓储 App v1.5.0 · 第⑤⑧项截图复核（补充）</h1>
+  <p>仅复核上轮缺证据的两项：顶栏「仓名 · 编码 + ⇄」与两种方向是否完整不裁切；同时核对 8 张截图与交付报告。APK 未变（<code>95f2ddb5…3f05b</code>），代码 HEAD <code>c3a678d</code>。</p>
+  <div class="verdict">
+    <span class="badge pass">第⑤项：通过</span>
+    <span class="badge pass">第⑧项：通过</span>
+    <span class="badge fail">整包：不通过（新发现 P1-1）</span>
+    <div class="meta">复核日期：2026-12-21<br>复核人：UI 设计师（归零团队）</div>
+  </div>
+  <div class="kpi">
+    <div><b>8 / 8</b><span>截图齐全，尺寸与哈希全部核对</span></div>
+    <div><b>SHA256 一致</b><span>APK 9,744,319 B 未变</span></div>
+    <div><b>2 / 2</b><span>本轮点检项通过</span></div>
+    <div><b>1</b><span>项 P1（切仓后首页计数错误）</span></div>
+  </div>
+</header>
+
+<div class="okbox" style="margin-top:14px">
+  <b>与上轮的关系：</b>上一份报告 [v1.5.0-选仓定点复核报告] 里的阻断项 <b>B-1「材料不完整」已解除</b>——8 张截图、交付报告、代码 bundle、<code>SHA256SUMS</code> 均已补齐且全部校验通过。第⑤、⑧项本轮判定为<b>通过</b>。<br>
+  但在核对第⑤项依据图（切仓后首页）时，发现一个与交付报告描述不符的<b>数据展示缺陷</b>，因此 v1.5.0 整包结论仍为<b>不通过</b>，见第三节 P1-1。
+</div>
+
+<h2>一、材料核验</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:230px">材料</th><th style="width:100px">状态</th><th>结果</th></tr>
+    <tr><td><code>huarong-wms-1.5.0-debug.apk</code></td><td><span class="tag ok">通过</span></td><td>9,744,319 B；SHA256 <code>95f2ddb56cf70113939f44af5840d3493b52eb94cd01c7c2bd94556c65f3e05b</code>，与上轮完全一致；versionName 1.5.0 / versionCode 10。</td></tr>
+    <tr><td><code>screenshots/</code>（8 张）</td><td><span class="tag ok">通过</span></td><td>4 个界面态 × 横竖各 1 张；PNG 头逐张校验：4 张 1024×483、4 张 483×1024；<code>sha256sum -c</code> 8/8 OK。</td></tr>
+    <tr><td><code>huarong-wms-1.5.0-交付报告.md</code></td><td><span class="tag ok">通过</span></td><td>含验收项→截图对照、渲染方式（Robolectric 4.14.1 + GraphicsMode.NATIVE）、复现命令、回滚路径；<code>sha256sum -c</code> OK。</td></tr>
+    <tr><td><code>huarong-feat-android-api-client-1.5.0.bundle</code></td><td><span class="tag ok">通过</span></td><td>21 MiB，校验 OK；报告声明 <code>refs/heads/feat/android-api-client = c3a678d</code>、未改产品代码。</td></tr>
+    <tr><td><code>SHA256SUMS</code></td><td><span class="tag ok">通过</span></td><td>11 行全部 OK（APK + bundle + 报告 + 8 张截图）。</td></tr>
+  </table>
+  <div class="files">截图来源可信度：报告写明为真实 Compose 渲染（Robolectric + NATIVE 绘制后取位图），非手绘/拼接；本机仍无 KVM 与模拟器，未安装 APK，结论基于这 8 张真实渲染图 + 上轮 APK 反编译代码。</div>
+</div>
+
+<h2>二、第⑤、⑧项判定</h2>
+<table>
+  <tr><th style="width:210px">点检项</th><th style="width:96px">结果</th><th>依据</th></tr>
+  <tr>
+    <td>⑤ 顶栏「仓名 · 编码 + ⇄」</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>
+      横屏（1024×483）：<code>二号仓 · WH-B</code> + <code>切换</code> + <code>李倩 · 设备 HR-97A9D6</code> + <code>退出登录</code>，四段全部完整显示、无挤压；单仓态为 <code>一号仓 · WH-A</code> 且<b>无</b>「切换」入口，符合「多仓才可切」。<br>
+      竖屏（483×1024）：按 <code>maxWidth &lt; 700dp</code> 的窄屏布局显示 <code>WH-B ⇄</code>，无仓名。这是交付报告第 3 节声明的既定窄屏降级，<b>不是裁切/溢出</b>；信息量下降记 P2-2。
+    </td>
+  </tr>
+  <tr>
+    <td>⑧ 两种方向完整不裁切</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>逐一检查 8 张：选仓页（2）、单仓首页（2）、切仓后首页（2）、退出重登首页（2）。<b>无文字截断、无按钮压边、无横向溢出、无半张卡片</b>；竖屏选仓页说明文字正常折行，底部「设备 · 用户」与「退出登录」在同一行且完整；横屏三卡两列、竖屏单列均无滚动裁切。</td>
+  </tr>
+</table>
+
+<h2>三、P1（本轮新发现，阻断发布）</h2>
+
+<div class="finding card">
+  <h3><span class="tag p1">P1-1</span> 切仓后首页「最近录入」显示 0 批，实际该仓有 2 批</h3>
+  <p>同一次切仓流程的两张图对照即可复现：切到二号仓后首页写「本仓最近 <b>0</b> 批 · 可改单」，退出重登回到二号仓后同一张卡写「本仓最近 <b>2</b> 批」；两图的看板都是「占用 2/3 · 在库 2 批」，说明数据源确实是二号仓，<b>0 批是没重拉导致的空值</b>。</p>
+  <div class="gallery" style="margin-top:10px">
+    <figure><img src="screenshots/v1.5.0/annotated/ann-01-switched-recent-0.png" alt="切仓后最近录入 0 批"><figcaption>切仓后（<code>warehouse-switched-home-1024x483.png</code>）：本仓最近 <b>0</b> 批</figcaption></figure>
+    <figure><img src="screenshots/v1.5.0/annotated/ann-02-relogin-recent-2.png" alt="重登后最近录入 2 批"><figcaption>退出重登后（<code>warehouse-relogin-home-1024x483.png</code>）：本仓最近 <b>2</b> 批</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>代码原因</b>：<code>selectWarehouse()</code> 把 <code>recent</code> 清空后，走的是 <code>loadWarehouseDataQuietly()</code>；该方法只并发拉 <code>slots</code> 与 <code>stock</code>（<code>loadWarehouseDataQuietly$2$1</code> 仅 <code>stock</code> 局部变量），<b>不含 recent</b>。而登录路径的 <code>loadWarehouseData()</code> 是 3 个请求（slots / stock / recent）。所以切仓后 <code>recent</code> 一直是 <code>emptyList()</code>，直到用户点进「最近录入」页才由 <code>openRecent()</code> 补拉。</li>
+    <li><b>与交付报告冲突</b>：报告第 2 节第 4 条写「切换后重新加载该仓库位、库存、<b>最近录入</b>与首页计数」——截图证明「最近录入」与它的首页计数<b>没有</b>重新加载。</li>
+    <li><b>影响</b>：现场刚切完仓就看到「本仓最近 0 批」，会误以为该仓没有录入记录；对账/追溯时容易判断错仓。属可自恢复的展示错误，但出现在首页首屏，按 P1 处理。</li>
+    <li><b>修复建议（二选一，不需要改 UI）</b>：
+      <pre><code>// A. 切仓后用完整加载（与登录一致）
+refreshDashboardQuietly(); loadWarehouseData(warehouseId)   // 含 recent
+
+// B. 在 loadWarehouseDataQuietly 里补 recent（保持静默刷新语义）
+val slots = async { api.slots(id) }
+val stock = async { api.stock(id) }
+val recent = async { api.inboundList(id, 6) }   // 新增这一路
+update { it.copy(slots = ..., stock = ..., recent = ...) }</code></pre>
+    </li>
+    <li><b>复验方式</b>：切到有录入记录的仓 → 首页「本仓最近」应立刻显示真实批数（本例 2 批），且与「最近录入」页一致。只需补 1 张 <code>warehouse-switched-home-1024x483.png</code> 的替换图即可。</li>
+  </ul>
+</div>
+
+<h2>四、P2（不阻断）</h2>
+<table>
+  <tr><th style="width:200px">项目</th><th>说明</th></tr>
+  <tr>
+    <td>停用卡未置灰</td>
+    <td>交付报告写「卡片置灰且不可点」，但截图里 WH-C 卡背景与可用卡同为白色、标题仍为深色，只有右上「停用」浅灰徽标与灰字地址。区分度偏弱（现场远距离看容易点错）。建议降不透明度到 0.55 或加灰底。<br><img src="screenshots/v1.5.0/annotated/ann-03-disabled-card.png" alt="停用卡" style="max-width:640px;margin-top:8px;border:1px solid var(--line);border-radius:8px"></td>
+  </tr>
+  <tr>
+    <td>竖屏顶栏丢仓名</td>
+    <td>483 宽下只显示 <code>WH-B ⇄</code>，无「二号仓」。编码可辨识但新人不一定认码；建议窄屏用「仓名首字 / 简称」，或长按显示全称。<br><img src="screenshots/v1.5.0/annotated/ann-04-portrait-topbar.png" alt="竖屏顶栏" style="max-width:720px;margin-top:8px;border:1px solid var(--line);border-radius:8px"></td>
+  </tr>
+  <tr>
+    <td>选仓页顶栏「⇄」无意义</td>
+    <td>选仓页顶栏显示「未选择仓库 切换」，点击后仍回到同一页（报告第 6 节已说明）。建议选仓页隐藏切换入口，避免空点击。</td>
+  </tr>
+  <tr>
+    <td>竖屏顶栏右侧偏挤</td>
+    <td><code>WH-B</code>、<code>⇄</code>、<code>退出</code> 三者在 483 宽下间距仅约 8dp，视觉上贴在一起；建议给 ⇄ 增加 4dp 左右留白（不影响不裁切结论）。</td>
+  </tr>
+</table>
+
+<h2>五、截图索引（8 张，全部校验通过）</h2>
+<table>
+  <tr><th style="width:56px">#</th><th style="width:300px">文件</th><th style="width:104px">尺寸 / 大小</th><th>画面与结论</th></tr>
+  <tr><td>1</td><td>warehouse-select-1024x483.png</td><td>1024×483 / 59.9 KB</td><td>选仓页横屏：三卡两列（WH-A / WH-B / WH-C），WH-C 带「停用」徽标；顶栏「未选择仓库 切换」；底部「设备 HR-97A9D6 · 李倩 + 退出登录」完整。<span class="tag ok">⑧ 通过</span></td></tr>
+  <tr><td>2</td><td>warehouse-select-483x1024.png</td><td>483×1024 / 45.2 KB</td><td>选仓页竖屏：单列三卡、说明两行折行正常、底部完整；顶栏窄屏态「— ⇄ 退出」。<span class="tag ok">⑧ 通过</span></td></tr>
+  <tr><td>3</td><td>warehouse-single-home-1024x483.png</td><td>1024×483 / 51.8 KB</td><td>单仓直进首页：顶栏「一号仓 · WH-A」<b>无</b>切换入口；看板「占用 1/3 · 在库 1 批」、最近录入 2 批。<span class="tag ok">⑤ 通过</span> <span class="tag ok">⑧ 通过</span></td></tr>
+  <tr><td>4</td><td>warehouse-single-home-483x1024.png</td><td>483×1024 / 35.7 KB</td><td>单仓竖屏：顶栏「WH-A」且无 ⇄（正确反映不可切换）。<span class="tag ok">⑧ 通过</span></td></tr>
+  <tr><td>5</td><td>warehouse-switched-home-1024x483.png</td><td>1024×483 / 53.0 KB</td><td>切仓后首页：顶栏「二号仓 · WH-B + 切换」完整；看板 2/3、在库 2 批（已换仓）；<b>但最近录入 0 批</b>。<span class="tag ok">⑤ 通过</span><span class="tag p1">P1-1</span></td></tr>
+  <tr><td>6</td><td>warehouse-switched-home-483x1024.png</td><td>483×1024 / 35.9 KB</td><td>切仓后竖屏：顶栏「WH-B ⇄」；同 P1-1（最近录入 0 批）。<span class="tag ok">⑧ 通过</span><span class="tag p1">P1-1</span></td></tr>
+  <tr><td>7</td><td>warehouse-relogin-home-1024x483.png</td><td>1024×483 / 52.9 KB</td><td>退出重登后：直接回二号仓首页（未出现选仓页），顶栏「二号仓 · WH-B」；最近录入 2 批（正确）。<span class="tag ok">④ 通过</span></td></tr>
+  <tr><td>8</td><td>warehouse-relogin-home-483x1024.png</td><td>483×1024 / 35.8 KB</td><td>重登后竖屏：顶栏「WH-B ⇄」；最近录入 2 批。<span class="tag ok">⑧ 通过</span></td></tr>
+</table>
+
+<h2>六、结论</h2>
+<div class="card">
+  <p><b>第⑤项：通过。</b>横屏顶栏「仓名 · 编码 + 切换」四段完整、单仓时正确隐藏切换入口；竖屏按既有窄屏设计只给编码 + ⇄，属信息降级而非裁切，已列 P2-2。</p>
+  <p><b>第⑧项：通过。</b>8 张覆盖 4 个界面态 × 2 个方向，逐张检查无截断、无溢出、无压边；交付报告、bundle、<code>SHA256SUMS</code> 全部校验通过，上轮 B-1 材料阻断已解除。</p>
+  <p><b>整包：不通过（仅 P1-1 一项）。</b>切仓后首页「最近录入」显示 0 批，与该仓真实的 2 批不一致，且与交付报告「切换后重新加载最近录入与首页计数」的声明相反。这是代码路径差异（静默刷新不含 recent），不是截图造假。</p>
+  <p><b>下一步：</b>按 P1-1 的方案 A 或 B 修改 <code>selectWarehouse / loadWarehouseDataQuietly</code> 后重出 APK，只需替换 <code>warehouse-switched-home-1024x483.png</code>（和竖屏同名图）两张截图；第⑤⑧项与其余各项无需重验。若同时采纳 P2-1（停用卡置灰），请补一张选仓页截图。</p>
+</div>
+
+<p class="small">复核方式：8 张 PNG 逐张目视 + 像素级比对（切仓图与重登图仅差「0 批 / 2 批」一处，55 px 差异，证明两图同源同数据、差异就是计数未刷新）+ APK 反编译代码对照；未安装运行、未修改代码、未部署。截图与标注图已复制到工作区 <code>screenshots/v1.5.0/</code>。</p>
+
+</div>
+</body>
+</html>
