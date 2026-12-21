@@ -67,14 +67,20 @@ fun BackButton(text: String = "← 返回", onClick: () -> Unit) {
 }
 
 @Composable
-fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GhostButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    hPadding: Int = 12,
+    fontSize: Int = 12
+) {
     Box(
         modifier
             .border(BorderStroke(1.dp, WmsColors.TopAccent), RoundedCornerShape(8.dp))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = hPadding.dp, vertical = 7.dp)
     ) {
-        Text(text, fontSize = 12.sp, color = WmsColors.TopDim)
+        Text(text, fontSize = fontSize.sp, color = WmsColors.TopDim, maxLines = 1)
     }
 }
 

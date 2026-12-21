@@ -13,8 +13,8 @@ android {
         applicationId = "com.huarong.wms"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.4.2"
         buildConfigField("String", "API_BASE_URL", "\"http://47.106.204.96\"")
     }
 

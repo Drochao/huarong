@@ -42,28 +42,11 @@ fun HomeScreen(vm: WmsViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 14.dp)
         ) {
-            // 顶栏只保留日期与「设备即仓库」标识（品牌、用户与退出登录在全局顶栏）。
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(ui.today, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
-                    Text(
-                        "${DateUtil.weekdayCn(ui.today)} · 本机仓库 ${Fmt.warehouseLabel(vm.currentWarehouse)}",
-                        fontSize = 12.5.sp, color = WmsColors.Dim
-                    )
-                }
-                Box(
-                    Modifier
-                        .background(WmsColors.BrandSoft, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 11.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        "设备即仓库", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand
-                    )
-                }
-            }
+            // 仓库信息只在这一处：设备即仓库 + 本机仓库，录单自动归属。
+            Text(ui.today, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
             Text(
-                "本机已绑定本仓，录单自动归到本仓，不用选仓",
-                fontSize = 11.5.sp, color = WmsColors.Muted
+                "${DateUtil.weekdayCn(ui.today)} · 设备即仓库 · 本机仓库 ${Fmt.warehouseLabel(vm.currentWarehouse)}，录单自动归本仓",
+                fontSize = 12.sp, color = WmsColors.Dim
             )
 
             Spacer(Modifier.height(10.dp))
@@ -90,7 +73,7 @@ fun HomeScreen(vm: WmsViewModel) {
                 BigAction(
                     title = "出库",
                     note = "选货 → 数量 → 应收合计",
-                    color = WmsColors.Ink,
+                    color = WmsColors.Brand,
                     modifier = Modifier.weight(1f)
                 ) { vm.startOutbound() }
             }
@@ -104,7 +87,7 @@ fun HomeScreen(vm: WmsViewModel) {
                 ) { vm.openRecent() }
                 EntryCard(
                     title = "补录",
-                    note = "昨天的货今天录",
+                    note = "回填进仓日期",
                     modifier = Modifier.weight(1f),
                     accent = WmsColors.Warning
                 ) { vm.startInbound(backfill = true) }

@@ -137,6 +137,24 @@ class ScreenshotTest {
     fun inbound_slot_over_portrait() = renderSlotOver("inbound-slot-over-483x1024.png")
 
     @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_no_slot_landscape() = renderNoAvailableSlot("inbound-no-slot-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_fee_unselected_landscape() =
+        renderInboundScrolled("inbound-fee-unselected-1024x483.png", "未选杂费（点选左侧项目录入金额）", pickFee = false)
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_fee_all_paid_landscape() =
+        renderInboundFeePaid("inbound-fee-all-paid-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun fee_save_error_landscape() = renderFeeSaveError("fee-save-error-1024x483.png")
+
+    @Test
     @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
     fun outbound_fee_portrait() =
         renderOutboundScrolled("outbound-fee-483x1024.png", "现场杂费")
@@ -275,7 +293,27 @@ class ScreenshotTest {
         capture(name)
     }
 
-    private fun renderInboundScrolled(name: String, anchor: String) {
+    /** 已选且全部已付时才显示「全部已付」。 */
+    private fun renderInboundFeePaid(name: String) {
+        val vm = loggedIn()
+        vm.startInbound()
+        vm.pickInCustomer(vm.ui.customers.first { it.status == "active" }.id)
+        waitFor(4000) { vm.ui.marks.isNotEmpty() }
+        vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+        vm.setInputField("ctns")
+        "36".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "8.4".forEach { vm.keyDigit(it.toString()) }
+        vm.toggleInFee(0)
+        vm.toggleInFeePaid(0)
+        check(vm.feeUnpaidTotal(vm.ui.inFees) == 0.0)
+        show(vm)
+        composeRule.onNodeWithText("杂费合计 ¥200.00 · 全部已付").performScrollTo()
+        composeRule.waitForIdle()
+        capture(name)
+    }
+
+    private fun renderInboundScrolled(name: String, anchor: String, pickFee: Boolean = true) {
         val vm = loggedIn()
         vm.startInbound()
         val customer = vm.ui.customers.first { it.status == "active" }
@@ -286,7 +324,7 @@ class ScreenshotTest {
         "36".forEach { vm.keyDigit(it.toString()) }
         vm.setInputField("cbm")
         "8.4".forEach { vm.keyDigit(it.toString()) }
-        vm.toggleInFee(0)
+        if (pickFee) vm.toggleInFee(0)
         show(vm)
         composeRule.onNodeWithText(anchor).performScrollTo()
         composeRule.waitForIdle()
@@ -405,7 +443,9 @@ class ScreenshotTest {
             vm.goInSlot()
             val nearId = nearSlot["id"]!!.jsonPrimitive.content.toLong()
             vm.toggleInSlot(nearId)
-            check(vm.inSlotOverflow() != null) { "超容库位未被识别：${vm.inSlotPlans()}" }
+            // P0：超容库位连「已选」都不允许进入，也不存在超出容量的已选。
+            check(!vm.ui.inSlotPicks.containsKey(nearId)) { "超容库位仍被选中" }
+            check(vm.inSlotPlans().none { it.over }) { "存在已选超容库位：${vm.inSlotPlans()}" }
             show(vm)
             capture(name)
         } finally {
@@ -413,6 +453,49 @@ class ScreenshotTest {
                 api.delete("/api/v1/batches/$id", """{"password":"$adminPwd"}""")
             }
         }
+    }
+
+    /** 无任何库位放得下：不推荐、不给「选它」，提示走库位待定。 */
+    private fun renderNoAvailableSlot(name: String) {
+        val vm = loggedIn()
+        vm.startInbound()
+        vm.pickInCustomer(vm.ui.customers.first { it.status == "active" }.id)
+        waitFor(3000) { vm.ui.marks.isNotEmpty() }
+        vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+        vm.setInputField("ctns")
+        "10".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "200".forEach { vm.keyDigit(it.toString()) }
+        vm.goInSlot()
+        check(vm.ui.slots.none { it.freeCbm >= 200.0 && it.freeWeightTon >= 100.0 }) { "不应有库位放得下 200 方" }
+        check(vm.ui.inSlotPicks.isEmpty())
+        show(vm)
+        capture(name)
+    }
+
+    /** 杂费保存失败：前端必须拦在成功页之前，并保留用户输入。 */
+    private fun renderFeeSaveError(name: String) {
+        val vm = loggedIn()
+        vm.startInbound()
+        vm.pickInCustomer(vm.ui.customers.first { it.status == "active" }.id)
+        waitFor(3000) { vm.ui.marks.isNotEmpty() }
+        vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+        vm.setInputField("ctns")
+        "10".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "2".forEach { vm.keyDigit(it.toString()) }
+        vm.goInSlot()
+        vm.setSlotPending(true)
+        vm.toggleInFee(0)
+        check(vm.feePickedCount(vm.ui.inFees) == 1)
+        // 故意把客户改成不存在的 ID，让后台拒收杂费，验证不会静默吞错。
+        vm.update { it.copy(inCustId = 999999L) }
+        show(vm)
+        vm.submitInbound()
+        await("杂费保存失败提示") { vm.ui.toast?.contains("杂费保存失败") == true }
+        check(vm.ui.page == Page.IN_SLOT) { "杂费失败仍离开了录入页：${vm.ui.page}" }
+        check(vm.feePickedCount(vm.ui.inFees) == 1) { "杂费失败后未保留用户输入" }
+        capture(name)
     }
 
     private fun renderRecentDelete(name: String) {

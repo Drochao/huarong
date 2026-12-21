@@ -162,7 +162,7 @@ fun InConfirmScreen(vm: WmsViewModel) {
         SectionLabel("唛头档案（点选带出短码与柜号，标签印客户原文）")
         val marks = ui.marks.filter { it.status == "active" }
         if (marks.isEmpty()) {
-            Text("该客户暂无唛头档案，可直接手填唛头", fontSize = 12.5.sp, color = WmsColors.Muted)
+            Text("该客户暂无唛头档案，本单按「无唛头」录入", fontSize = 12.5.sp, color = WmsColors.Muted)
         }
         marks.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -170,8 +170,24 @@ fun InConfirmScreen(vm: WmsViewModel) {
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        // 唛头只能从档案点选，禁止手填绕过档案；柜号仍可手填。
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            LabeledField("唛头（可手填）", ui.markNo, vm::onMarkNoChange, Modifier.weight(1f), placeholder = "SH-01")
+            Column(Modifier.weight(1f)) {
+                Text("唛头（仅档案点选）", fontSize = 12.sp, color = WmsColors.Muted)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(WmsColors.LineSoft, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        ui.markNo.ifBlank { "未选唛头" },
+                        fontSize = 14.sp,
+                        fontWeight = if (ui.markNo.isBlank()) FontWeight.Normal else FontWeight.Bold,
+                        color = if (ui.markNo.isBlank()) WmsColors.Muted else WmsColors.Ink
+                    )
+                }
+            }
             LabeledField("柜号", ui.containerNo, vm::onContainerChange, Modifier.weight(1f), placeholder = "MSCU1234567")
         }
 
@@ -254,17 +270,34 @@ fun InSlotScreen(vm: WmsViewModel) {
                     if (!ui.inSlotPicks.containsKey(recommended.id)) vm.toggleInSlot(recommended.id)
                 }, fontSize = 12)
             }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(WmsColors.WarningSoft, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "无可用库位，请选择「库位待定」或调整箱数/体积",
+                    fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Warning
+                )
+            }
         }
         ui.slots.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { slot ->
+                    val picked = ui.inSlotPicks.containsKey(slot.id)
                     val full = slot.freeCbm <= 0.001 || slot.freeWeightTon <= 0.001
+                    // 选中会超容的库位直接红字 + 不可点；已选的超容由 VM 自动取消。
+                    val over = if (picked) plans[slot.id]?.over == true
+                    else vm.inSlotPlanIfAdded(slot.id)?.over == true
                     SlotPickCard(
                         slot = slot,
-                        picked = ui.inSlotPicks.containsKey(slot.id),
+                        picked = picked,
                         boxes = ui.inSlotPicks[slot.id] ?: "",
-                        disabled = ui.slotPending || (full && !ui.inSlotPicks.containsKey(slot.id)),
-                        over = plans[slot.id]?.over == true,
+                        disabled = ui.slotPending || over || (full && !picked),
+                        over = over,
                         full = full,
                         modifier = Modifier.weight(1f),
                         onPick = { vm.toggleInSlot(slot.id) },
@@ -424,6 +457,7 @@ private fun SectionLabel(text: String) {
 @Composable
 fun FeeListEditor(
     fees: List<FeeDraft>,
+    pickedCount: Int,
     total: Double,
     unpaid: Double,
     onToggle: (Int) -> Unit,
@@ -491,7 +525,12 @@ fun FeeListEditor(
                 }
             }
         }
-        if (fees.isNotEmpty()) {
+        if (pickedCount == 0) {
+            Text(
+                "未选杂费" + if (fees.isEmpty()) "" else "（点选左侧项目录入金额）",
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted
+            )
+        } else {
             Text(
                 "杂费合计 ${Fmt.money(total)}" +
                     if (unpaid > 0.0) " · 未付 ${Fmt.money(unpaid)}" else " · 全部已付",
@@ -511,6 +550,7 @@ private fun InFeeEditor(vm: WmsViewModel) {
         }
         FeeListEditor(
             fees = ui.inFees,
+            pickedCount = vm.feePickedCount(ui.inFees),
             total = vm.feeTotal(ui.inFees),
             unpaid = vm.feeUnpaidTotal(ui.inFees),
             onToggle = vm::toggleInFee,

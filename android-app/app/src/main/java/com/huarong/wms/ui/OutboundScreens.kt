@@ -173,6 +173,7 @@ fun OutConfirmScreen(vm: WmsViewModel) {
                 Text("现场杂费", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
                 FeeListEditor(
                     fees = ui.outFees,
+                    pickedCount = vm.feePickedCount(ui.outFees),
                     total = pickedTotal,
                     unpaid = picked,
                     onToggle = vm::toggleOutFee,

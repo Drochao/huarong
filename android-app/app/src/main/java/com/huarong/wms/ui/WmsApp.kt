@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,7 +81,7 @@ private fun TopBar(vm: WmsViewModel) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp).background(WmsColors.TopBg)) {
         val narrow = maxWidth < 700.dp
         Row(
-            Modifier.fillMaxSize().padding(horizontal = if (narrow) 12.dp else 18.dp),
+            Modifier.fillMaxSize().padding(start = if (narrow) 12.dp else 18.dp, end = if (narrow) 10.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -91,22 +92,33 @@ private fun TopBar(vm: WmsViewModel) {
                 Spacer(Modifier.width(10.dp))
                 Text(clock, fontSize = 11.5.sp, color = WmsColors.TopDim)
             }
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (narrow) vm.currentWarehouse?.code ?: "—" else Fmt.warehouseLabel(vm.currentWarehouse),
-                fontSize = if (narrow) 13.sp else 14.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = WmsColors.TopInk
-            )
-            if (!narrow) {
+            if (narrow) {
+                // 竖屏：仓库码占剩余宽度并右对齐，退出按钮先量好，避免右侧被裁切。
+                Text(
+                    vm.currentWarehouse?.code ?: "—",
+                    fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk,
+                    textAlign = TextAlign.End, maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    Fmt.warehouseLabel(vm.currentWarehouse),
+                    fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
+                )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "${ui.user?.displayName ?: "-"} · 设备 ${ui.deviceCode}",
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopMuted
                 )
+                Spacer(Modifier.width(14.dp))
             }
-            Spacer(Modifier.width(if (narrow) 8.dp else 14.dp))
-            GhostButton(if (narrow) "退出" else "退出登录", onClick = { vm.logout() })
+            GhostButton(
+                if (narrow) "退出" else "退出登录",
+                onClick = { vm.logout() },
+                hPadding = if (narrow) 9 else 12,
+                fontSize = if (narrow) 11 else 12
+            )
         }
     }
 }

@@ -344,7 +344,6 @@ class WmsViewModel @JvmOverloads constructor(
     }
 
     fun onContainerChange(value: String) = update { it.copy(containerNo = value) }
-    fun onMarkNoChange(value: String) = update { it.copy(markNo = value, markId = null) }
 
     fun pickMark(mark: Mark) {
         ui = if (ui.markId == mark.id) {
@@ -430,6 +429,8 @@ class WmsViewModel @JvmOverloads constructor(
     fun feeUnpaidTotal(fees: List<FeeDraft>): Double =
         Fmt.round2(activeFees(fees).filter { !it.paid }.sumOf { it.amount.toDoubleOrNull() ?: 0.0 })
 
+    fun feePickedCount(fees: List<FeeDraft>): Int = activeFees(fees).size
+
     /** 第一段「核对」：校验数量后进入库位确认页。 */
     fun goInSlot() {
         val error = validateInboundBasics()
@@ -442,15 +443,37 @@ class WmsViewModel @JvmOverloads constructor(
 
     fun toggleInSlot(id: Long) {
         val picks = ui.inSlotPicks.toMutableMap()
-        if (picks.containsKey(id)) picks.remove(id) else picks[id] = ""
+        if (picks.containsKey(id)) {
+            picks.remove(id)
+        } else {
+            // 超容库位彻底不可选：加进来会超容就拒绝，连「已选」都不让它进。
+            val target = planFor(picks + (id to "")).firstOrNull { it.slot.id == id }
+            if (target == null || target.over) {
+                toast("库位 ${ui.slots.firstOrNull { it.id == id }?.code ?: ""} 剩余容量不足，不可选")
+                return
+            }
+            picks[id] = ""
+        }
+        // 兜底：任何已选库位一旦分摊超容立即取消，绝不留「已选 + 超出容量」。
+        val over = planFor(picks).filter { it.over }
+        over.forEach { picks.remove(it.slot.id) }
         ui = ui.copy(inSlotPicks = picks, slotPending = false, slotId = picks.keys.lastOrNull())
+        if (over.isNotEmpty()) {
+            toast("${over.joinToString("、") { it.slot.code }} 超出容量，已自动取消选择")
+        }
     }
 
     fun setInSlotBoxes(id: Long, value: String) {
         val picks = ui.inSlotPicks.toMutableMap()
         if (!picks.containsKey(id)) return
         picks[id] = value.filter { it.isDigit() }.take(4)
-        ui = ui.copy(inSlotPicks = picks)
+        // 改了箱数导致分摊超容：自动取消这些库位，不留「已选 + 超出容量」的死局。
+        val over = planFor(picks).filter { it.over }
+        over.forEach { picks.remove(it.slot.id) }
+        ui = ui.copy(inSlotPicks = picks, slotId = picks.keys.lastOrNull())
+        if (over.isNotEmpty()) {
+            toast("${over.joinToString("、") { it.slot.code }} 超出容量，已自动取消选择")
+        }
     }
 
     fun setSlotPending(pending: Boolean) {
@@ -471,21 +494,27 @@ class WmsViewModel @JvmOverloads constructor(
     }
 
     /** 第 2 段的分摊预估：与后台 distribute 一致，有箱数按箱数比例，全空则平均。 */
-    fun inSlotPlans(): List<SlotPlan> {
-        val picks = ui.inSlotPicks.entries.toList()
-        if (picks.isEmpty()) return emptyList()
+    fun inSlotPlans(): List<SlotPlan> = planFor(ui.inSlotPicks)
+
+    /** 如果把这个库位也选上，它会分到多少；用于「点了会不会超容」的预判。 */
+    fun inSlotPlanIfAdded(id: Long): SlotPlan? =
+        planFor(ui.inSlotPicks + (id to "")).firstOrNull { it.slot.id == id }
+
+    private fun planFor(picks: Map<Long, String>): List<SlotPlan> {
+        val entries = picks.entries.toList()
+        if (entries.isEmpty()) return emptyList()
         val totalBoxes = ui.ctns.toLongOrNull() ?: 0L
         val totalCbm = ui.cbm.toDoubleOrNull() ?: 0.0
         val totalWeight = Fmt.weightOf(currentProduct?.density ?: 0.3, totalCbm)
-        val weights = picks.map { (_, text) -> (text.toLongOrNull() ?: 0L).coerceAtLeast(0L).toDouble() }
-        val effective = if (weights.sum() > 0.0) weights else List(picks.size) { 1.0 }
+        val weights = entries.map { (_, text) -> (text.toLongOrNull() ?: 0L).coerceAtLeast(0L).toDouble() }
+        val effective = if (weights.sum() > 0.0) weights else List(entries.size) { 1.0 }
         val sumEffective = effective.sum()
         var usedBoxes = 0L
         var usedCbm = 0.0
         var usedWeight = 0.0
-        return picks.mapIndexedNotNull { index, (slotId, _) ->
+        return entries.mapIndexedNotNull { index, (slotId, _) ->
             val slot = ui.slots.firstOrNull { it.id == slotId } ?: return@mapIndexedNotNull null
-            val last = index == picks.lastIndex
+            val last = index == entries.lastIndex
             val boxes = if (last) (totalBoxes - usedBoxes).coerceAtLeast(0L)
             else (totalBoxes * effective[index] / sumEffective).toLong()
             val cbm = if (last) Fmt.round3((totalCbm - usedCbm).coerceAtLeast(0.0))
@@ -534,6 +563,13 @@ class WmsViewModel @JvmOverloads constructor(
                         )
                     }
                 }
+                // 现场杂费先落库：失败就直接中止，不留「入库成功但杂费少计」。
+                val feeError = saveSceneFees(ui.inFees, ui.inCustId!!, "in", null, weight)
+                if (feeError != null) {
+                    ui = ui.copy(inBusy = false)
+                    toast(feeError)
+                    return@launch
+                }
                 val batch = api.createInbound(
                     InboundRequest(
                         customerId = ui.inCustId!!,
@@ -554,7 +590,6 @@ class WmsViewModel @JvmOverloads constructor(
                         clientRequestId = UUID.randomUUID().toString()
                     )
                 )
-                createPickedFees(ui.inFees, batch.customerId, "in", batch.batchNo, weight)
                 ui = ui.copy(inBusy = false, lastIn = batch, page = Page.IN_OK)
                 loadWarehouseDataQuietly()
                 refreshDashboardQuietly()
@@ -566,16 +601,20 @@ class WmsViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun createPickedFees(
+    /**
+     * 现场杂费逐条落库；任一条失败就把错误抛回主流程，绝不静默吞掉。
+     * 调用方必须在主单提交前调用，避免「主单成功、杂费少计」。
+     */
+    private suspend fun saveSceneFees(
         fees: List<FeeDraft>,
         customerId: Long,
         category: String,
-        refNo: String,
+        refNo: String?,
         weightTon: Double
-    ) {
-        activeFees(fees).forEach { fee ->
-            val amount = fee.amount.toDoubleOrNull() ?: return@forEach
-            runCatching {
+    ): String? {
+        for (fee in activeFees(fees)) {
+            val amount = fee.amount.toDoubleOrNull() ?: continue
+            try {
                 api.createFee(
                     CreateFeeRequest(
                         customerId = customerId,
@@ -588,8 +627,12 @@ class WmsViewModel @JvmOverloads constructor(
                         note = if (weightTon > 0.0) "现场录入" else null
                     )
                 )
+            } catch (e: ApiException) {
+                if (e.unauthorized) throw e
+                return "杂费保存失败：${fee.item} ${e.message}"
             }
         }
+        return null
     }
 
     fun goHome() {
@@ -1053,14 +1096,19 @@ class WmsViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             ui = ui.copy(outBusy = true)
             try {
-                // 现场杂费先落库；出库提交时后台把该客户未付应收一并结清。
-                createPickedFees(
+                // 现场杂费先落库；失败就中止，避免出库成功但杂费少计。
+                val feeError = saveSceneFees(
                     ui.outFees,
                     row.customerId,
                     "out",
                     row.batchNo,
                     row.remainingWeightTon
                 )
+                if (feeError != null) {
+                    ui = ui.copy(outBusy = false)
+                    toast(feeError)
+                    return@launch
+                }
                 val outbound = api.createOutbound(
                     OutboundRequest(
                         batchId = row.id,
