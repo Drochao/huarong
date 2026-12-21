@@ -351,7 +351,7 @@ pub async fn create_inbound(
     };
     let device_code = optional_text(payload.device_code, 64)?;
     // 先校验全部随单杂费：任何一条不合法都在开事务前返回，提示里带具体项目名。
-    let pending_fees = prepare_inbound_fees(payload.fees.take(), &inbound_at_text)?;
+    let pending_fees = prepare_order_fees(payload.fees.take(), "in", &inbound_at_text)?;
 
     let batch_no = next_doc_no(&state.pool, "biz_batch", "batch_no", "IN", &inbound_at_text).await?;
     let mut tx = state.pool.begin().await?;
@@ -395,7 +395,7 @@ pub async fn create_inbound(
 
     alloc::replace_slots(&mut tx, id, &allocations).await?;
     // 随单杂费与批次/库位同事务：任一插入失败 commit 不会执行，整单回滚。
-    insert_inbound_fees(&mut tx, payload.customer_id, &batch_no, &pending_fees).await?;
+    insert_order_fees(&mut tx, payload.customer_id, &batch_no, &pending_fees).await?;
     if doc_status == "confirmed" {
         for alloc in &allocations {
             if let Some(slot_id) = alloc.slot_id {
@@ -416,10 +416,11 @@ pub async fn create_inbound(
     Ok((StatusCode::CREATED, Json(batch)))
 }
 
-/// 校验随单杂费，错误信息点名具体项目，便于 App 直接展示。
-fn prepare_inbound_fees(
+/// 校验随单杂费（入库/出库共用），错误信息点名具体项目，便于 App 直接展示。
+fn prepare_order_fees(
     fees: Option<Vec<InboundFeeRequest>>,
-    inbound_at_text: &str,
+    default_category: &str,
+    default_date: &str,
 ) -> Result<Vec<PendingFee>, AppError> {
     let mut out = Vec::new();
     for fee in fees.unwrap_or_default() {
@@ -438,7 +439,9 @@ fn prepare_inbound_fees(
                 "杂费「{item}」金额必须是非负数"
             )));
         }
-        let category = fee.category.unwrap_or_else(|| "in".to_string());
+        let category = fee
+            .category
+            .unwrap_or_else(|| default_category.to_string());
         if !matches!(category.as_str(), "in" | "out" | "other") {
             return Err(AppError::BadRequest(format!(
                 "杂费「{item}」类别只能是 in、out 或 other"
@@ -448,7 +451,7 @@ fn prepare_inbound_fees(
             Some(value) => parse_date(value, "费用日期")?
                 .format("%Y-%m-%d")
                 .to_string(),
-            None => inbound_at_text.to_string(),
+            None => default_date.to_string(),
         };
         out.push(PendingFee {
             item,
@@ -462,7 +465,7 @@ fn prepare_inbound_fees(
     Ok(out)
 }
 
-async fn insert_inbound_fees(
+async fn insert_order_fees(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     customer_id: i64,
     ref_no: &str,
@@ -844,6 +847,9 @@ pub struct OutboundRequest {
     pub client_request_id: Option<String>,
     /// 出库设备码，可空。
     pub device_code: Option<String>,
+    /// 随单现场杂费：与出库单、出库库位同一事务写入，任一失败整体回滚。
+    #[serde(default)]
+    pub fees: Option<Vec<InboundFeeRequest>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -861,7 +867,7 @@ pub struct OutboundQuery {
 
 pub async fn create_outbound(
     State(state): State<AppState>,
-    Json(payload): Json<OutboundRequest>,
+    Json(mut payload): Json<OutboundRequest>,
 ) -> Result<(StatusCode, Json<Outbound>), AppError> {
     if let Some(existing) =
         idempotency::replay::<Outbound>(&state, payload.client_request_id.as_deref(), "outbound")
@@ -906,6 +912,8 @@ pub async fn create_outbound(
         return Err(AppError::BadRequest("出库日期不能早于入库日期".to_string()));
     }
     let out_at_text = out_at.format("%Y-%m-%d").to_string();
+    // 随单杂费与出库单同事务；错误在开事务前返回并点名项目。
+    let pending_fees = prepare_order_fees(payload.fees.take(), "out", &out_at_text)?;
 
     let days = domain::days_between(out_at, in_at);
     let charge = domain::charge_days(days, batch.free_days);
@@ -970,6 +978,9 @@ pub async fn create_outbound(
         .execute(&mut *tx)
         .await?;
     }
+
+    // 随单杂费先落库，随后与全客户未收应收一起在出库结算点结清。
+    insert_order_fees(&mut tx, batch.customer_id, &out_no, &pending_fees).await?;
 
     sqlx::query(
         "UPDATE biz_batch SET remaining_boxes = remaining_boxes - ?, \

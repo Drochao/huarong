@@ -392,3 +392,216 @@ async fn inbound_without_fees_keeps_legacy_behaviour() {
     assert_eq!(ctx.fee_count().await, 0);
     assert_eq!(batch["boxes"].as_i64(), Some(5));
 }
+
+/* ---------------- 出库随单杂费（0.10.2） ---------------- */
+
+async fn batch_remaining(ctx: &Ctx, session: &Session, fixed: &Fixture, batch_id: i64) -> (i64, f64) {
+    let (status, page) = ctx
+        .get(
+            session,
+            &format!(
+                "/api/v1/inbound?warehouseId={}&page=1&pageSize=20",
+                fixed.warehouse_id
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let item = page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|row| row["id"].as_i64() == Some(batch_id))
+        .expect("batch row");
+    (
+        item["remainingBoxes"].as_i64().unwrap_or(0),
+        item["remainingCbm"].as_f64().unwrap_or(0.0),
+    )
+}
+
+async fn inbound_two_slots(ctx: &Ctx, session: &Session, fixed: &Fixture) -> i64 {
+    let (status, batch) = ctx
+        .post(
+            session,
+            "/api/v1/inbound",
+            json!({
+                "customerId": fixed.customer_id,
+                "productId": fixed.product_id,
+                "warehouseId": fixed.warehouse_id,
+                "boxes": 10,
+                "volumeCbm": 20.0,
+                "clientRequestId": "req-outbound-base",
+                "slots": [
+                    { "slotId": fixed.slot_a, "boxes": 4, "volumeCbm": 8.0 },
+                    { "slotId": fixed.slot_b, "boxes": 6, "volumeCbm": 12.0 },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{batch}");
+    batch["id"].as_i64().expect("batch id")
+}
+
+#[tokio::test]
+async fn outbound_with_multi_slot_and_multi_fees_commits_together() {
+    let ctx = setup().await;
+    let session = login(&ctx).await;
+    let fixed = fixtures(&ctx, &session).await;
+    let batch_id = inbound_two_slots(&ctx, &session, &fixed).await;
+    let used_before = slot_used_total(&ctx, &session, &fixed).await;
+
+    let (status, outbound) = ctx
+        .post(
+            &session,
+            "/api/v1/outbound",
+            json!({
+                "batchId": batch_id,
+                "boxes": 5,
+                "volumeCbm": 10.0,
+                "clientRequestId": "req-out-fees-1",
+                "fees": [
+                    { "item": "装卸费", "amount": 120, "category": "out" },
+                    { "item": "过磅费", "amount": 30, "category": "out", "paid": true },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{outbound}");
+    let out_no = outbound["outNo"].as_str().expect("outNo").to_string();
+    assert_eq!(outbound["isPartial"].as_i64(), Some(1));
+
+    let (status, fees) = ctx
+        .get(
+            &session,
+            &format!(
+                "/api/v1/fees?customerId={}&page=1&pageSize=10",
+                fixed.customer_id
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{fees}");
+    let items = fees["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2, "{fees}");
+    for fee in items {
+        assert_eq!(fee["refNo"].as_str(), Some(out_no.as_str()));
+        assert_eq!(fee["category"].as_str(), Some("out"));
+        assert_eq!(fee["paid"].as_i64(), Some(1), "出库结算点应结清随单杂费");
+    }
+
+    let (boxes, cbm) = batch_remaining(&ctx, &session, &fixed, batch_id).await;
+    assert_eq!(boxes, 5);
+    assert!((cbm - 10.0).abs() < 0.01);
+    let used_after = slot_used_total(&ctx, &session, &fixed).await;
+    assert!((used_before - used_after - 10.0).abs() < 0.01, "两库位合计扣减 10 方");
+}
+
+#[tokio::test]
+async fn bad_second_outbound_fee_rolls_back_outbound_slots_and_fees() {
+    let ctx = setup().await;
+    let session = login(&ctx).await;
+    let fixed = fixtures(&ctx, &session).await;
+    let batch_id = inbound_two_slots(&ctx, &session, &fixed).await;
+    let used_before = slot_used_total(&ctx, &session, &fixed).await;
+
+    let (status, body) = ctx
+        .post(
+            &session,
+            "/api/v1/outbound",
+            json!({
+                "batchId": batch_id,
+                "boxes": 5,
+                "volumeCbm": 10.0,
+                "clientRequestId": "req-out-bad-fee",
+                "fees": [
+                    { "item": "装卸费", "amount": 120, "category": "out" },
+                    { "item": "过磅费", "amount": -5, "category": "out" },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["message"].as_str().unwrap_or("").contains("过磅费"),
+        "错误信息要点名具体项目：{body}"
+    );
+    assert_eq!(ctx.batch_count("req-out-bad-fee").await, 0);
+    assert_eq!(ctx.fee_count().await, 0);
+    let (boxes, _) = batch_remaining(&ctx, &session, &fixed, batch_id).await;
+    assert_eq!(boxes, 10, "批次剩余不应变化");
+    assert!((slot_used_total(&ctx, &session, &fixed).await - used_before).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn outbound_failure_writes_no_fee() {
+    let ctx = setup().await;
+    let session = login(&ctx).await;
+    let fixed = fixtures(&ctx, &session).await;
+
+    let (status, body) = ctx
+        .post(
+            &session,
+            "/api/v1/outbound",
+            json!({
+                "batchId": 999999,
+                "boxes": 1,
+                "volumeCbm": 1.0,
+                "clientRequestId": "req-out-no-batch",
+                "fees": [{ "item": "装卸费", "amount": 120, "category": "out" }],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(ctx.batch_count("req-out-no-batch").await, 0);
+    assert_eq!(ctx.fee_count().await, 0);
+    let _ = &fixed;
+}
+
+#[tokio::test]
+async fn outbound_retry_with_same_request_id_does_not_duplicate_fees() {
+    let ctx = setup().await;
+    let session = login(&ctx).await;
+    let fixed = fixtures(&ctx, &session).await;
+    let batch_id = inbound_two_slots(&ctx, &session, &fixed).await;
+
+    let payload = json!({
+        "batchId": batch_id,
+        "boxes": 5,
+        "volumeCbm": 10.0,
+        "clientRequestId": "req-out-retry",
+        "fees": [
+            { "item": "装卸费", "amount": 120, "category": "out" },
+            { "item": "打托费", "amount": 80, "category": "out" },
+        ],
+    });
+    let (status, first) = ctx.post(&session, "/api/v1/outbound", payload.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, second) = ctx.post(&session, "/api/v1/outbound", payload).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(first["id"], second["id"], "重试应返回同一出库单");
+    assert_eq!(ctx.fee_count().await, 2, "重试不应重复计费");
+    let (boxes, _) = batch_remaining(&ctx, &session, &fixed, batch_id).await;
+    assert_eq!(boxes, 5, "剩余只扣一次");
+}
+
+#[tokio::test]
+async fn outbound_without_fees_keeps_legacy_behaviour() {
+    let ctx = setup().await;
+    let session = login(&ctx).await;
+    let fixed = fixtures(&ctx, &session).await;
+    let batch_id = inbound_two_slots(&ctx, &session, &fixed).await;
+
+    let (status, outbound) = ctx
+        .post(
+            &session,
+            "/api/v1/outbound",
+            json!({
+                "batchId": batch_id,
+                "boxes": 2,
+                "volumeCbm": 4.0,
+                "clientRequestId": "req-out-no-fees",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{outbound}");
+    assert_eq!(ctx.fee_count().await, 0);
+    assert_eq!(outbound["boxes"].as_i64(), Some(2));
+}

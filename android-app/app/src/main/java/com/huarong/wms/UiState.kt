@@ -115,6 +115,8 @@ data class UiState(
     val outFees: List<FeeDraft> = emptyList(),
     val outUnpaidFees: List<Fee> = emptyList(),
     val outBusy: Boolean = false,
+    /** 同一张出库单的重试复用同一个幂等号，避免重复计费。 */
+    val outRequestId: String? = null,
     val lastOut: Outbound? = null,
 
     /* 最近录入与改单 */

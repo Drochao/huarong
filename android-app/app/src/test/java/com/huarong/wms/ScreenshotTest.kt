@@ -157,6 +157,16 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun outbound_fee_order_landscape() =
+        renderOutboundFeeOrder("outbound-fee-order-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun outbound_fail_keep_input_landscape() =
+        renderOutboundFailKeepInput("outbound-fail-keep-input-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
     fun inbound_fail_keep_input_landscape() = renderFeeSaveError("inbound-fail-keep-input-1024x483.png")
 
     @Test
@@ -500,6 +510,57 @@ class ScreenshotTest {
         await("入库失败提示") { vm.ui.toast?.contains("入库失败") == true }
         check(vm.ui.page == Page.IN_SLOT) { "失败后仍离开了录入页：${vm.ui.page}" }
         check(vm.feePickedCount(vm.ui.inFees) == 1) { "失败后未保留用户输入" }
+        capture(name)
+    }
+
+    /** 出库杂费随单提交：勾选两笔后应收合计与提交按钮同屏。 */
+    private fun renderOutboundFeeOrder(name: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.startOutbound()
+        val candidate = vm.ui.customers.first { customer ->
+            vm.ui.stock?.items?.any { it.customerId == customer.id } == true
+        } ?: vm.ui.customers.first()
+        vm.pickOutCustomer(candidate.id)
+        await("在库批次") { vm.ui.outRows.isNotEmpty() }
+        val row = vm.ui.outRows.first()
+        vm.pickOutBatch(row)
+        vm.setInputField("outCtns")
+        vm.setOutCtns((row.remainingBoxes / 2).coerceAtLeast(1).toString())
+        vm.setInputField("outCbm")
+        vm.setOutCbm(String.format("%.2f", row.remainingCbm / 2))
+        vm.toggleOutFee(0)
+        vm.toggleOutFee(1)
+        show(vm)
+        composeRule.onNodeWithText("应收合计").performScrollTo()
+        composeRule.waitForIdle()
+        capture(name)
+    }
+
+    /** 出库失败：提示带原因、留在确认页、数量与杂费输入都保留。 */
+    private fun renderOutboundFailKeepInput(name: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.startOutbound()
+        val candidate = vm.ui.customers.first { customer ->
+            vm.ui.stock?.items?.any { it.customerId == customer.id } == true
+        } ?: vm.ui.customers.first()
+        vm.pickOutCustomer(candidate.id)
+        await("在库批次") { vm.ui.outRows.isNotEmpty() }
+        vm.pickOutBatch(vm.ui.outRows.first())
+        vm.setInputField("outCtns")
+        vm.setOutCtns("1")
+        vm.setInputField("outCbm")
+        vm.setOutCbm("1")
+        vm.toggleOutFee(0)
+        // 指向不存在的批次，让后台拒收，验证不会留下杂费、也不丢输入。
+        vm.update { st -> st.copy(focusBatch = st.focusBatch?.copy(id = 999999L)) }
+        show(vm)
+        vm.submitOutbound()
+        await("出库失败提示") { vm.ui.toast?.contains("出库失败") == true }
+        check(vm.ui.page == Page.OUT_CONFIRM) { "失败后离开了确认页：${vm.ui.page}" }
+        check(vm.ui.outCtns == "1" && vm.ui.outCbm.isNotBlank()) { "数量输入未保留" }
+        check(vm.feePickedCount(vm.ui.outFees) == 1) { "杂费输入未保留" }
         capture(name)
     }
 

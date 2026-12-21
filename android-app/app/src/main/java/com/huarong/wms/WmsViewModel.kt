@@ -9,14 +9,13 @@ import androidx.lifecycle.viewModelScope
 import com.huarong.wms.data.ApiClient
 import com.huarong.wms.data.ApiException
 import com.huarong.wms.data.Batch
-import com.huarong.wms.data.CreateFeeRequest
 import com.huarong.wms.data.CustomerRate
 import com.huarong.wms.data.DateUtil
 import com.huarong.wms.data.Fee
 import com.huarong.wms.data.Fmt
-import com.huarong.wms.data.InboundFeeRequest
 import com.huarong.wms.data.InboundRequest
 import com.huarong.wms.data.Mark
+import com.huarong.wms.data.SceneFeeRequest
 import com.huarong.wms.data.Outbound
 import com.huarong.wms.data.OutboundRequest
 import com.huarong.wms.data.SessionStore
@@ -588,7 +587,7 @@ class WmsViewModel @JvmOverloads constructor(
                         backfill = ui.inBackfill,
                         source = "app",
                         deviceCode = ui.deviceCode,
-                        fees = pickedFeeRequests(ui.inFees, ui.inDate),
+                        fees = pickedFeeRequests(ui.inFees, ui.inDate, "in"),
                         clientRequestId = ui.inRequestId ?: UUID.randomUUID().toString()
                     )
                 )
@@ -612,52 +611,18 @@ class WmsViewModel @JvmOverloads constructor(
         return null
     }
 
-    private fun pickedFeeRequests(fees: List<FeeDraft>, date: String): List<InboundFeeRequest> =
+    private fun pickedFeeRequests(fees: List<FeeDraft>, date: String, category: String): List<SceneFeeRequest> =
         fees.filter { it.picked }.mapNotNull { fee ->
             val amount = fee.amount.toDoubleOrNull() ?: return@mapNotNull null
             if (amount <= 0.0) return@mapNotNull null
-            InboundFeeRequest(
+            SceneFeeRequest(
                 item = fee.item,
                 amount = amount,
-                category = "in",
+                category = category,
                 paid = fee.paid,
                 feeDate = date
             )
         }
-
-    /**
-     * 现场杂费逐条落库；任一条失败就把错误抛回主流程，绝不静默吞掉。
-     * 调用方必须在主单提交前调用，避免「主单成功、杂费少计」。
-     */
-    private suspend fun saveSceneFees(
-        fees: List<FeeDraft>,
-        customerId: Long,
-        category: String,
-        refNo: String?,
-        weightTon: Double
-    ): String? {
-        for (fee in activeFees(fees)) {
-            val amount = fee.amount.toDoubleOrNull() ?: continue
-            try {
-                api.createFee(
-                    CreateFeeRequest(
-                        customerId = customerId,
-                        item = fee.item,
-                        amount = amount,
-                        category = category,
-                        feeDate = ui.today,
-                        refNo = refNo,
-                        paid = fee.paid,
-                        note = if (weightTon > 0.0) "现场录入" else null
-                    )
-                )
-            } catch (e: ApiException) {
-                if (e.unauthorized) throw e
-                return "杂费保存失败：${fee.item} ${e.message}"
-            }
-        }
-        return null
-    }
 
     fun goHome() {
         ui = ui.copy(page = Page.HOME)
@@ -1026,6 +991,7 @@ class WmsViewModel @JvmOverloads constructor(
             outRows = emptyList(),
             focusBatch = null,
             lastOut = null,
+            outRequestId = UUID.randomUUID().toString(),
             outFees = defaultOutFees(),
             outUnpaidFees = emptyList()
         )
@@ -1120,17 +1086,11 @@ class WmsViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             ui = ui.copy(outBusy = true)
             try {
-                // 现场杂费先落库；失败就中止，避免出库成功但杂费少计。
-                val feeError = saveSceneFees(
-                    ui.outFees,
-                    row.customerId,
-                    "out",
-                    row.batchNo,
-                    row.remainingWeightTon
-                )
-                if (feeError != null) {
+                // 杂费随出库单一次提交：先挡住金额没填的已选杂费。
+                val feeProblem = validatePickedFees(ui.outFees)
+                if (feeProblem != null) {
                     ui = ui.copy(outBusy = false)
-                    toast(feeError)
+                    toast(feeProblem)
                     return@launch
                 }
                 val outbound = api.createOutbound(
@@ -1140,16 +1100,17 @@ class WmsViewModel @JvmOverloads constructor(
                         volumeCbm = Fmt.round3(cbm),
                         outAt = ui.outDate,
                         deviceCode = ui.deviceCode,
-                        clientRequestId = UUID.randomUUID().toString()
+                        fees = pickedFeeRequests(ui.outFees, ui.outDate, "out"),
+                        clientRequestId = ui.outRequestId ?: UUID.randomUUID().toString()
                     )
                 )
-                ui = ui.copy(outBusy = false, lastOut = outbound, page = Page.OUT_OK)
+                ui = ui.copy(outBusy = false, outRequestId = null, lastOut = outbound, page = Page.OUT_OK)
                 loadWarehouseDataQuietly()
                 refreshDashboardQuietly()
             } catch (e: ApiException) {
                 if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
                 else ui = ui.copy(outBusy = false)
-                if (!e.unauthorized) toast(e.message)
+                if (!e.unauthorized) toast("出库失败：${e.message}")
             }
         }
     }

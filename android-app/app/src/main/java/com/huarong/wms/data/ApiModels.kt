@@ -348,12 +348,12 @@ data class InboundRequest(
     val source: String = "app",
     val deviceCode: String? = null,
     /** 随单杂费：与批次、库位同一事务提交，失败整单回滚。 */
-    val fees: List<InboundFeeRequest> = emptyList(),
+    val fees: List<SceneFeeRequest> = emptyList(),
     val clientRequestId: String
 )
 
 @Serializable
-data class InboundFeeRequest(
+data class SceneFeeRequest(
     val item: String,
     val amount: Double,
     val category: String = "in",
@@ -369,6 +369,8 @@ data class OutboundRequest(
     val volumeCbm: Double,
     val outAt: String? = null,
     val deviceCode: String? = null,
+    /** 随单现场杂费：与出库单同一事务提交，失败整单回滚。 */
+    val fees: List<SceneFeeRequest> = emptyList(),
     val clientRequestId: String
 )
 
