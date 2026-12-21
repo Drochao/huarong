@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -61,9 +62,9 @@ fun StocktakeStartScreen(vm: WmsViewModel) {
         ) {
             Text("开始后按在库批次逐单核对", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
             Text(
-                "· 每单可标「正常 / 不符」，记录实盘箱数、实盘体积、实际库位与说明\n" +
-                    "· 盘点结果只落差异记录，不会直接改库存，差异由办公室核实\n" +
-                    "· 提交后本仓自动解锁，可继续出入库",
+                "· 实盘数默认为空（= 未盘），点「正常」带入账面数，点「不符」再录实际值\n" +
+                    "· 提交只落差异记录，进入待审核；管理员审核通过后才调整库存与库位占用\n" +
+                    "· 未盘项不会调账，提交前会显式提示；提交后本仓自动解锁，可继续出入库",
                 fontSize = 12.5.sp, color = WmsColors.Dim, lineHeight = 20.sp
             )
             PrimaryButton(
@@ -80,7 +81,38 @@ fun StocktakeStartScreen(vm: WmsViewModel) {
 fun StocktakeItemScreen(vm: WmsViewModel) {
     val ui = vm.ui
     val detail = ui.stocktake ?: return
+    val counted = detail.items.count { !(ui.stDrafts[it.batchId]?.actualBoxes ?: "").isBlank() }
     val diffCount = ui.stDrafts.values.count { it.result == "diff" }
+    if (ui.stUncounted.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { vm.dismissStocktakeConfirm() },
+            title = {
+                Text(
+                    "还有 ${ui.stUncounted.size} 项未盘",
+                    fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        ui.stUncounted.joinToString("、"),
+                        fontSize = 13.sp, color = WmsColors.Dim, lineHeight = 20.sp
+                    )
+                    Text(
+                        "未盘项不会调账，库存保持不变。确认后提交，由管理员审核。",
+                        fontSize = 13.sp, color = WmsColors.Warning, lineHeight = 20.sp
+                    )
+                }
+            },
+            confirmButton = {
+                SoftButton("确认提交", { vm.confirmStocktakeSubmit() }, bg = WmsColors.Brand, fg = Color.White)
+            },
+            dismissButton = {
+                SoftButton("继续盘点", { vm.dismissStocktakeConfirm() })
+            },
+            containerColor = Color.White
+        )
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -93,14 +125,16 @@ fun StocktakeItemScreen(vm: WmsViewModel) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 KTitle("盘点 · ${detail.stocktakeNo}")
-                KSub("${detail.warehouseName} · ${detail.items.size} 单 · 不符 $diffCount 单")
+                KSub("${detail.warehouseName} · ${detail.items.size} 单 · 已盘 $counted · 不符 $diffCount")
             }
             Badge("盘点中", WmsColors.WarningSoft, WmsColors.Warning)
         }
         detail.items.forEach { item ->
+            val draft = ui.stDrafts[item.batchId] ?: StocktakeDraft()
             StocktakeRow(
                 item = item,
-                draft = ui.stDrafts[item.batchId] ?: StocktakeDraft(),
+                draft = draft,
+                counted = draft.actualBoxes.isNotBlank(),
                 slots = ui.slots,
                 onResult = { vm.setStResult(item.batchId, it) },
                 onBoxes = { vm.setStBoxes(item.batchId, it) },
@@ -110,7 +144,7 @@ fun StocktakeItemScreen(vm: WmsViewModel) {
             )
         }
         PrimaryButton(
-            if (ui.stBusy) "提交中…" else "提交盘点（$diffCount 单不符）",
+            if (ui.stBusy) "提交中…" else "提交盘点（已盘 $counted / 共 ${detail.items.size}）",
             { vm.submitStocktake() },
             height = 62,
             enabled = !ui.stBusy
@@ -122,6 +156,7 @@ fun StocktakeItemScreen(vm: WmsViewModel) {
 private fun StocktakeRow(
     item: StocktakeItem,
     draft: StocktakeDraft,
+    counted: Boolean,
     slots: List<com.huarong.wms.data.Slot>,
     onResult: (String) -> Unit,
     onBoxes: (String) -> Unit,
@@ -134,7 +169,15 @@ private fun StocktakeRow(
         Modifier
             .fillMaxWidth()
             .background(Color.White, RoundedCornerShape(12.dp))
-            .border(2.dp, if (normal) WmsColors.Line else WmsColors.Warning, RoundedCornerShape(12.dp))
+            .border(
+                2.dp,
+                when {
+                    !counted -> WmsColors.Warning
+                    normal -> WmsColors.Line
+                    else -> WmsColors.Warning
+                },
+                RoundedCornerShape(12.dp)
+            )
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -145,7 +188,13 @@ private fun StocktakeRow(
                 "${item.productName} · 库位 ${item.slotCode.ifBlank { "待定" }} · 柜号 ${item.containerNo.ifBlank { "—" }}",
                 fontSize = 12.sp, color = WmsColors.Dim, modifier = Modifier.weight(1f), maxLines = 1
             )
-            ResultToggle(normal) { onResult(it) }
+            Badge(
+                if (counted) "已盘" else "未盘",
+                if (counted) WmsColors.SuccessSoft else WmsColors.LineSoft,
+                if (counted) WmsColors.Success else WmsColors.Muted
+            )
+            Spacer(Modifier.width(6.dp))
+            ResultToggle(draft.result) { onResult(it) }
         }
         Text(
             "账面 ${item.bookBoxes} 箱 / ${Fmt.num(item.bookCbm)} 方",
@@ -177,27 +226,22 @@ private fun StocktakeRow(
 }
 
 @Composable
-private fun ResultToggle(normal: Boolean, onPick: (String) -> Unit) {
+private fun ResultToggle(result: String, onPick: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("normal" to "正常", "diff" to "不符").forEach { (value, label) ->
-            val on = (value == "normal") == normal
+            val on = result == value
+            val tone = if (value == "normal") WmsColors.Success else WmsColors.Warning
+            val soft = if (value == "normal") WmsColors.SuccessSoft else WmsColors.WarningSoft
             Box(
                 Modifier
-                    .background(
-                        if (on) (if (normal) WmsColors.SuccessSoft else WmsColors.WarningSoft) else Color.White,
-                        RoundedCornerShape(8.dp)
-                    )
-                    .border(
-                        1.dp,
-                        if (on) (if (normal) WmsColors.Success else WmsColors.Warning) else WmsColors.Line,
-                        RoundedCornerShape(8.dp)
-                    )
+                    .background(if (on) soft else Color.White, RoundedCornerShape(8.dp))
+                    .border(1.dp, if (on) tone else WmsColors.Line, RoundedCornerShape(8.dp))
                     .clickable { onPick(value) }
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
                     label, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    color = if (on) (if (normal) WmsColors.Success else WmsColors.Warning) else WmsColors.Dim
+                    color = if (on) tone else WmsColors.Dim
                 )
             }
         }
@@ -233,11 +277,12 @@ fun StocktakeOkScreen(vm: WmsViewModel) {
     val ui = vm.ui
     val result = ui.stResult
     val diff = result?.items?.count { it.result == "diff" } ?: 0
+    val counted = result?.countedCount ?: 0
     OkPage(
         mark = "✓",
         title = "盘点已提交",
-        line1 = result?.let { "${it.stocktakeNo} · ${it.items.size} 单" } ?: "已提交",
-        line2 = "不符 $diff 单 · 差异已留档，库存未被改动",
+        line1 = result?.let { "${it.stocktakeNo} · 已盘 $counted / ${it.items.size} 单" } ?: "已提交",
+        line2 = "不符 $diff 单 · 待管理员审核，审核通过后才调整库存",
         color = WmsColors.Brand
     )
     androidx.compose.runtime.LaunchedEffect(result?.id) { vm.autoHomeAfterSuccess(Page.ST_OK) }

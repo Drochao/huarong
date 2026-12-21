@@ -101,6 +101,10 @@ class ApiClient(
     suspend fun slots(warehouseId: Long): List<Slot> =
         get("/api/v1/warehouses/$warehouseId/slots")
 
+    /** 按库位查询当前持有；已扣 confirmed 出库，不再从 /stock 反推。 */
+    suspend fun slotHoldings(warehouseId: Long): SlotHoldingResponse =
+        get("/api/v1/slots/holdings?warehouseId=$warehouseId")
+
     suspend fun marks(customerId: Long): List<Mark> =
         get<Page<Mark>>("/api/v1/marks?customerId=$customerId&pageSize=100").items
 
@@ -169,10 +173,18 @@ class ApiClient(
             )
         )
 
-    suspend fun finishStocktake(id: Long, items: List<StocktakeCountRequest>): StocktakeDetail =
+    /** 提交实盘：只落差异，进入待审核；未盘项需显式确认。 */
+    suspend fun submitStocktake(
+        id: Long,
+        items: List<StocktakeCountRequest>,
+        confirmUncounted: Boolean
+    ): StocktakeDetail =
         post(
-            "/api/v1/stocktakes/$id/finish",
-            json.encodeToString(FinishStocktakeRequest.serializer(), FinishStocktakeRequest(items))
+            "/api/v1/stocktakes/$id/submit",
+            json.encodeToString(
+                SubmitStocktakeRequest.serializer(),
+                SubmitStocktakeRequest(items, confirmUncounted)
+            )
         )
 
     /* ---------- 库存与单据 ---------- */

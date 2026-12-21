@@ -28,6 +28,7 @@ import com.huarong.wms.Page
 import com.huarong.wms.WmsViewModel
 import com.huarong.wms.data.Fmt
 import com.huarong.wms.data.Slot
+import com.huarong.wms.data.SlotHolding
 
 @Composable
 fun BasicDataScreen(vm: WmsViewModel) {
@@ -166,6 +167,7 @@ fun SlotListScreen(vm: WmsViewModel) {
     val ui = vm.ui
     val warehouse = vm.currentWarehouse
     val slots = ui.slots
+    val pending = vm.pendingHoldings
     Column(
         Modifier
             .fillMaxSize()
@@ -176,16 +178,23 @@ fun SlotListScreen(vm: WmsViewModel) {
         BackButton { vm.goHome() }
         Column {
             KTitle("库位情况")
-            KSub(Fmt.warehouseLabel(warehouse) + " · ${slots.size} 个库位")
+            KSub(
+                Fmt.warehouseLabel(warehouse) + " · ${slots.size} 个库位" +
+                    " · 在库 ${ui.slotTotals.batches} 批 / ${ui.slotTotals.boxes} 箱" +
+                    " / ${Fmt.num(ui.slotTotals.volumeCbm)} 方"
+            )
         }
         ErrorBanner(ui.loadError.ifBlank { null }, onRetry = { vm.reload() })
+        if (pending.isNotEmpty()) {
+            PendingHoldingsCard(pending)
+        }
         if (slots.isEmpty()) {
             EmptyHint("本仓暂无库位档案")
         } else {
             slots.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { slot ->
-                        SlotCard(slot, Modifier.weight(1f))
+                        SlotCard(slot, vm.holdingsOf(slot.id), Modifier.weight(1f))
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -194,8 +203,48 @@ fun SlotListScreen(vm: WmsViewModel) {
     }
 }
 
+/** 库位待定的在库批次单独列出，提示到办公室补录库位。 */
 @Composable
-private fun SlotCard(slot: Slot, modifier: Modifier) {
+private fun PendingHoldingsCard(holdings: List<SlotHolding>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(WmsColors.WarningSoft, RoundedCornerShape(13.dp))
+            .border(2.dp, WmsColors.Warning, RoundedCornerShape(13.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("待定库位", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${holdings.size} 批 · ${holdings.sumOf { it.boxes }} 箱",
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Warning
+            )
+        }
+        Text(
+            "以下库存在库位待定，请到办公室补录库位",
+            fontSize = 12.sp, color = WmsColors.Muted
+        )
+        holdings.take(4).forEach { HoldingLine(it) }
+        if (holdings.size > 4) {
+            Text("… 另 ${holdings.size - 4} 批", fontSize = 11.5.sp, color = WmsColors.Muted)
+        }
+    }
+}
+
+@Composable
+private fun HoldingLine(holding: SlotHolding) {
+    Text(
+        "${holding.batchNo} · ${holding.customerName}" +
+            (if (holding.markNo.isBlank()) "" else " · 唛头 ${holding.markNo}") +
+            " · ${holding.boxes} 箱 / ${Fmt.num(holding.volumeCbm)} 方 · 入库 ${holding.inboundAt}",
+        fontSize = 11.5.sp, color = WmsColors.Dim, lineHeight = 16.sp
+    )
+}
+
+@Composable
+private fun SlotCard(slot: Slot, holdings: List<SlotHolding>, modifier: Modifier) {
     val cbmRate = if (slot.capacityCbm > 0) slot.usedCbm / slot.capacityCbm else 0.0
     val weightRate = if (slot.maxWeightTon > 0) slot.usedWeightTon / slot.maxWeightTon else 0.0
     val rate = Math.max(cbmRate, weightRate)
@@ -232,11 +281,23 @@ private fun SlotCard(slot: Slot, modifier: Modifier) {
             "承重 ${String.format("%.2f", slot.usedWeightTon)} / ${Fmt.num(slot.maxWeightTon)} 吨",
             fontSize = 13.sp, color = WmsColors.Dim
         )
-        Spacer(Modifier.height(4.dp))
         Text(
             "剩余 ${Fmt.num(slot.freeCbm)} 方 · ${String.format("%.2f", slot.freeWeightTon)} 吨",
             fontSize = 12.sp, color = WmsColors.Muted
         )
+        if (holdings.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(WmsColors.Line))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "持有 ${holdings.size} 批 · ${holdings.sumOf { it.boxes }} 箱 / ${Fmt.num(holdings.sumOf { it.volumeCbm })} 方",
+                fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink
+            )
+            holdings.take(2).forEach { HoldingLine(it) }
+            if (holdings.size > 2) {
+                Text("… 另 ${holdings.size - 2} 批", fontSize = 11.5.sp, color = WmsColors.Muted)
+            }
+        }
     }
 }
 
