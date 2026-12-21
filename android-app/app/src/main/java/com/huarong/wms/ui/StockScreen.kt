@@ -151,14 +151,18 @@ private fun StockRowCard(row: StockRow, today: String) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(row.batchNo, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
+            if (row.slotPending == 1) {
+                Badge("库位待定", WmsColors.WarningSoft, WmsColors.Warning)
+                Spacer(Modifier.width(8.dp))
+            }
             Text(row.customerName, fontSize = 13.sp, color = WmsColors.Dim, modifier = Modifier.weight(1f), maxLines = 1)
             Text("$charge 天计费", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${row.productName} · ${row.slotCode} · 柜号 ${row.containerNo.ifBlank { "—" }}" +
+                "${row.productName} · 库位 ${row.slotLabel} · 柜号 ${row.containerNo.ifBlank { "—" }}" +
                     if (row.markNo.isNotBlank()) " · 唛头 ${row.markNo}" else "",
                 fontSize = 12.5.sp, color = WmsColors.Dim, modifier = Modifier.weight(1f), maxLines = 1
             )

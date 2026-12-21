@@ -110,6 +110,30 @@ async fn seed_customers(pool: &SqlitePool) -> anyhow::Result<Vec<SeedCustomer>> 
         .bind(&ts)
         .fetch_one(pool)
         .await?;
+        // 唛头档案：现场点选后入库自动带出短码/柜号/原文快照。
+        for (seq, (container, note)) in [
+            ("MSCU1234567", "常走 1 号柜"),
+            ("COSU7654321", "常走 2 号柜"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO biz_mark (customer_id, salesperson_id, short_code, mark_text, usage_note, \
+                 container_no, status, created_at, updated_at) \
+                 VALUES (?, NULL, ?, ?, ?, ?, 'active', ?, ?)",
+            )
+            .bind(id)
+            .bind(format!("{}-{:02}", code, seq + 1))
+            .bind(format!("{name} 唛头 {}", seq + 1))
+            .bind(note)
+            .bind(container)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(pool)
+            .await?;
+        }
+
         result.push(SeedCustomer {
             id,
             rate_id,

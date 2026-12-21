@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,25 +15,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huarong.wms.Page
 import com.huarong.wms.WmsViewModel
 import com.huarong.wms.data.Fmt
-import com.huarong.wms.data.StockRow
 
 @Composable
 fun OutCustScreen(vm: WmsViewModel) {
@@ -44,84 +36,65 @@ fun OutCustScreen(vm: WmsViewModel) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        BackButton { vm.goHome() }
-        Column {
-            KTitle("哪家的货要出？")
-            KSub("只列出当前仓库的在库货")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackButton { vm.goHome() }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                KTitle("出库 · 选择客户")
+                KSub("步骤 1 / 3 · 只列出本仓在库批次")
+            }
         }
-        if (ui.customers.isEmpty()) {
-            EmptyHint("暂无客户档案")
-        } else {
-            CustomerGrid(ui.customers.filter { it.status == "active" }) { vm.pickOutCustomer(it) }
-        }
+        CustomerGrid(ui.customers.filter { it.status == "active" }, vm::pickOutCustomer)
+        if (ui.customers.isEmpty()) EmptyHint("没有可用客户")
     }
 }
 
 @Composable
 fun OutListScreen(vm: WmsViewModel) {
     val ui = vm.ui
-    val customer = vm.customerOf(ui.outCustId) ?: run {
-        LaunchedEffect(Unit) { vm.go(Page.OUT_CUST) }
-        return
-    }
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        BackButton { vm.go(Page.OUT_CUST) }
-        Column {
-            KTitle("出哪一笔？")
-            KSub("${customer.name} · ${vm.currentWarehouse?.name ?: "—"} 在库 ${ui.outRows.size} 笔")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackButton { vm.go(Page.OUT_CUST) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                KTitle("选择货物")
+                KSub("${vm.customerOf(ui.outCustId)?.name ?: "—"} · 步骤 2 / 3")
+            }
+            SoftButton("刷新", { ui.outCustId?.let { vm.pickOutCustomer(it) } }, fontSize = 13)
         }
-        if (ui.stockBusy) {
-            Text("正在读取在库批次…", fontSize = 13.sp, color = WmsColors.Muted)
-        }
-        if (!ui.stockBusy && ui.outRows.isEmpty()) {
-            EmptyHint("本仓库暂无该客户的在库货物")
-            SoftButton("返回首页", { vm.goHome() })
-        }
-        ui.outRows.forEach { item ->
-            BatchCard(vm, item, Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun BatchCard(vm: WmsViewModel, item: StockRow, modifier: Modifier) {
-    val today = vm.ui.today
-    val days = Fmt.daysBetween(item.inboundAt, today)
-    val charge = Fmt.chargeDays(days, item.freeDays)
-    val rent = Fmt.round2(
-        charge * (if (item.billingUnit == "ton_day") item.remainingWeightTon else item.remainingCbm) * item.unitPrice
-    )
-    Column(
-        modifier
-            .background(Color.White, RoundedCornerShape(13.dp))
-            .border(2.dp, WmsColors.Line, RoundedCornerShape(13.dp))
-            .clickable { vm.pickOutBatch(item) }
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(item.productName, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
-            Spacer(Modifier.weight(1f))
-            Text("$charge 天计费", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "${item.batchNo} · ${item.slotCode} · ${item.containerNo.ifBlank { "无柜号" }}",
-            fontSize = 12.sp, color = WmsColors.Dim, maxLines = 1
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "在库 ${item.remainingBoxes} 箱 / ${Fmt.num(item.remainingCbm)} 方 · ${item.inboundAt}",
-                fontSize = 12.5.sp, color = WmsColors.Dim, modifier = Modifier.weight(1f)
-            )
-            Text("约 ${Fmt.money(rent)}", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
+        if (ui.stockBusy) Text("正在读取在库批次…", fontSize = 13.sp, color = WmsColors.Muted)
+        if (!ui.stockBusy && ui.outRows.isEmpty()) EmptyHint("该客户在本仓没有在库批次")
+        ui.outRows.forEach { row ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.White, RoundedCornerShape(12.dp))
+                    .border(2.dp, WmsColors.Line, RoundedCornerShape(12.dp))
+                    .clickable { vm.pickOutBatch(row) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(row.batchNo, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
+                    Text(
+                        "${row.productName} · 库位 ${row.slotLabel} · 柜号 ${row.containerNo.ifBlank { "—" }}" +
+                            if (row.markNo.isNotBlank()) " · 唛头 ${row.markNo}" else "",
+                        fontSize = 12.5.sp, color = WmsColors.Dim, maxLines = 1
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("${row.remainingBoxes} 箱", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
+                    Text("${Fmt.num(row.remainingCbm)} 方 · 进仓 ${row.inboundAt.takeLast(5)}", fontSize = 11.5.sp, color = WmsColors.Muted)
+                }
+            }
         }
     }
 }
@@ -129,189 +102,120 @@ private fun BatchCard(vm: WmsViewModel, item: StockRow, modifier: Modifier) {
 @Composable
 fun OutConfirmScreen(vm: WmsViewModel) {
     val ui = vm.ui
-    val row = ui.focusBatch ?: run {
-        LaunchedEffect(Unit) { vm.go(Page.OUT_LIST) }
-        return
+    val row = ui.focusBatch ?: return
+    val cbm = ui.outCbm.toDoubleOrNull() ?: 0.0
+    val boxes = ui.outCtns.toLongOrNull() ?: 0L
+    val weight = if (row.billedByTon()) {
+        cbm
+    } else {
+        Fmt.weightOf(vm.productOf(row.productId)?.density ?: 0.3, cbm)
     }
-    val boxes = ui.outCtns.toLongOrNull() ?: row.remainingBoxes
-    val cbm = ui.outCbm.toDoubleOrNull() ?: row.remainingCbm
-    val days = Fmt.daysBetween(row.inboundAt, ui.outDate)
-    val charge = Fmt.chargeDays(days, row.freeDays)
-    val estimated = Fmt.round2(
-        charge * (if (row.billingUnit == "ton_day") row.remainingWeightTon * (cbm / row.remainingCbm.coerceAtLeast(0.001)) else cbm) * row.unitPrice
+    val (chargeDays, rent) = Fmt.estimateRent(
+        row.inboundAt, ui.today, row.freeDays, row.billingUnit, row.unitPrice, cbm, weight
     )
-    val partial = boxes < row.remainingBoxes || cbm < row.remainingCbm
+    val unpaid = ui.outUnpaidFees.sumOf { it.amount }
+    val picked = ui.outFees.filter { it.picked }.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
+    val receivable = Fmt.round2(rent + unpaid + picked)
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackButton { vm.go(Page.OUT_LIST) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                KTitle("确认出库")
-                KSub("${row.customerName} · ${row.productName} · ${row.batchNo} · ${row.warehouseCode}")
+                KTitle("出库 · 确认")
+                KSub("步骤 3 / 3 · ${row.batchNo} · ${row.customerName}")
             }
+            SoftButton("全部出库", { vm.allOut() }, fontSize = 13)
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = maxWidth >= 760.dp
-            if (wide) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutSummaryColumn(
-                        vm, row, cbm, days, charge, estimated, partial, Modifier.weight(1f)
-                    )
-                    OutActionColumn(vm, row, boxes, cbm, partial, Modifier.width(340.dp))
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutSummaryColumn(
-                        vm, row, cbm, days, charge, estimated, partial, Modifier.fillMaxWidth()
-                    )
-                    OutActionColumn(vm, row, boxes, cbm, partial, Modifier.fillMaxWidth())
-                }
-            }
-        }
-        ErrorBanner(ui.loadError.ifBlank { null })
-    }
-}
-
-@Composable
-private fun OutSummaryColumn(
-    vm: WmsViewModel,
-    row: StockRow,
-    cbm: Double,
-    days: Int,
-    charge: Int,
-    estimated: Double,
-    partial: Boolean,
-    modifier: Modifier
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SummaryCard {
-            SummaryRow("库位", row.slotCode)
-            SummaryRow("进仓日期", row.inboundAt)
-            SummaryRow("在库数量", "${row.remainingBoxes} 箱 / ${Fmt.num(row.remainingCbm)} 方", "余重 ${Fmt.num(row.remainingWeightTon)} 吨")
-            SummaryRow("计费天数", "$charge 天", "在库 $days 天 − 免租 ${row.freeDays} 天")
-            SummaryRow(
-                "费率",
-                "¥${String.format("%.2f", row.unitPrice)} / ${if (row.billingUnit == "ton_day") "吨" else "方"} / 天",
-                "系统计算"
-            )
+            SummaryRow("品名", row.productName)
+            SummaryRow("库位", row.slotLabel)
+            SummaryRow("在库", "${row.remainingBoxes} 箱 · ${Fmt.num(row.remainingCbm)} 方")
+            SummaryRow("进仓日期", "${row.inboundAt} · 免租 ${row.freeDays} 天")
         }
-        Column(
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            QuantityField("出库箱数", ui.outCtns, ui.field == "outCtns", { vm.setInputField("outCtns") }, Modifier.weight(1f))
+            QuantityField("出库体积 m³", ui.outCbm, ui.field == "outCbm", { vm.setInputField("outCbm") }, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            NumberKeypad(
+                Modifier.weight(1f),
+                withDot = true,
+                onKey = vm::outKeyDigit,
+                wideText = "切换箱数/体积",
+                onWide = { vm.setInputField(if (ui.field == "outCbm") "outCtns" else "outCbm") }
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("仓租（预估，以后台为准）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+                SummaryCard {
+                    SummaryRow("在库天数", "${Fmt.daysBetween(row.inboundAt, ui.today)} 天")
+                    SummaryRow("计费天数", "$chargeDays 天")
+                    SummaryRow("单价", "¥${Fmt.num(row.unitPrice)}/${if (row.billingUnit == "ton_day") "吨" else "方"}/天")
+                    SummaryRow("本次仓租", Fmt.money(rent))
+                }
+                Text("现场杂费", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+                FeeListEditor(ui.outFees, vm::toggleOutFee, vm::setOutFeeAmount)
+            }
+        }
+        if (ui.outUnpaidFees.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(WmsColors.WarningSoft, RoundedCornerShape(11.dp))
+                    .border(1.dp, WmsColors.Warning, RoundedCornerShape(11.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text("未付杂费 ${ui.outUnpaidFees.size} 笔 · ${Fmt.money(unpaid)}（本次出库一并结清）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Warning)
+                ui.outUnpaidFees.take(3).forEach { fee ->
+                    Text("· ${fee.item} ${Fmt.money(fee.amount)}（${fee.feeDate}）", fontSize = 11.5.sp, color = WmsColors.Dim)
+                }
+            }
+        }
+        Row(
             Modifier
                 .fillMaxWidth()
                 .background(WmsColors.BrandSoft, RoundedCornerShape(12.dp))
-                .border(1.dp, WmsColors.BrandLine, RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 9.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("本次仓租（预估）", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Text(Fmt.money(estimated), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
-                Spacer(Modifier.weight(1f))
-                Text("以提交后结果为准", fontSize = 11.5.sp, color = WmsColors.Muted)
-            }
+            Text("应收合计", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WmsColors.Dim, modifier = Modifier.weight(1f))
             Text(
-                "$charge 天 × ${Fmt.num(cbm)} ${if (row.billingUnit == "ton_day") "吨" else "方"} × ¥${String.format("%.2f", row.unitPrice)}" +
-                    if (partial) " · 部分出库，剩余继续计租" else "",
-                fontSize = 11.5.sp, color = WmsColors.Muted
+                "仓租 ${Fmt.money(rent)} + 杂费 ${Fmt.money(unpaid + picked)}",
+                fontSize = 12.5.sp, color = WmsColors.Dim
             )
+            Spacer(Modifier.width(12.dp))
+            Text(Fmt.money(receivable), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
         }
-    }
-}
-
-@Composable
-private fun OutActionColumn(
-    vm: WmsViewModel,
-    row: StockRow,
-    boxes: Long,
-    cbm: Double,
-    partial: Boolean,
-    modifier: Modifier
-) {
-    val ui = vm.ui
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(WmsColors.ScreenBg, RoundedCornerShape(12.dp))
-                .border(1.dp, WmsColors.Line, RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 11.dp)
-        ) {
-            Text("本次出库数量", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted)
-            Text("箱数与方数分别填写，互不换算", fontSize = 10.5.sp, color = WmsColors.Muted)
-            Spacer(Modifier.height(7.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutQtyInput("箱", ui.outCtns, KeyboardType.Number, Modifier.weight(1f)) { vm.setOutCtns(it) }
-                OutQtyInput("方", ui.outCbm, KeyboardType.Decimal, Modifier.weight(1f)) { vm.setOutCbm(it) }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (partial) "剩余 ${row.remainingBoxes - boxes} 箱 / ${Fmt.num(row.remainingCbm - cbm)} 方继续计租"
-                else "整批出库，出库后该批次关闭",
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                color = if (partial) WmsColors.Warning else WmsColors.Dim
-            )
-            Spacer(Modifier.height(5.dp))
-            SoftButton("整批出库", { vm.allOut() }, fontSize = 12)
+        if (boxes > row.remainingBoxes || cbm > row.remainingCbm) {
+            ErrorBanner("出库数量不能超过剩余 ${row.remainingBoxes} 箱 / ${Fmt.num(row.remainingCbm)} 方")
         }
         PrimaryButton(
-            if (ui.outBusy) "提交中…" else "🚚 确认出库" + if (partial) "（部分）" else "",
+            if (ui.outBusy) "提交中…" else "确认出库 · 应收 ${Fmt.money(receivable)}",
             { vm.submitOutbound() },
-            enabled = !ui.outBusy,
-            height = 66,
-            fontSize = 19
+            height = 62,
+            enabled = !ui.outBusy && boxes in 1..row.remainingBoxes && cbm > 0.0 && cbm <= row.remainingCbm
         )
     }
 }
 
-@Composable
-private fun OutQtyInput(
-    unit: String,
-    value: String,
-    keyboardType: KeyboardType,
-    modifier: Modifier,
-    onChange: (String) -> Unit
-) {
-    Row(
-        modifier
-            .background(Color.White, RoundedCornerShape(10.dp))
-            .border(2.dp, WmsColors.Line, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            modifier = Modifier.weight(1f),
-            textStyle = TextStyle(
-                fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
-                color = WmsColors.Ink, textAlign = TextAlign.End
-            ),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType)
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(unit, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
-    }
-}
+private fun com.huarong.wms.data.StockRow.billedByTon(): Boolean = billingUnit == "ton_day"
 
 @Composable
 fun OutOkScreen(vm: WmsViewModel) {
     val out = vm.ui.lastOut
-    LaunchedEffect(out?.id) { vm.autoHomeAfterSuccess(Page.OUT_OK) }
-    if (out == null) {
-        OkPage("✓", "出库成功", "", null)
-        return
-    }
-    val line1 = "${out.warehouseCode} · ${out.customerName} · ${out.productName} · 出 ${out.boxes} 箱 / ${Fmt.num(out.volumeCbm)} 方"
-    val line2 = buildString {
-        append("单号 ${out.outNo} · 仓租 ${Fmt.money(out.rent)}（计费 ${out.chargeDays} 天）")
-        if (out.isPartial == 1) append("\n部分出库，剩余量继续计租")
-    }
-    OkPage("✓", if (out.isPartial == 1) "已部分出库" else "出库成功", line1, line2)
+    OkPage(
+        mark = "✓",
+        title = "出库完成",
+        line1 = out?.let { "${it.outNo} · ${it.customerName}" } ?: "已出库",
+        line2 = out?.let {
+            "${it.productName} · ${it.boxes} 箱 · 仓租 ${Fmt.money(it.rent)} · 库位 ${it.slotCodes.ifBlank { it.slotCode }}"
+        }
+    )
+    androidx.compose.runtime.LaunchedEffect(out?.id) { vm.autoHomeAfterSuccess(Page.OUT_OK) }
 }

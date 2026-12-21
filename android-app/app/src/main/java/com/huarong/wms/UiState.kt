@@ -5,19 +5,41 @@ import com.huarong.wms.data.Customer
 import com.huarong.wms.data.CustomerRate
 import com.huarong.wms.data.DashboardSummary
 import com.huarong.wms.data.DateUtil
+import com.huarong.wms.data.Fee
+import com.huarong.wms.data.Mark
 import com.huarong.wms.data.Outbound
 import com.huarong.wms.data.Product
 import com.huarong.wms.data.Slot
 import com.huarong.wms.data.StockResponse
 import com.huarong.wms.data.StockRow
+import com.huarong.wms.data.StocktakeDetail
 import com.huarong.wms.data.UserView
 import com.huarong.wms.data.Warehouse
 
 enum class Page {
     LOGIN, HOME, BASIC, SLOTS, STOCK,
-    IN_CUST, IN_ITEM, IN_FORM, IN_OK,
-    OUT_CUST, OUT_LIST, OUT_CONFIRM, OUT_OK
+    IN_CUST, IN_ITEM, IN_CONFIRM, IN_SLOT, IN_OK,
+    OUT_CUST, OUT_LIST, OUT_CONFIRM, OUT_OK,
+    RECENT, EDIT_IN,
+    VOID_PWD, VOID_LIST, VOID_OK,
+    ST_START, ST_ITEM, ST_OK
 }
+
+/** 现场杂费草稿：常用项点选后可改金额。 */
+data class FeeDraft(
+    val item: String,
+    val amount: String,
+    val picked: Boolean = true
+)
+
+/** 盘点逐单录入的实盘数据。 */
+data class StocktakeDraft(
+    val actualBoxes: String = "",
+    val actualCbm: String = "",
+    val result: String = "normal",
+    val note: String = "",
+    val actualSlotId: Long? = null
+)
 
 data class UiState(
     val page: Page = Page.LOGIN,
@@ -50,17 +72,23 @@ data class UiState(
     val stockKeyword: String = "",
     val stockBusy: Boolean = false,
 
-    /* 入库 */
+    /* 入库（两段式：核对 → 确认库位） */
     val inCustId: Long? = null,
     val inProductId: Long? = null,
     val ctns: String = "",
     val cbm: String = "",
     val field: String = "ctns",
     val inDate: String = DateUtil.today(),
+    val inBackfill: Boolean = false,
     val containerNo: String = "",
     val markNo: String = "",
+    val markId: Long? = null,
+    val marks: List<Mark> = emptyList(),
+    /** 第二段：勾选的库位 → 该库位分摊箱数（空 = 自动平均）。 */
+    val inSlotPicks: Map<Long, String> = emptyMap(),
     val slotId: Long? = null,
     val slotPending: Boolean = false,
+    val inFees: List<FeeDraft> = emptyList(),
     val inBusy: Boolean = false,
     val lastIn: Batch? = null,
 
@@ -71,8 +99,34 @@ data class UiState(
     val outCtns: String = "",
     val outCbm: String = "",
     val outDate: String = DateUtil.today(),
+    val outFees: List<FeeDraft> = emptyList(),
+    val outUnpaidFees: List<Fee> = emptyList(),
     val outBusy: Boolean = false,
     val lastOut: Outbound? = null,
+
+    /* 最近录入与改单 */
+    val recent: List<Batch> = emptyList(),
+    val recentBusy: Boolean = false,
+    val editBatch: Batch? = null,
+    val editCtns: String = "",
+    val editCbm: String = "",
+    val editMarkNo: String = "",
+    val editSlotId: Long? = null,
+    val editBusy: Boolean = false,
+
+    /* 作废 */
+    val voidPassword: String = "",
+    val voidError: String = "",
+    val voidBusy: Boolean = false,
+    val voidBatches: List<Batch> = emptyList(),
+    val voidOutbounds: List<Outbound> = emptyList(),
+    val voidDone: String = "",
+
+    /* 盘点 */
+    val stocktake: StocktakeDetail? = null,
+    val stDrafts: Map<Long, StocktakeDraft> = emptyMap(),
+    val stBusy: Boolean = false,
+    val stResult: StocktakeDetail? = null,
 
     val toast: String? = null
 )

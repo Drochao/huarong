@@ -3,26 +3,38 @@ package com.huarong.wms
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.huarong.wms.ui.WmsApp
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * 真实 Compose 渲染截图（Robolectric native graphics）。
- * 登录与列表数据来自 HUARONG_API_BASE 指向的后台（默认本地临时库），
- * 不使用任何本地假数据。
+ * 页面数据全部来自 HUARONG_API_BASE 指向的后台（本地临时库 + 种子数据），
+ * 不使用任何本地假数据；写操作也走真实接口，落在本地临时库。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -35,6 +47,10 @@ class ScreenshotTest {
     private val baseUrl: String = System.getenv("HUARONG_API_BASE") ?: "http://127.0.0.1:18088"
     private val username: String = System.getenv("HUARONG_API_USER") ?: "clerk"
     private val password: String = System.getenv("HUARONG_API_PASS").orEmpty()
+    private val adminUser: String = System.getenv("HUARONG_API_ADMIN_USER") ?: "admin"
+    private val adminPass: String = System.getenv("HUARONG_API_ADMIN_PASS").orEmpty()
+
+    /* ---------- 截图用例：横屏 1024×483 + 竖屏 483×1024 ---------- */
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
@@ -54,97 +70,260 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_confirm_landscape() = renderInboundConfirm("inbound-confirm-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun inbound_confirm_portrait() = renderInboundConfirm("inbound-confirm-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_slot_landscape() = renderInboundSlot("inbound-slot-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun inbound_slot_portrait() = renderInboundSlot("inbound-slot-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun outbound_landscape() = renderOutbound("outbound-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun outbound_portrait() = renderOutbound("outbound-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun outbound_receivable_landscape() = renderOutboundScrolled("outbound-receivable-1024x483.png", "应收合计")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_fee_landscape() = renderInboundScrolled("inbound-fee-1024x483.png", "现场杂费（不收可不选）")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun recent_landscape() = renderRecent("recent-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun recent_portrait() = renderRecent("recent-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun edit_landscape() = renderEdit("edit-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun edit_portrait() = renderEdit("edit-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun void_list_landscape() = renderVoid("void-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun void_list_portrait() = renderVoid("void-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun stocktake_landscape() = renderStocktake("stocktake-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun stocktake_portrait() = renderStocktake("stocktake-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun stock_landscape() = renderStock("stock-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
+    fun stock_portrait() = renderStock("stock-483x1024.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
     fun offline_landscape() = renderOffline("offline-landscape-1024x483.png")
 
     @Test
     @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
     fun offline_portrait() = renderOffline("offline-portrait-483x1024.png")
 
-    @Test
-    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
-    fun inbound_landscape() = renderInbound("inbound-landscape-1024x483.png")
-
-    @Test
-    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
-    fun inbound_portrait() = renderInbound("inbound-portrait-483x1024.png")
-
-    @Test
-    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
-    fun outbound_landscape() = renderOutbound("outbound-landscape-1024x483.png")
-
-    @Test
-    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
-    fun outbound_portrait() = renderOutbound("outbound-portrait-483x1024.png")
-
-    @Test
-    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
-    fun stock_landscape() = renderStock("stock-landscape-1024x483.png")
-
-    @Test
-    @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
-    fun stock_portrait() = renderStock("stock-portrait-483x1024.png")
-
     /* ---------- 场景 ---------- */
 
     private fun renderLogin(name: String) {
         val vm = newViewModel()
-        vm.update {
-            it.copy(
-                page = Page.LOGIN,
-                username = username,
-                password = "",
-                loginError = ""
-            )
-        }
-        show(vm)
-        capture(name)
-    }
-
-    private fun renderInbound(name: String) {
-        val vm = loggedIn()
-        vm.startInbound()
-        val customer = vm.ui.customers.first { it.status == "active" }
-        vm.pickInCustomer(customer.id)
-        val product = vm.ui.products.first { it.status == "active" }
-        vm.pickInProduct(product.id)
-        vm.setInputField("ctns")
-        "36".forEach { vm.keyDigit(it.toString()) }
-        vm.setInputField("cbm")
-        "8.4".forEach { vm.keyDigit(it.toString()) }
-        vm.onContainerChange("CONT-A102")
-        vm.onMarkNoChange("MK-1")
-        vm.setSlotPending(true)
-        show(vm)
-        capture(name)
-    }
-
-    private fun renderOutbound(name: String) {
-        val vm = loggedIn()
-        vm.startOutbound()
-        val candidate = vm.ui.customers.firstOrNull { customer ->
-            vm.ui.stock?.items?.any { it.customerId == customer.id } == true
-        } ?: vm.ui.customers.first()
-        vm.update { it.copy(outCustId = candidate.id, page = Page.OUT_LIST) }
-        runBlocking { vm.loadOutboundFor(candidate.id) }
-        val row = vm.ui.outRows.first()
-        vm.pickOutBatch(row)
-        vm.setOutCtns((row.remainingBoxes / 2).coerceAtLeast(1).toString())
-        vm.setOutCbm(String.format("%.2f", row.remainingCbm / 2))
-        show(vm)
-        capture(name)
-    }
-
-    private fun renderStock(name: String) {
-        val vm = loggedIn()
-        vm.update { it.copy(page = Page.STOCK) }
-        runBlocking { vm.loadStockFor("") }
+        vm.update { it.copy(page = Page.LOGIN, username = username, password = "", loginError = "") }
         show(vm)
         capture(name)
     }
 
     private fun renderHome(name: String) {
         val vm = loggedIn()
+        prepareTodayDocs()
+        vm.reload()
+        await("首页计数刷新") { (vm.ui.dashboard?.todayInbound ?: 0) > 0 }
         vm.goHome()
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderInboundConfirm(name: String) {
+        val vm = loggedIn()
+        vm.startInbound(backfill = true)
+        var hasMarks = false
+        vm.ui.customers.filter { it.status == "active" }.forEach { customer ->
+            if (!hasMarks) {
+                vm.pickInCustomer(customer.id)
+                hasMarks = waitFor(4000) { vm.ui.marks.isNotEmpty() }
+            }
+        }
+        val product = vm.ui.products.first { it.status == "active" }
+        vm.pickInProduct(product.id)
+        vm.setInputField("ctns")
+        "36".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "8.4".forEach { vm.keyDigit(it.toString()) }
+        vm.onContainerChange("MSCU1234567")
+        vm.frontMarkPick()
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderInboundSlot(name: String) {
+        val vm = loggedIn()
+        vm.startInbound()
+        val customer = vm.ui.customers.first { it.status == "active" }
+        vm.pickInCustomer(customer.id)
+        pump()
+        vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+        vm.setInputField("ctns")
+        "40".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "12".forEach { vm.keyDigit(it.toString()) }
+        vm.goInSlot()
+        vm.ui.slots.take(2).forEach { vm.toggleInSlot(it.id) }
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderOutbound(name: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.startOutbound()
+        val candidate = vm.ui.customers.first { customer ->
+            vm.ui.stock?.items?.any { it.customerId == customer.id } == true
+        } ?: vm.ui.customers.first()
+        vm.pickOutCustomer(candidate.id)
+        await("在库批次") { vm.ui.outRows.isNotEmpty() }
+        val row = vm.ui.outRows.firstOrNull() ?: error("没有可出库批次")
+        vm.pickOutBatch(row)
+        await("未付杂费读取") { vm.ui.outUnpaidFees.isNotEmpty() || vm.ui.page == Page.OUT_CONFIRM }
+        vm.setInputField("outCtns")
+        vm.setOutCtns((row.remainingBoxes / 2).coerceAtLeast(1).toString())
+        vm.setInputField("outCbm")
+        vm.setOutCbm(String.format("%.2f", row.remainingCbm / 2))
+        vm.toggleOutFee(0)
+        show(vm)
+        capture(name)
+    }
+
+    /** 长页滚动到指定区块再截屏，证明确认页下半部分（应收/杂费）真实存在。 */
+    private fun renderOutboundScrolled(name: String, anchor: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.startOutbound()
+        val candidate = vm.ui.customers.first { customer ->
+            vm.ui.stock?.items?.any { it.customerId == customer.id } == true
+        } ?: vm.ui.customers.first()
+        vm.pickOutCustomer(candidate.id)
+        await("在库批次") { vm.ui.outRows.isNotEmpty() }
+        vm.pickOutBatch(vm.ui.outRows.first())
+        vm.setInputField("outCtns")
+        vm.setOutCtns("1")
+        vm.setInputField("outCbm")
+        vm.setOutCbm("1")
+        vm.toggleOutFee(0)
+        show(vm)
+        composeRule.onNodeWithText(anchor).performScrollTo()
+        composeRule.waitForIdle()
+        capture(name)
+    }
+
+    private fun renderInboundScrolled(name: String, anchor: String) {
+        val vm = loggedIn()
+        vm.startInbound()
+        val customer = vm.ui.customers.first { it.status == "active" }
+        vm.pickInCustomer(customer.id)
+        waitFor(4000) { vm.ui.marks.isNotEmpty() }
+        vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+        vm.setInputField("ctns")
+        "36".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "8.4".forEach { vm.keyDigit(it.toString()) }
+        vm.toggleInFee(0)
+        show(vm)
+        composeRule.onNodeWithText(anchor).performScrollTo()
+        composeRule.waitForIdle()
+        capture(name)
+    }
+
+    private fun renderRecent(name: String) {
+        val vm = loggedIn()
+        vm.openRecent()
+        await("最近录入") { vm.ui.recent.isNotEmpty() }
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderEdit(name: String) {
+        val vm = loggedIn()
+        vm.openRecent()
+        await("最近录入") { vm.ui.recent.isNotEmpty() }
+        val batch = vm.ui.recent.firstOrNull() ?: error("没有最近录入")
+        vm.openEdit(batch)
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderVoid(name: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.openVoid()
+        vm.onVoidPasswordChange(adminPass.ifBlank { "local-test-12345" })
+        vm.confirmVoidPassword()
+        await("今日单据") { vm.ui.page == Page.VOID_LIST || vm.ui.voidError.isNotBlank() }
+        check(vm.ui.page == Page.VOID_LIST) { "作废列表未打开：${vm.ui.voidError}" }
+        show(vm)
+        capture(name)
+    }
+
+    private fun renderStocktake(name: String) {
+        val vm = loggedIn()
+        prepareTodayDocs()
+        vm.openStocktake()
+        await("盘点单") { vm.ui.page == Page.ST_ITEM || vm.ui.page == Page.ST_START }
+        if (vm.ui.page == Page.ST_START) {
+            vm.startStocktake()
+            await("盘点明细") { vm.ui.page == Page.ST_ITEM || vm.ui.stocktake != null }
+        }
+        check(vm.ui.page == Page.ST_ITEM) { "未进入盘点明细：${vm.ui.page}" }
+        vm.ui.stocktake?.items?.firstOrNull()?.let { item ->
+            vm.setStBoxes(item.batchId, (item.bookBoxes - 1).coerceAtLeast(0).toString())
+            vm.setStResult(item.batchId, "diff")
+            vm.setStNote(item.batchId, "少 1 箱")
+            vm.setStSlot(item.batchId, vm.ui.slots.last().id)
+        }
+        show(vm)
+        capture(name)
+        // 截图后立即提交，解锁仓库，避免影响其他用例。
+        vm.submitStocktake()
+        await("盘点提交") { vm.ui.stResult != null || vm.ui.page == Page.ST_OK }
+    }
+
+    private fun renderStock(name: String) {
+        val vm = loggedIn()
+        vm.update { it.copy(page = Page.STOCK) }
+        runBlocking { vm.loadStockFor("") }
         show(vm)
         capture(name)
     }
@@ -157,6 +336,50 @@ class ScreenshotTest {
         check(!ok) { "断网场景不应登录成功" }
         show(vm)
         capture(name)
+    }
+
+    /* ---------- 数据准备（真实接口，写本地临时库） ---------- */
+
+    private fun prepareTodayDocs() {
+        val api = AdminApi(baseUrl)
+        api.login(adminUser, adminPass.ifBlank { "local-test-12345" })
+        val customers = api.get("/api/v1/customers?page=1&pageSize=5")["items"]!!.jsonArray
+        val customerId = customers.first().jsonObject["id"]!!.jsonPrimitive.content
+        val products = api.get("/api/v1/products?page=1&pageSize=5")["items"]!!.jsonArray
+        val productId = products.first().jsonObject["id"]!!.jsonPrimitive.content
+        val warehouses = api.get("/api/v1/warehouses?page=1&pageSize=5")["items"]!!.jsonArray
+        val warehouse = warehouses.first().jsonObject
+        val warehouseId = warehouse["id"]!!.jsonPrimitive.content
+        val slots = api.getArray("/api/v1/warehouses/$warehouseId/slots")
+        val today = com.huarong.wms.data.DateUtil.today()
+
+        // 多库位入库：一单拆两个库位。
+        api.post(
+            "/api/v1/inbound",
+            """
+            {"customerId":$customerId,"productId":$productId,"warehouseId":$warehouseId,
+             "boxes":10,"volumeCbm":20.0,"inboundAt":"$today","backfill":true,"source":"app",
+             "deviceCode":"DEV-0001","slots":[
+               {"slotId":${slots[0].jsonObject["id"]!!.jsonPrimitive.content},"boxes":4,"volumeCbm":8.0},
+               {"slotId":${slots[1].jsonObject["id"]!!.jsonPrimitive.content},"boxes":6,"volumeCbm":12.0}]}
+            """.trimIndent()
+        )
+        // 库位待定入库。
+        api.post(
+            "/api/v1/inbound",
+            """
+            {"customerId":$customerId,"productId":$productId,"warehouseId":$warehouseId,
+             "boxes":3,"volumeCbm":4.0,"slotPending":true,"inboundAt":"$today",
+             "source":"app","deviceCode":"DEV-0001"}
+            """.trimIndent()
+        )
+        // 今日出库，供作废列表展示。
+        val batchId = api.get("/api/v1/inbound?page=1&pageSize=1&warehouseId=$warehouseId")["items"]!!
+            .jsonArray.first().jsonObject["id"]!!.jsonPrimitive.content
+        api.post(
+            "/api/v1/outbound",
+            """{"batchId":$batchId,"boxes":1,"outAt":"$today","deviceCode":"DEV-0001"}"""
+        )
     }
 
     /* ---------- 工具 ---------- */
@@ -173,8 +396,38 @@ class ScreenshotTest {
         val vm = newViewModel()
         val ok = runBlocking { vm.doLogin() }
         check(ok) { "登录失败：" + vm.ui.loginError }
-        check(vm.ui.warehouseId != null) { "登录后未取到仓库" }
+        await("基础资料加载") { vm.ui.warehouseId != null && vm.ui.slots.isNotEmpty() }
         return vm
+    }
+
+    private fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            pump()
+            if (condition()) return true
+            Thread.sleep(40)
+        }
+        return false
+    }
+
+    /** 让 viewModelScope（Main）里的协程真正跑起来，直到条件满足。 */
+    private fun await(label: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            pump()
+            if (condition()) return
+            Thread.sleep(50)
+        }
+        error("超时：$label")
+    }
+
+    /** 让 viewModelScope（Main）里的协程真正跑起来。 */
+    private fun pump() {
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
+            Thread.sleep(20)
+        }
     }
 
     private fun show(vm: WmsViewModel) {
@@ -202,4 +455,72 @@ class ScreenshotTest {
         FileOutputStream(File(dir, name)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         println("screenshot: ${File(dir, name).absolutePath} ${bitmap.width}x${bitmap.height}")
     }
+
+    /** 最小 HTTP 客户端：会话 Cookie + CSRF 双提交，用于准备截图数据。 */
+    private class AdminApi(private val baseUrl: String) {
+        private val json = Json { ignoreUnknownKeys = true }
+        private var session = ""
+        private var csrf = ""
+
+        fun login(username: String, password: String) {
+            val conn = open("POST", "/api/v1/auth/login")
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write("""{"username":"$username","password":"$password"}""".toByteArray()) }
+            val status = conn.responseCode
+            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "准备数据登录失败：$status $text" }
+            session = captureSession(conn)
+            check(session.isNotEmpty()) { "未取到会话 Cookie" }
+            csrf = json.parseToJsonElement(text).jsonObject["csrfToken"]!!.jsonPrimitive.content
+        }
+
+        fun get(path: String): JsonObject = call("GET", path, null).jsonObject
+
+        fun post(path: String, body: String): JsonObject = call("POST", path, body).jsonObject
+
+        fun getArray(path: String): JsonArray = call("GET", path, null).jsonArray
+
+        private fun call(method: String, path: String, body: String?): kotlinx.serialization.json.JsonElement {
+            val conn = open(method, path)
+            if (session.isNotEmpty()) conn.setRequestProperty("Cookie", session)
+            if (method != "GET") conn.setRequestProperty("X-CSRF-Token", csrf)
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val status = conn.responseCode
+            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "$method $path -> $status $text" }
+            return json.parseToJsonElement(text)
+        }
+
+        private fun open(method: String, path: String): HttpURLConnection =
+            (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 8000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/json")
+            }
+
+        private fun captureSession(conn: HttpURLConnection): String {
+            val raw = conn.headerFields.entries
+                .filter { it.key?.lowercase() == "set-cookie" }
+                .flatMap { it.value.orEmpty() }
+                .ifEmpty { listOfNotNull(conn.getHeaderField("set-cookie")) }
+            return raw.firstOrNull { it.substringBefore(';').startsWith("huarong_session=") }
+                ?.substringBefore(';')
+                .orEmpty()
+        }
+    }
 }
+
+/** 点选第一个唛头档案，让截图里出现「已选」态。 */
+private fun WmsViewModel.frontMarkPick() {
+    ui.marks.firstOrNull()?.let { pickMark(it) }
+}
+
+private fun JsonArray.first(): JsonObject = this[0].jsonObject

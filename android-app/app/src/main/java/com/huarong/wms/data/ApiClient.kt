@@ -66,7 +66,14 @@ class ApiClient(
 
     /* ---------- 基础资料 ---------- */
 
-    suspend fun dashboard(): DashboardSummary = get("/api/v1/dashboard/summary")
+    suspend fun dashboard(warehouseId: Long? = null): DashboardSummary {
+        val query = if (warehouseId != null && warehouseId > 0) {
+            "/api/v1/dashboard/summary?warehouseId=$warehouseId"
+        } else {
+            "/api/v1/dashboard/summary"
+        }
+        return get(query)
+    }
 
     suspend fun customers(): List<Customer> =
         get<Page<Customer>>("/api/v1/customers?page=1&pageSize=100").items
@@ -82,6 +89,69 @@ class ApiClient(
 
     suspend fun slots(warehouseId: Long): List<Slot> =
         get("/api/v1/warehouses/$warehouseId/slots")
+
+    suspend fun marks(customerId: Long): List<Mark> =
+        get<Page<Mark>>("/api/v1/marks?customerId=$customerId&pageSize=100").items
+
+    suspend fun fees(customerId: Long, unpaidOnly: Boolean = false): List<Fee> {
+        val paid = if (unpaidOnly) "&paid=0" else ""
+        return get<Page<Fee>>("/api/v1/fees?customerId=$customerId$paid&pageSize=100").items
+    }
+
+    suspend fun createFee(request: CreateFeeRequest): Fee =
+        post("/api/v1/fees", json.encodeToString(CreateFeeRequest.serializer(), request))
+
+    suspend fun inboundList(warehouseId: Long?, pageSize: Int = 20): List<Batch> {
+        val query = buildString {
+            append("/api/v1/inbound?page=1&pageSize=").append(pageSize)
+            if (warehouseId != null && warehouseId > 0) append("&warehouseId=").append(warehouseId)
+        }
+        return get<Page<Batch>>(query).items
+    }
+
+    suspend fun outboundList(warehouseId: Long?, outAt: String, pageSize: Int = 30): List<Outbound> {
+        val query = buildString {
+            append("/api/v1/outbound?page=1&pageSize=").append(pageSize)
+            if (warehouseId != null && warehouseId > 0) append("&warehouseId=").append(warehouseId)
+            append("&from=").append(outAt).append("&to=").append(outAt)
+        }
+        return get<Page<Outbound>>(query).items
+    }
+
+    suspend fun updateBatch(id: Long, request: UpdateBatchRequest): Batch =
+        patch("/api/v1/batches/$id", json.encodeToString(UpdateBatchRequest.serializer(), request))
+
+    suspend fun voidBatch(id: Long, password: String): Batch =
+        post(
+            "/api/v1/batches/$id/void",
+            json.encodeToString(PasswordRequest.serializer(), PasswordRequest(password))
+        )
+
+    suspend fun voidOutbound(id: Long, password: String): Outbound =
+        post(
+            "/api/v1/outbound/$id/void",
+            json.encodeToString(PasswordRequest.serializer(), PasswordRequest(password))
+        )
+
+    suspend fun stocktakes(): List<Stocktake> =
+        get<Page<Stocktake>>("/api/v1/stocktakes?page=1&pageSize=20").items
+
+    suspend fun stocktake(id: Long): StocktakeDetail = get("/api/v1/stocktakes/$id")
+
+    suspend fun createStocktake(warehouseId: Long, note: String?): StocktakeDetail =
+        post(
+            "/api/v1/stocktakes",
+            json.encodeToString(
+                CreateStocktakeRequest.serializer(),
+                CreateStocktakeRequest(warehouseId, note, java.util.UUID.randomUUID().toString())
+            )
+        )
+
+    suspend fun finishStocktake(id: Long, items: List<StocktakeCountRequest>): StocktakeDetail =
+        post(
+            "/api/v1/stocktakes/$id/finish",
+            json.encodeToString(FinishStocktakeRequest.serializer(), FinishStocktakeRequest(items))
+        )
 
     /* ---------- 库存与单据 ---------- */
 
@@ -116,6 +186,12 @@ class ApiClient(
     private suspend inline fun <reified T> post(path: String, body: String): T =
         withContext(Dispatchers.IO) {
             val text = execute("POST", path, body, withCsrf = true)
+            json.decodeFromString(text)
+        }
+
+    private suspend inline fun <reified T> patch(path: String, body: String): T =
+        withContext(Dispatchers.IO) {
+            val text = execute("PATCH", path, body, withCsrf = true)
             json.decodeFromString(text)
         }
 

@@ -8,13 +8,21 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.huarong.wms.data.ApiClient
 import com.huarong.wms.data.ApiException
+import com.huarong.wms.data.Batch
+import com.huarong.wms.data.CreateFeeRequest
 import com.huarong.wms.data.CustomerRate
 import com.huarong.wms.data.DateUtil
+import com.huarong.wms.data.Fee
 import com.huarong.wms.data.Fmt
 import com.huarong.wms.data.InboundRequest
+import com.huarong.wms.data.Mark
+import com.huarong.wms.data.Outbound
 import com.huarong.wms.data.OutboundRequest
 import com.huarong.wms.data.SessionStore
+import com.huarong.wms.data.SlotAllocationRequest
 import com.huarong.wms.data.StockRow
+import com.huarong.wms.data.StocktakeCountRequest
+import com.huarong.wms.data.UpdateBatchRequest
 import com.huarong.wms.data.UserView
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -68,10 +76,8 @@ class WmsViewModel @JvmOverloads constructor(
 
     /* ---------- 会话 ---------- */
 
-    /** 冷启动时校验已保存的会话；失败则回登录页。 */
     fun bootstrap() {
         if (ui.user == null || !store.hasSession) return
-        // 已在本进程内登录并加载过数据时不再重复请求。
         if (ui.warehouses.isNotEmpty() && ui.stock != null) return
         viewModelScope.launch {
             try {
@@ -152,7 +158,6 @@ class WmsViewModel @JvmOverloads constructor(
 
     /* ---------- 基础资料 ---------- */
 
-    /** 登录后一次性拉取首页与基础资料所需数据。 */
     internal suspend fun loadAll() {
         ui = ui.copy(loading = true, loadError = "")
         try {
@@ -160,7 +165,7 @@ class WmsViewModel @JvmOverloads constructor(
                 val warehouses = async { api.warehouses() }
                 val customers = async { api.customers() }
                 val products = async { api.products() }
-                val dashboard = async { api.dashboard() }
+                val dashboard = async { api.dashboard(ui.warehouseId) }
                 Quad(warehouses.await(), customers.await(), products.await(), dashboard.await())
             }
             val warehouseId = result.a.firstOrNull { it.id == ui.warehouseId }
@@ -187,7 +192,10 @@ class WmsViewModel @JvmOverloads constructor(
         if (id == ui.warehouseId) return
         store.warehouseId = id
         ui = ui.copy(warehouseId = id, slots = emptyList(), stock = null)
-        viewModelScope.launch { loadWarehouseData(id) }
+        viewModelScope.launch {
+            loadWarehouseData(id)
+            refreshDashboardQuietly()
+        }
     }
 
     internal suspend fun loadWarehouseData(warehouseId: Long) {
@@ -196,7 +204,13 @@ class WmsViewModel @JvmOverloads constructor(
             coroutineScope {
                 val slots = async { api.slots(warehouseId) }
                 val stock = async { api.stock(warehouseId) }
-                ui = ui.copy(slots = slots.await(), stock = stock.await(), loading = false)
+                val recent = async { runCatching { api.inboundList(warehouseId, 6) }.getOrDefault(emptyList()) }
+                ui = ui.copy(
+                    slots = slots.await(),
+                    stock = stock.await(),
+                    recent = recent.await(),
+                    loading = false
+                )
             }
         } catch (e: ApiException) {
             if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
@@ -227,7 +241,22 @@ class WmsViewModel @JvmOverloads constructor(
     }
 
     fun reload() {
-        viewModelScope.launch { loadAll() }
+        viewModelScope.launch {
+            loadAll()
+            refreshDashboardQuietly()
+        }
+    }
+
+    fun openSlots() {
+        ui = ui.copy(page = Page.SLOTS)
+        viewModelScope.launch {
+            val warehouseId = ui.warehouseId ?: return@launch
+            runCatching {
+                val slots = api.slots(warehouseId)
+                val stock = api.stock(warehouseId)
+                ui = ui.copy(slots = slots, stock = stock)
+            }
+        }
     }
 
     /* ---------- 库存 ---------- */
@@ -256,7 +285,7 @@ class WmsViewModel @JvmOverloads constructor(
 
     /* ---------- 入库 ---------- */
 
-    fun startInbound() {
+    fun startInbound(backfill: Boolean = false) {
         ui = ui.copy(
             page = Page.IN_CUST,
             inCustId = null,
@@ -265,20 +294,28 @@ class WmsViewModel @JvmOverloads constructor(
             cbm = "",
             field = "ctns",
             inDate = ui.today,
+            inBackfill = backfill,
             containerNo = "",
             markNo = "",
+            markId = null,
+            marks = emptyList(),
+            inSlotPicks = emptyMap(),
             slotId = null,
             slotPending = false,
+            inFees = defaultInFees(),
             lastIn = null
         )
     }
 
     fun pickInCustomer(id: Long) {
-        ui = ui.copy(inCustId = id, inProductId = null, page = Page.IN_ITEM)
+        ui = ui.copy(inCustId = id, inProductId = null, marks = emptyList(), page = Page.IN_ITEM)
+        viewModelScope.launch {
+            runCatching { api.marks(id) }.onSuccess { ui = ui.copy(marks = it) }
+        }
     }
 
     fun pickInProduct(id: Long) {
-        ui = ui.copy(inProductId = id, page = Page.IN_FORM)
+        ui = ui.copy(inProductId = id, page = Page.IN_CONFIRM)
     }
 
     fun setInputField(field: String) = update { it.copy(field = field) }
@@ -317,22 +354,109 @@ class WmsViewModel @JvmOverloads constructor(
     }
 
     fun onContainerChange(value: String) = update { it.copy(containerNo = value) }
-    fun onMarkNoChange(value: String) = update { it.copy(markNo = value) }
-    fun chooseSlot(id: Long) = update { it.copy(slotId = if (it.slotId == id) null else id, slotPending = false) }
-    fun setSlotPending(pending: Boolean) = update { it.copy(slotPending = pending, slotId = null) }
+    fun onMarkNoChange(value: String) = update { it.copy(markNo = value, markId = null) }
 
-    fun validateInbound(): String? {
+    fun pickMark(mark: Mark) {
+        ui = if (ui.markId == mark.id) {
+            ui.copy(markId = null, markNo = "", containerNo = "")
+        } else {
+            ui.copy(
+                markId = mark.id,
+                markNo = mark.shortCode,
+                containerNo = mark.containerNo.ifBlank { ui.containerNo }
+            )
+        }
+    }
+
+    /* ---------- 入库杂费 ---------- */
+
+    private fun defaultInFees(): List<FeeDraft> = listOf(
+        FeeDraft("装卸费", "200", false),
+        FeeDraft("叉车使用费", "150", false),
+        FeeDraft("打托费", "80", false),
+        FeeDraft("过磅费", "30", false),
+        FeeDraft("其他", "", false)
+    )
+
+    private fun defaultOutFees(): List<FeeDraft> = listOf(
+        FeeDraft("装车费", "200", false),
+        FeeDraft("叉车使用费", "150", false),
+        FeeDraft("加固费", "60", false),
+        FeeDraft("过磅费", "30", false),
+        FeeDraft("其他", "", false)
+    )
+
+    fun toggleInFee(index: Int) {
+        ui = ui.copy(inFees = ui.inFees.mapIndexed { i, fee ->
+            if (i == index) fee.copy(picked = !fee.picked) else fee
+        })
+    }
+
+    fun setInFeeAmount(index: Int, value: String) {
+        ui = ui.copy(inFees = ui.inFees.mapIndexed { i, fee ->
+            if (i == index) fee.copy(amount = value.filter { it.isDigit() || it == '.' }, picked = true) else fee
+        })
+    }
+
+    fun toggleOutFee(index: Int) {
+        ui = ui.copy(outFees = ui.outFees.mapIndexed { i, fee ->
+            if (i == index) fee.copy(picked = !fee.picked) else fee
+        })
+    }
+
+    fun setOutFeeAmount(index: Int, value: String) {
+        ui = ui.copy(outFees = ui.outFees.mapIndexed { i, fee ->
+            if (i == index) fee.copy(amount = value.filter { it.isDigit() || it == '.' }, picked = true) else fee
+        })
+    }
+
+    private fun pickedFeeTotal(fees: List<FeeDraft>): Double =
+        fees.filter { it.picked }.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
+
+    /** 第一段「核对」：校验数量后进入库位确认页。 */
+    fun goInSlot() {
+        val error = validateInboundBasics()
+        if (error != null) {
+            toast(error)
+            return
+        }
+        ui = ui.copy(page = Page.IN_SLOT, inSlotPicks = emptyMap(), slotId = null, slotPending = false)
+    }
+
+    fun toggleInSlot(id: Long) {
+        val picks = ui.inSlotPicks.toMutableMap()
+        if (picks.containsKey(id)) picks.remove(id) else picks[id] = ""
+        ui = ui.copy(inSlotPicks = picks, slotPending = false, slotId = picks.keys.lastOrNull())
+    }
+
+    fun setInSlotBoxes(id: Long, value: String) {
+        val picks = ui.inSlotPicks.toMutableMap()
+        if (!picks.containsKey(id)) return
+        picks[id] = value.filter { it.isDigit() }.take(4)
+        ui = ui.copy(inSlotPicks = picks)
+    }
+
+    fun setSlotPending(pending: Boolean) {
+        ui = ui.copy(
+            slotPending = pending,
+            inSlotPicks = if (pending) emptyMap() else ui.inSlotPicks,
+            slotId = if (pending) null else ui.slotId
+        )
+    }
+
+    private fun validateInboundBasics(): String? {
         if (ui.inCustId == null) return "请选择客户"
         if (ui.inProductId == null) return "请选择品名"
         if (ui.warehouseId == null) return "请选择仓库"
         if ((ui.ctns.toLongOrNull() ?: 0L) <= 0L) return "请填写箱数"
         if ((ui.cbm.toDoubleOrNull() ?: 0.0) <= 0.0) return "请填写体积"
-        if (ui.slotId == null && !ui.slotPending) return "请选择库位，或勾选自动推荐"
         return null
     }
 
     fun submitInbound() {
-        val error = validateInbound()
+        val error = validateInboundBasics() ?: run {
+            if (ui.inSlotPicks.isEmpty() && !ui.slotPending) "请选择实际库位，或勾选「库位待定」" else null
+        }
         if (error != null) {
             toast(error)
             return
@@ -340,37 +464,90 @@ class WmsViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             ui = ui.copy(inBusy = true)
             try {
+                val boxes = ui.ctns.toLong()
+                val cbm = ui.cbm.toDouble()
+                val product = currentProduct
+                val weight = Fmt.weightOf(product?.density ?: 0.3, cbm)
+                val allocations = if (ui.slotPending) {
+                    null
+                } else {
+                    ui.inSlotPicks.map { (slotId, boxesText) ->
+                        SlotAllocationRequest(
+                            slotId = slotId,
+                            boxes = boxesText.toLongOrNull(),
+                            volumeCbm = null,
+                            weightTon = null
+                        )
+                    }
+                }
                 val batch = api.createInbound(
                     InboundRequest(
                         customerId = ui.inCustId!!,
                         productId = ui.inProductId!!,
                         warehouseId = ui.warehouseId!!,
-                        slotId = if (ui.slotPending) null else ui.slotId,
+                        slotId = if (ui.slotPending) null else null,
+                        slots = allocations,
+                        slotPending = ui.slotPending,
                         containerNo = ui.containerNo.trim().ifBlank { null },
                         markNo = ui.markNo.trim().ifBlank { null },
-                        boxes = ui.ctns.toLong(),
-                        volumeCbm = ui.cbm.toDouble(),
+                        markId = ui.markId,
+                        boxes = boxes,
+                        volumeCbm = cbm,
                         inboundAt = ui.inDate,
+                        backfill = ui.inBackfill,
+                        source = "app",
+                        deviceCode = ui.deviceCode,
                         clientRequestId = UUID.randomUUID().toString()
                     )
                 )
+                createPickedFees(ui.inFees, batch.customerId, "in", batch.batchNo, weight)
                 ui = ui.copy(inBusy = false, lastIn = batch, page = Page.IN_OK)
                 loadWarehouseDataQuietly()
+                refreshDashboardQuietly()
             } catch (e: ApiException) {
                 if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
-                else ui = ui.copy(inBusy = false, page = Page.IN_FORM)
+                else ui = ui.copy(inBusy = false, page = Page.IN_SLOT)
                 if (!e.unauthorized) toast(e.message)
+            }
+        }
+    }
+
+    private suspend fun createPickedFees(
+        fees: List<FeeDraft>,
+        customerId: Long,
+        category: String,
+        refNo: String,
+        weightTon: Double
+    ) {
+        fees.filter { it.picked }.forEach { fee ->
+            val amount = fee.amount.toDoubleOrNull() ?: return@forEach
+            if (amount <= 0.0) return@forEach
+            runCatching {
+                api.createFee(
+                    CreateFeeRequest(
+                        customerId = customerId,
+                        item = fee.item,
+                        amount = amount,
+                        category = category,
+                        feeDate = ui.today,
+                        refNo = refNo,
+                        note = if (weightTon > 0.0) "现场录入" else null
+                    )
+                )
             }
         }
     }
 
     fun goHome() {
         ui = ui.copy(page = Page.HOME)
-        viewModelScope.launch { refreshDashboardQuietly() }
+        viewModelScope.launch {
+            refreshDashboardQuietly()
+            loadWarehouseDataQuietly()
+        }
     }
 
     private suspend fun refreshDashboardQuietly() {
-        runCatching { api.dashboard() }.onSuccess { ui = ui.copy(dashboard = it) }
+        runCatching { api.dashboard(ui.warehouseId) }.onSuccess { ui = ui.copy(dashboard = it) }
     }
 
     private suspend fun loadWarehouseDataQuietly() {
@@ -384,6 +561,276 @@ class WmsViewModel @JvmOverloads constructor(
         }
     }
 
+    /* ---------- 最近录入与改单 ---------- */
+
+    fun openRecent() {
+        ui = ui.copy(page = Page.RECENT, recentBusy = true)
+        viewModelScope.launch {
+            try {
+                val rows = api.inboundList(ui.warehouseId, pageSize = 6)
+                ui = ui.copy(recent = rows, recentBusy = false)
+            } catch (e: ApiException) {
+                ui = ui.copy(recentBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录") else toast(e.message)
+            }
+        }
+    }
+
+    fun openEdit(batch: Batch) {
+        ui = ui.copy(
+            page = Page.EDIT_IN,
+            editBatch = batch,
+            editCtns = batch.boxes.toString(),
+            editCbm = Fmt.numPlain(batch.volumeCbm),
+            editMarkNo = batch.markNo,
+            editSlotId = batch.slotId
+        )
+    }
+
+    fun setEditCtns(value: String) = update { it.copy(editCtns = value.filter { it.isDigit() }.take(6)) }
+    fun setEditCbm(value: String) = update { it.copy(editCbm = value.filter { it.isDigit() || it == '.' }) }
+    fun setEditMarkNo(value: String) = update { it.copy(editMarkNo = value) }
+    fun setEditSlot(id: Long) = update { it.copy(editSlotId = if (it.editSlotId == id) null else id) }
+
+    fun saveEdit() {
+        val batch = ui.editBatch ?: return
+        val boxes = ui.editCtns.toLongOrNull() ?: 0L
+        val cbm = ui.editCbm.toDoubleOrNull() ?: 0.0
+        if (boxes <= 0 || cbm <= 0.0) {
+            toast("箱数与体积都要大于 0")
+            return
+        }
+        viewModelScope.launch {
+            ui = ui.copy(editBusy = true)
+            try {
+                val product = ui.products.firstOrNull { it.id == batch.productId }
+                val weight = Fmt.weightOf(product?.density ?: 0.3, cbm)
+                val slots = ui.editSlotId?.let {
+                    listOf(SlotAllocationRequest(slotId = it, boxes = boxes, volumeCbm = cbm, weightTon = weight))
+                }
+                api.updateBatch(
+                    batch.id,
+                    UpdateBatchRequest(
+                        markNo = ui.editMarkNo.trim(),
+                        boxes = boxes,
+                        volumeCbm = cbm,
+                        weightTon = weight,
+                        slots = slots
+                    )
+                )
+                ui = ui.copy(editBusy = false, page = Page.RECENT)
+                openRecent()
+                loadWarehouseDataQuietly()
+                toast("已保存改单")
+            } catch (e: ApiException) {
+                ui = ui.copy(editBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录") else toast(e.message)
+            }
+        }
+    }
+
+    /* ---------- 作废 ---------- */
+
+    fun openVoid() {
+        ui = ui.copy(page = Page.VOID_PWD, voidPassword = "", voidError = "", voidDone = "")
+    }
+
+    fun onVoidPasswordChange(value: String) = update { it.copy(voidPassword = value, voidError = "") }
+
+    fun confirmVoidPassword() {
+        if (ui.voidPassword.isBlank()) {
+            ui = ui.copy(voidError = "请输入管理员密码")
+            return
+        }
+        ui = ui.copy(voidBusy = true, voidError = "")
+        viewModelScope.launch {
+            try {
+                val batches = api.inboundList(ui.warehouseId, pageSize = 100)
+                    .filter { it.inboundAt == ui.today && it.status != "void" }
+                val outbounds = api.outboundList(ui.warehouseId, ui.today)
+                    .filter { it.status == "confirmed" }
+                ui = ui.copy(
+                    voidBusy = false,
+                    voidBatches = batches,
+                    voidOutbounds = outbounds,
+                    page = Page.VOID_LIST
+                )
+            } catch (e: ApiException) {
+                ui = ui.copy(voidBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
+                else ui = ui.copy(voidError = e.message)
+            }
+        }
+    }
+
+    fun voidBatch(batch: Batch) {
+        viewModelScope.launch {
+            ui = ui.copy(voidBusy = true)
+            try {
+                api.voidBatch(batch.id, ui.voidPassword)
+                ui = ui.copy(
+                    voidBusy = false,
+                    page = Page.VOID_OK,
+                    voidDone = "已作废入库单 ${batch.batchNo}（${batch.customerName} · ${batch.productName}）"
+                )
+                loadWarehouseDataQuietly()
+                refreshDashboardQuietly()
+            } catch (e: ApiException) {
+                ui = ui.copy(voidBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录") else toast(e.message)
+            }
+        }
+    }
+
+    fun voidOutbound(out: Outbound) {
+        viewModelScope.launch {
+            ui = ui.copy(voidBusy = true)
+            try {
+                api.voidOutbound(out.id, ui.voidPassword)
+                ui = ui.copy(
+                    voidBusy = false,
+                    page = Page.VOID_OK,
+                    voidDone = "已作废出库单 ${out.outNo}（${out.customerName} · ${out.productName}）"
+                )
+                loadWarehouseDataQuietly()
+                refreshDashboardQuietly()
+            } catch (e: ApiException) {
+                ui = ui.copy(voidBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录") else toast(e.message)
+            }
+        }
+    }
+
+    /* ---------- 盘点 ---------- */
+
+    fun openStocktake() {
+        val warehouseId = ui.warehouseId
+        if (warehouseId == null) {
+            toast("请先选择仓库")
+            return
+        }
+        ui = ui.copy(page = Page.ST_START, stBusy = true)
+        viewModelScope.launch {
+            val locked = runCatching {
+                api.stocktakes().firstOrNull {
+                    it.warehouseId == warehouseId && it.status == "locked"
+                }
+            }.getOrNull()
+            if (locked != null) {
+                openStocktakeDetail(locked.id)
+            } else {
+                ui = ui.copy(stBusy = false)
+            }
+        }
+    }
+
+    private suspend fun openStocktakeDetail(id: Long) {
+        runCatching {
+            val detail = api.stocktake(id)
+            ui = ui.copy(
+                stocktake = detail,
+                stBusy = false,
+                stDrafts = detail.items.associate { item ->
+                    item.batchId to StocktakeDraft(
+                        actualBoxes = item.bookBoxes.toString(),
+                        actualCbm = Fmt.numPlain(item.bookCbm),
+                        result = "normal",
+                        actualSlotId = item.slotId
+                    )
+                },
+                page = Page.ST_ITEM
+            )
+        }.onFailure { toast(it.message ?: "盘点单读取失败") }
+    }
+
+    fun startStocktake() {
+        val warehouseId = ui.warehouseId ?: return
+        viewModelScope.launch {
+            ui = ui.copy(stBusy = true)
+            try {
+                val detail = api.createStocktake(warehouseId, "现场盘点")
+                ui = ui.copy(
+                    stocktake = detail,
+                    stBusy = false,
+                    stDrafts = detail.items.associate { item ->
+                        item.batchId to StocktakeDraft(
+                            actualBoxes = item.bookBoxes.toString(),
+                            actualCbm = Fmt.numPlain(item.bookCbm),
+                            result = "normal",
+                            actualSlotId = item.slotId
+                        )
+                    },
+                    page = Page.ST_ITEM
+                )
+                refreshDashboardQuietly()
+            } catch (e: ApiException) {
+                ui = ui.copy(stBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录") else toast(e.message)
+            }
+        }
+    }
+
+    fun setStResult(batchId: Long, result: String) {
+        val drafts = ui.stDrafts.toMutableMap()
+        val draft = drafts[batchId] ?: StocktakeDraft()
+        drafts[batchId] = draft.copy(result = result)
+        ui = ui.copy(stDrafts = drafts)
+    }
+
+    fun setStBoxes(batchId: Long, value: String) {
+        val drafts = ui.stDrafts.toMutableMap()
+        val draft = drafts[batchId] ?: StocktakeDraft()
+        drafts[batchId] = draft.copy(actualBoxes = value.filter { it.isDigit() }.take(5))
+        ui = ui.copy(stDrafts = drafts)
+    }
+
+    fun setStCbm(batchId: Long, value: String) {
+        val drafts = ui.stDrafts.toMutableMap()
+        val draft = drafts[batchId] ?: StocktakeDraft()
+        drafts[batchId] = draft.copy(actualCbm = value.filter { it.isDigit() || it == '.' })
+        ui = ui.copy(stDrafts = drafts)
+    }
+
+    fun setStNote(batchId: Long, value: String) {
+        val drafts = ui.stDrafts.toMutableMap()
+        val draft = drafts[batchId] ?: StocktakeDraft()
+        drafts[batchId] = draft.copy(note = value)
+        ui = ui.copy(stDrafts = drafts)
+    }
+
+    fun setStSlot(batchId: Long, slotId: Long) {
+        val drafts = ui.stDrafts.toMutableMap()
+        val draft = drafts[batchId] ?: StocktakeDraft()
+        drafts[batchId] = draft.copy(actualSlotId = if (draft.actualSlotId == slotId) null else slotId)
+        ui = ui.copy(stDrafts = drafts)
+    }
+
+    fun submitStocktake() {
+        val detail = ui.stocktake ?: return
+        viewModelScope.launch {
+            ui = ui.copy(stBusy = true)
+            try {
+                val items = detail.items.map { item ->
+                    val draft = ui.stDrafts[item.batchId] ?: StocktakeDraft()
+                    StocktakeCountRequest(
+                        batchId = item.batchId,
+                        actualBoxes = draft.actualBoxes.toLongOrNull() ?: item.bookBoxes,
+                        actualCbm = draft.actualCbm.toDoubleOrNull() ?: item.bookCbm,
+                        actualSlotId = draft.actualSlotId,
+                        result = draft.result,
+                        note = draft.note.ifBlank { null }
+                    )
+                }
+                val finished = api.finishStocktake(detail.id, items)
+                ui = ui.copy(stBusy = false, stResult = finished, page = Page.ST_OK)
+                refreshDashboardQuietly()
+            } catch (e: ApiException) {
+                ui = ui.copy(stBusy = false)
+                if (e.unauthorized) sessionExpired("登录已过期，请重新登录") else toast(e.message)
+            }
+        }
+    }
+
     /* ---------- 出库 ---------- */
 
     fun startOutbound() {
@@ -392,7 +839,9 @@ class WmsViewModel @JvmOverloads constructor(
             outCustId = null,
             outRows = emptyList(),
             focusBatch = null,
-            lastOut = null
+            lastOut = null,
+            outFees = defaultOutFees(),
+            outUnpaidFees = emptyList()
         )
     }
 
@@ -416,28 +865,58 @@ class WmsViewModel @JvmOverloads constructor(
         ui = ui.copy(
             focusBatch = row,
             outCtns = row.remainingBoxes.toString(),
-            outCbm = row.remainingCbm.toString(),
+            outCbm = Fmt.numPlain(row.remainingCbm),
             outDate = ui.today,
+            outFees = defaultOutFees(),
             page = Page.OUT_CONFIRM
         )
+        viewModelScope.launch {
+            runCatching { api.fees(row.customerId, unpaidOnly = true) }
+                .onSuccess { ui = ui.copy(outUnpaidFees = it) }
+        }
     }
 
     fun setOutCtns(value: String) {
-        val row = ui.focusBatch ?: return
         val digits = value.filter { it.isDigit() }.take(7)
+        if (digits.isEmpty()) {
+            ui = ui.copy(outCtns = "")
+            return
+        }
+        val row = ui.focusBatch ?: return
         val number = digits.toLongOrNull()?.coerceIn(1L, row.remainingBoxes) ?: row.remainingBoxes
         ui = ui.copy(outCtns = number.toString())
     }
 
     fun setOutCbm(value: String) {
+        if (value.isBlank()) {
+            ui = ui.copy(outCbm = "")
+            return
+        }
         val row = ui.focusBatch ?: return
         val number = value.toDoubleOrNull()?.coerceIn(0.0, row.remainingCbm) ?: row.remainingCbm
         ui = ui.copy(outCbm = Fmt.round2(number).toString())
     }
 
+    /** 出库数量键盘：箱数为整数，体积允许一位小数。 */
+    fun outKeyDigit(key: String) {
+        if (ui.field == "outCbm") {
+            val value = ui.outCbm
+            val next = when {
+                key == "⌫" -> value.dropLast(1)
+                key == "." -> if (value.contains(".")) value else if (value.isEmpty()) "0." else "$value."
+                value.contains(".") && value.substringAfter(".").length >= 2 -> value
+                else -> if (value == "0") key else value + key
+            }
+            setOutCbm(next)
+        } else {
+            val value = ui.outCtns
+            setOutCtns(if (key == "⌫") value.dropLast(1) else value + key)
+        }
+    }
+
     fun allOut() {
         val row = ui.focusBatch ?: return
-        ui = ui.copy(outCtns = row.remainingBoxes.toString(), outCbm = row.remainingCbm.toString())
+        ui = ui.copy(outCtns = row.remainingBoxes.toString(), outCbm = Fmt.numPlain(row.remainingCbm))
     }
 
     fun submitOutbound() {
@@ -455,17 +934,27 @@ class WmsViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             ui = ui.copy(outBusy = true)
             try {
+                // 现场杂费先落库；出库提交时后台把该客户未付应收一并结清。
+                createPickedFees(
+                    ui.outFees,
+                    row.customerId,
+                    "out",
+                    row.batchNo,
+                    row.remainingWeightTon
+                )
                 val outbound = api.createOutbound(
                     OutboundRequest(
                         batchId = row.id,
                         boxes = boxes,
                         volumeCbm = Fmt.round3(cbm),
                         outAt = ui.outDate,
+                        deviceCode = ui.deviceCode,
                         clientRequestId = UUID.randomUUID().toString()
                     )
                 )
                 ui = ui.copy(outBusy = false, lastOut = outbound, page = Page.OUT_OK)
                 loadWarehouseDataQuietly()
+                refreshDashboardQuietly()
             } catch (e: ApiException) {
                 if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
                 else ui = ui.copy(outBusy = false)
@@ -474,15 +963,31 @@ class WmsViewModel @JvmOverloads constructor(
         }
     }
 
+    /** 出库应收 = 仓租 + 未付杂费 + 本次新增杂费。 */
+    fun outboundReceivable(row: StockRow, cbm: Double, rent: Double): Double =
+        Fmt.round2(
+            rent + ui.outUnpaidFees.sumOf { it.amount } + pickedFeeTotal(ui.outFees)
+        )
+
     /* ---------- 查询辅助 ---------- */
 
     val currentWarehouse get() = ui.warehouses.firstOrNull { it.id == ui.warehouseId }
     val currentCustomer get() = ui.customers.firstOrNull { it.id == ui.inCustId }
     val currentProduct get() = ui.products.firstOrNull { it.id == ui.inProductId }
     fun customerOf(id: Long?) = ui.customers.firstOrNull { it.id == id }
+    fun productOf(id: Long?) = ui.products.firstOrNull { it.id == id }
     fun rateOf(customerId: Long?) = Fmt.rateOf(ui.rates[customerId] ?: emptyList())
 
-    /** 入库成功后停留一会儿再回首页，与仅演示无关，只是操作员反馈时间。 */
+    /** 库位卡片上展示的当前客户/唛头，由在库批次反推。 */
+    fun slotHolders(slotCode: String): String {
+        val rows = ui.stock?.items.orEmpty().filter {
+            it.slotCodes.split('+').contains(slotCode)
+        }
+        if (rows.isEmpty()) return ""
+        return rows.take(2).joinToString("、") { it.customerName } +
+            if (rows.size > 2) " 等 ${rows.size} 批" else ""
+    }
+
     fun autoHomeAfterSuccess(page: Page) {
         viewModelScope.launch {
             delay(2600)

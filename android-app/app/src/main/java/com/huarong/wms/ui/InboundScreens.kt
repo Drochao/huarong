@@ -1,12 +1,10 @@
 package com.huarong.wms.ui
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,23 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.huarong.wms.Page
+import com.huarong.wms.FeeDraft
 import com.huarong.wms.WmsViewModel
 import com.huarong.wms.data.DateUtil
 import com.huarong.wms.data.Fmt
+import com.huarong.wms.data.Mark
 import com.huarong.wms.data.Slot
-import java.util.Calendar
 
 @Composable
 fun InCustScreen(vm: WmsViewModel) {
@@ -43,28 +41,24 @@ fun InCustScreen(vm: WmsViewModel) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        BackButton { vm.goHome() }
-        Column {
-            KTitle("这批货是谁的？")
-            KSub("共 ${ui.customers.size} 户客户")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackButton { vm.goHome() }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                KTitle("选择客户")
+                KSub("步骤 1 / 4 · 入库" + if (ui.inBackfill) " · 补录" else "")
+            }
         }
-        if (ui.customers.isEmpty()) {
-            EmptyHint("暂无客户档案，请联系办公室维护")
-        } else {
-            CustomerGrid(ui.customers.filter { it.status == "active" }) { vm.pickInCustomer(it) }
-        }
+        CustomerGrid(ui.customers.filter { it.status == "active" }, vm::pickInCustomer)
+        if (ui.customers.isEmpty()) EmptyHint("没有可用客户，请先在办公室后台维护")
     }
 }
 
 @Composable
 fun InItemScreen(vm: WmsViewModel) {
     val ui = vm.ui
-    val customer = vm.currentCustomer ?: run {
-        LaunchedEffect(Unit) { vm.go(Page.IN_CUST) }
-        return
-    }
     Column(
         Modifier
             .fillMaxSize()
@@ -72,294 +66,365 @@ fun InItemScreen(vm: WmsViewModel) {
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        BackButton { vm.go(Page.IN_CUST) }
-        Column {
-            KTitle("这是什么货？")
-            KSub("客户：" + customer.name + " · 请选择品名")
-        }
-        if (ui.products.isEmpty()) {
-            EmptyHint("暂无品名档案，请联系办公室维护")
-        } else {
-            ui.products.filter { it.status == "active" }.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    row.forEach { product ->
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .height(128.dp)
-                                .background(Color.White, RoundedCornerShape(14.dp))
-                                .border(2.dp, WmsColors.Line, RoundedCornerShape(14.dp))
-                                .clickable { vm.pickInProduct(product.id) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(product.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
-                            Text(product.spec.ifBlank { product.code }, fontSize = 12.5.sp, color = WmsColors.Dim, maxLines = 1)
-                            Text("密度 ${product.density} 吨/方", fontSize = 12.sp, color = WmsColors.Muted)
-                        }
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackButton { vm.go(com.huarong.wms.Page.IN_CUST) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                KTitle("选择品名")
+                KSub("${vm.customerOf(ui.inCustId)?.name ?: "—"} · 步骤 2 / 4")
             }
         }
+        val products = ui.products.filter { it.status == "active" }
+        products.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { product ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .height(92.dp)
+                            .background(Color.White, RoundedCornerShape(13.dp))
+                            .border(2.dp, WmsColors.Line, RoundedCornerShape(13.dp))
+                            .clickable { vm.pickInProduct(product.id) }
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(product.name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
+                        Text(
+                            "密度 ${Fmt.num(product.density)} · ${if (product.billingUnit == "ton_day") "按吨计租" else "按方计租"}",
+                            fontSize = 12.5.sp, color = WmsColors.Dim
+                        )
+                    }
+                }
+                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (products.isEmpty()) EmptyHint("没有可用品名")
     }
 }
 
+/** 第 1 页：核对客户/品名/唛头/数量与现场杂费。 */
 @Composable
-fun InFormScreen(vm: WmsViewModel) {
+fun InConfirmScreen(vm: WmsViewModel) {
     val ui = vm.ui
-    val customer = vm.currentCustomer ?: return
-    val product = vm.currentProduct ?: return
-    val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
-    val weight = Fmt.weightOf(product.density, cbm)
-    val recommended = Fmt.recommendSlot(ui.slots, cbm, weight)
-    val selectedSlot = ui.slots.firstOrNull { it.id == ui.slotId }
-
+    val customer = vm.customerOf(ui.inCustId)
+    val product = vm.currentProduct
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackButton { vm.go(Page.IN_ITEM) }
+            BackButton { vm.go(com.huarong.wms.Page.IN_ITEM) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                KTitle("填写入库数量")
-                KSub("${customer.name} · ${product.name} · 仓库 ${vm.currentWarehouse?.name ?: "—"}")
+                KTitle("入库 · 核对")
+                KSub("步骤 3 / 4 · ${customer?.name ?: "—"} · ${product?.name ?: "—"}")
             }
+            if (ui.inBackfill) Badge("补录", WmsColors.WarningSoft, WmsColors.Warning)
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val threeColumns = maxWidth >= 900.dp
-            val twoColumns = maxWidth >= 720.dp
-            when {
-                threeColumns -> Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        QuantityInputs(vm, weight)
-                        InboundDateRow(vm)
+
+        if (ui.inBackfill) {
+            Column(Modifier.fillMaxWidth()) {
+                Text("进仓日期（补录可回填昨天）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 1, 2).forEach { offset ->
+                        val date = DateUtil.addDays(ui.today, -offset)
+                        val on = date == ui.inDate
+                        Box(
+                            Modifier
+                                .background(if (on) WmsColors.Warning else Color.White, RoundedCornerShape(9.dp))
+                                .border(1.dp, if (on) WmsColors.Warning else WmsColors.Line, RoundedCornerShape(9.dp))
+                                .clickable { vm.setInDate(date) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                if (offset == 0) "今天 ${date.takeLast(5)}" else "${date.takeLast(5)}（昨天）",
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = if (on) Color.White else WmsColors.Dim
+                            )
+                        }
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SlotPicker(vm, recommended, selectedSlot, cbm, weight)
-                        OptionalFields(vm)
-                    }
-                    Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        NumberKeypad(withDot = true, onKey = { vm.keyDigit(it) })
-                        SubmitInboundButton(vm)
-                    }
-                }
-                twoColumns -> Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        QuantityInputs(vm, weight)
-                        InboundDateRow(vm)
-                        OptionalFields(vm)
-                        SlotPicker(vm, recommended, selectedSlot, cbm, weight)
-                    }
-                    Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        NumberKeypad(withDot = true, onKey = { vm.keyDigit(it) })
-                        SubmitInboundButton(vm)
-                    }
-                }
-                else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuantityInputs(vm, weight)
-                    InboundDateRow(vm)
-                    OptionalFields(vm)
-                    NumberKeypad(withDot = true, onKey = { vm.keyDigit(it) })
-                    SlotPicker(vm, recommended, selectedSlot, cbm, weight)
-                    SubmitInboundButton(vm)
                 }
             }
         }
-        ErrorBanner(ui.loadError.ifBlank { null })
-    }
-}
 
-@Composable
-private fun SubmitInboundButton(vm: WmsViewModel) {
-    PrimaryButton(
-        if (vm.ui.inBusy) "提交中…" else "✅ 确认入库",
-        { vm.submitInbound() },
-        enabled = !vm.ui.inBusy,
-        height = 58,
-        fontSize = 19
-    )
-}
+        SectionLabel("唛头档案（点选带出短码与柜号）")
+        val marks = ui.marks.filter { it.status == "active" }
+        if (marks.isEmpty()) {
+            Text("该客户暂无唛头档案，可直接手填唛头", fontSize = 12.5.sp, color = WmsColors.Muted)
+        }
+        marks.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { mark -> MarkChip(mark, ui.markId == mark.id, Modifier.weight(1f)) { vm.pickMark(mark) } }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            LabeledField("唛头（可手填）", ui.markNo, vm::onMarkNoChange, Modifier.weight(1f), placeholder = "SH-01")
+            LabeledField("柜号", ui.containerNo, vm::onContainerChange, Modifier.weight(1f), placeholder = "MSCU1234567")
+        }
 
-@Composable
-private fun QuantityInputs(vm: WmsViewModel, weight: Double) {
-    val ui = vm.ui
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-        QuantityField("箱数", ui.ctns, ui.field == "ctns", { vm.setInputField("ctns") }, Modifier.weight(1f))
-        QuantityField("体积（方）", ui.cbm, ui.field == "cbm", { vm.setInputField("cbm") }, Modifier.weight(1f))
-    }
-    Text(
-        if (ui.cbm.isBlank()) "点数字框选中，再用右侧键盘输入；箱数与体积都要填。"
-        else "按品名密度 ${vm.currentProduct?.density ?: 0.0} 吨/方换算，本批约 ${String.format("%.2f", weight)} 吨（以最终结算为准）。",
-        fontSize = 12.5.sp, color = WmsColors.Muted, lineHeight = 19.sp
-    )
-}
+        SectionLabel("数量（触摸键盘录入）")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            QuantityField("箱数", ui.ctns, ui.field == "ctns", { vm.setInputField("ctns") }, Modifier.weight(1f))
+            QuantityField("体积 m³", ui.cbm, ui.field == "cbm", { vm.setInputField("cbm") }, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            NumberKeypad(
+                Modifier.weight(1.1f),
+                withDot = ui.field == "cbm",
+                onKey = vm::keyDigit
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SummaryCard {
+                    val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
+                    val weight = Fmt.weightOf(product?.density ?: 0.3, cbm)
+                    SummaryRow("客户", customer?.name ?: "—")
+                    SummaryRow("品名", product?.name ?: "—")
+                    SummaryRow("估算重量", "${Fmt.num(weight)} 吨")
+                    SummaryRow("计费方式", if ((vm.rateOf(ui.inCustId)?.billingUnit ?: "cbm_day") == "ton_day") "按吨/天" else "按方/天")
+                }
+                InFeeEditor(vm)
+            }
+        }
 
-@Composable
-private fun OptionalFields(vm: WmsViewModel) {
-    val ui = vm.ui
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        LabeledField(
-            "柜号（选填）", ui.containerNo, vm::onContainerChange,
-            Modifier.weight(1f), placeholder = "如 CONT-A102"
-        )
-        LabeledField(
-            "唛头短码（选填）", ui.markNo, vm::onMarkNoChange,
-            Modifier.weight(1f), placeholder = "如 MK-1"
+        PrimaryButton(
+            if (ui.inBusy) "提交中…" else "下一步：确认库位",
+            { vm.goInSlot() },
+            height = 62,
+            enabled = !ui.inBusy
         )
     }
 }
 
+/** 第 2 页：实际库位（可多选、可待定）。 */
 @Composable
-private fun InboundDateRow(vm: WmsViewModel) {
+fun InSlotScreen(vm: WmsViewModel) {
     val ui = vm.ui
-    val context = LocalContext.current
-    val options = listOf(
-        Triple(ui.today, "今天", ui.today.substring(5)),
-        Triple(DateUtil.addDays(ui.today, -1), "昨天", DateUtil.addDays(ui.today, -1).substring(5)),
-        Triple(DateUtil.addDays(ui.today, -2), "前天", DateUtil.addDays(ui.today, -2).substring(5))
-    )
-    Column {
-        Text("进仓日期（补录可选）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
-        Spacer(Modifier.height(5.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (date, label, short) ->
-                val on = ui.inDate == date
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .background(if (on) WmsColors.BrandSoft else Color.White, RoundedCornerShape(10.dp))
-                        .border(2.dp, if (on) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(10.dp))
-                        .clickable { vm.setInDate(date) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = if (on) WmsColors.Brand else WmsColors.Dim)
-                    Text(short, fontSize = 10.5.sp, color = WmsColors.Muted)
-                }
-            }
-            SoftButton("选日期", {
-                val cal = Calendar.getInstance()
-                cal.time = DateUtil.parse(ui.inDate)
-                DatePickerDialog(
-                    context,
-                    { _, y, m, day ->
-                        vm.setInDate(String.format("%04d-%02d-%02d", y, m + 1, day))
-                    },
-                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
-                ).apply { datePicker.maxDate = DateUtil.parse(ui.today).time }.show()
-            }, fontSize = 12)
-        }
-        Text("当前：" + ui.inDate, fontSize = 11.5.sp, color = WmsColors.Muted)
+    val cbm = ui.cbm.toDoubleOrNull() ?: 0.0
+    val weight = Fmt.weightOf(vm.currentProduct?.density ?: 0.3, cbm)
+    val recommended = Fmt.recommendSlot(ui.slots, cbm, weight)
+    val pickedBoxes = ui.inSlotPicks.entries.sumOf { entry ->
+        entry.value.toLongOrNull() ?: 0L
     }
-}
-
-@Composable
-private fun SlotPicker(
-    vm: WmsViewModel,
-    recommended: Slot?,
-    selected: Slot?,
-    cbm: Double,
-    weight: Double
-) {
-    val ui = vm.ui
+    val totalBoxes = ui.ctns.toLongOrNull() ?: 0L
     Column(
         Modifier
-            .fillMaxWidth()
-            .background(WmsColors.BrandSoft, RoundedCornerShape(13.dp))
-            .border(1.dp, WmsColors.BrandLine, RoundedCornerShape(13.dp))
-            .padding(horizontal = 15.dp, vertical = 10.dp)
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("库位", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (selected != null) "已选 ${selected.code}" else if (ui.slotPending) "自动推荐" else "未选",
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Brand
-            )
+            BackButton { vm.go(com.huarong.wms.Page.IN_CONFIRM) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                KTitle("确认库位")
+                KSub("步骤 4 / 4 · 可多选库位分摊，也可先挂「待定」")
+            }
         }
-        Text(
-            "建议库位 ${recommended?.code ?: "暂无可用"} · 一个批次只落一个库位",
-            fontSize = 11.5.sp, color = WmsColors.Muted, maxLines = 2
-        )
-        Spacer(Modifier.height(6.dp))
+        if (recommended != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(WmsColors.BrandSoft, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("推荐 ${recommended.code}", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Brand)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "剩余 ${Fmt.num(recommended.freeCbm)} 方 / ${Fmt.num(recommended.freeWeightTon)} 吨",
+                    fontSize = 12.5.sp, color = WmsColors.Dim, modifier = Modifier.weight(1f)
+                )
+                SoftButton(if (ui.inSlotPicks.containsKey(recommended.id)) "已选" else "选它", {
+                    if (!ui.inSlotPicks.containsKey(recommended.id)) vm.toggleInSlot(recommended.id)
+                }, fontSize = 12)
+            }
+        }
         ui.slots.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { slot ->
-                    val on = slot.id == ui.slotId
-                    val over = slot.freeCbm < cbm || slot.freeWeightTon < weight
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .background(
-                                if (on) (if (over) WmsColors.DangerSoft else Color.White) else Color.White,
-                                RoundedCornerShape(9.dp)
-                            )
-                            .border(
-                                2.dp,
-                                if (on) (if (over) WmsColors.Danger else WmsColors.Brand) else WmsColors.Line,
-                                RoundedCornerShape(9.dp)
-                            )
-                            .clickable { vm.chooseSlot(slot.id) }
-                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                    ) {
-                        Text(slot.code, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink)
-                        Text(
-                            "余 ${Fmt.num(slot.freeCbm)} 方" + if (over) " · 超限" else "",
-                            fontSize = 10.5.sp,
-                            color = if (over) WmsColors.Danger else WmsColors.Dim,
-                            maxLines = 1
-                        )
-                    }
+                    SlotPickCard(
+                        slot = slot,
+                        picked = ui.inSlotPicks.containsKey(slot.id),
+                        boxes = ui.inSlotPicks[slot.id] ?: "",
+                        disabled = ui.slotPending,
+                        modifier = Modifier.weight(1f),
+                        onPick = { vm.toggleInSlot(slot.id) },
+                        onBoxes = { vm.setInSlotBoxes(slot.id, it) }
+                    )
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(6.dp))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val auto = ui.slotPending
-            Box(
-                Modifier
-                    .background(if (auto) WmsColors.Brand else Color.White, RoundedCornerShape(7.dp))
-                    .border(2.dp, if (auto) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { vm.setSlotPending(!auto) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    (if (auto) "✓ " else "") + "不指定，自动推荐",
-                    fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (auto) Color.White else WmsColors.Dim
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text("库位不足仍可提交，将标记超限", fontSize = 11.sp, color = WmsColors.Muted, maxLines = 2)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (ui.slotPending) WmsColors.WarningSoft else Color.White, RoundedCornerShape(12.dp))
+                .border(2.dp, if (ui.slotPending) WmsColors.Warning else WmsColors.Line, RoundedCornerShape(12.dp))
+                .clickable { vm.setSlotPending(!ui.slotPending) }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("库位待定（先进库，稍后补录实际库位）", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink, modifier = Modifier.weight(1f))
+            Text(if (ui.slotPending) "已选" else "点选", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Warning)
         }
+        Text(
+            "已分摊 ${pickedBoxes} / ${totalBoxes} 箱" +
+                if (pickedBoxes == 0L) " · 未填箱数时按库位平均分摊" else "",
+            fontSize = 12.5.sp, color = WmsColors.Muted
+        )
+        ErrorBanner(ui.loadError.ifBlank { null })
+        PrimaryButton(
+            if (ui.inBusy) "提交中…" else "确认入库",
+            { vm.submitInbound() },
+            height = 62,
+            enabled = !ui.inBusy && (ui.slotPending || ui.inSlotPicks.isNotEmpty())
+        )
     }
 }
 
 @Composable
 fun InOkScreen(vm: WmsViewModel) {
     val batch = vm.ui.lastIn
-    LaunchedEffect(batch?.id) { vm.autoHomeAfterSuccess(Page.IN_OK) }
-    if (batch == null) {
-        OkPage("✓", "入库成功", "", null)
-        return
+    OkPage(
+        mark = "✓",
+        title = "入库完成",
+        line1 = batch?.let { "${it.batchNo} · ${it.customerName}" } ?: "已入库",
+        line2 = batch?.let { "${it.productName} · ${it.boxes} 箱 ${Fmt.num(it.volumeCbm)} 方 · 库位 ${it.slotLabel}" }
+    )
+    androidx.compose.runtime.LaunchedEffect(batch?.id) { vm.autoHomeAfterSuccess(com.huarong.wms.Page.IN_OK) }
+}
+
+@Composable
+private fun MarkChip(mark: Mark, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .background(if (selected) WmsColors.BrandSoft else Color.White, RoundedCornerShape(11.dp))
+            .border(2.dp, if (selected) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(11.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        Text(mark.shortCode, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (selected) WmsColors.Brand else WmsColors.Ink)
+        Text(
+            listOf(mark.usageNote, mark.containerNo).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" },
+            fontSize = 11.sp, color = WmsColors.Muted, maxLines = 1
+        )
     }
-    val line1 = "${batch.warehouseCode} · ${batch.customerName} · ${batch.productName} · ${batch.boxes} 箱 / ${Fmt.num(batch.volumeCbm)} 方"
-    val line2 = buildString {
-        append("单号 ${batch.batchNo} · 库位 ${batch.slotCode}")
-        if (batch.slotOver == 1) append(" · 库位超限已标记")
-        append("\n进仓 ${batch.inboundAt} · 费率 ¥${String.format("%.2f", batch.unitPrice)}/${if (batch.billingUnit == "ton_day") "吨" else "方"}/天 · 免租 ${batch.freeDays} 天")
+}
+
+@Composable
+private fun SlotPickCard(
+    slot: Slot,
+    picked: Boolean,
+    boxes: String,
+    disabled: Boolean,
+    modifier: Modifier = Modifier,
+    onPick: () -> Unit,
+    onBoxes: (String) -> Unit
+) {
+    Column(
+        modifier
+            .background(if (picked) WmsColors.BrandSoft else Color.White, RoundedCornerShape(12.dp))
+            .border(2.dp, if (picked) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(12.dp))
+            .clickable(enabled = !disabled) { onPick() }
+            .padding(horizontal = 13.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(slot.code, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink, modifier = Modifier.weight(1f))
+            if (picked) Badge("已选", WmsColors.Brand, Color.White)
+        }
+        Text(
+            "剩余 ${Fmt.num(slot.freeCbm)} 方 / ${Fmt.num(slot.freeWeightTon)} 吨",
+            fontSize = 11.5.sp, color = WmsColors.Dim
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("箱数", fontSize = 11.5.sp, color = WmsColors.Muted)
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier
+                    .width(66.dp)
+                    .background(Color.White, RoundedCornerShape(7.dp))
+                    .border(1.dp, WmsColors.Line, RoundedCornerShape(7.dp))
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                BasicTextField(
+                    value = boxes,
+                    onValueChange = onBoxes,
+                    singleLine = true,
+                    enabled = picked && !disabled,
+                    textStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink),
+                    decorationBox = { inner ->
+                        Box {
+                            if (boxes.isEmpty()) Text("自动", fontSize = 13.sp, color = WmsColors.Muted)
+                            inner()
+                        }
+                    }
+                )
+            }
+        }
     }
-    OkPage("✓", "入库成功", line1, line2)
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+}
+
+/** 现场杂费：点选常用项，未付杂费出库时并入应收。 */
+@Composable
+fun FeeListEditor(
+    fees: List<FeeDraft>,
+    onToggle: (Int) -> Unit,
+    onAmount: (Int, String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        fees.forEachIndexed { index, fee ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(if (fee.picked) WmsColors.BrandSoft else Color.White, RoundedCornerShape(9.dp))
+                    .border(1.dp, if (fee.picked) WmsColors.Brand else WmsColors.Line, RoundedCornerShape(9.dp))
+                    .clickable { onToggle(index) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(fee.item, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .width(74.dp)
+                        .background(Color.White, RoundedCornerShape(7.dp))
+                        .border(1.dp, WmsColors.Line, RoundedCornerShape(7.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    BasicTextField(
+                        value = fee.amount,
+                        onValueChange = { onAmount(index, it) },
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WmsColors.Ink),
+                        decorationBox = { inner ->
+                            Box {
+                                if (fee.amount.isEmpty()) Text("金额", fontSize = 12.sp, color = WmsColors.Muted)
+                                inner()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InFeeEditor(vm: WmsViewModel) {
+    val ui = vm.ui
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("现场杂费（不收可不选）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WmsColors.Dim)
+        FeeListEditor(ui.inFees, vm::toggleInFee, vm::setInFeeAmount)
+    }
 }

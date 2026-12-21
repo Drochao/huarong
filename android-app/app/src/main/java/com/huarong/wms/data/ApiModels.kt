@@ -3,7 +3,7 @@ package com.huarong.wms.data
 import kotlinx.serialization.Serializable
 
 /**
- * 与 admin-server（src/api、src/biz）一一对应的接口模型。
+ * 与 admin-server（src/biz）一一对应的接口模型。
  * 字段名使用后台 serde 的 camelCase 输出，不做本地改名，便于对照契约。
  */
 
@@ -103,7 +103,21 @@ data class Slot(
 ) {
     val freeCbm: Double get() = capacityCbm - usedCbm
     val freeWeightTon: Double get() = maxWeightTon - usedWeightTon
+    val usageRatio: Double get() = if (capacityCbm > 0.0) usedCbm / capacityCbm else 0.0
 }
+
+/** 唛头档案：现场点选后入库单会带出短码、柜号与原文快照。 */
+@Serializable
+data class Mark(
+    val id: Long,
+    val shortCode: String,
+    val customerId: Long,
+    val salespersonId: Long? = null,
+    val markText: String = "",
+    val usageNote: String = "",
+    val containerNo: String = "",
+    val status: String = "active"
+)
 
 @Serializable
 data class StockRow(
@@ -115,8 +129,10 @@ data class StockRow(
     val productName: String,
     val warehouseId: Long,
     val warehouseCode: String,
-    val slotId: Long,
-    val slotCode: String,
+    val slotId: Long? = null,
+    val slotCode: String = "",
+    val slotCodes: String = "",
+    val slotPending: Int = 0,
     val containerNo: String = "",
     val markNo: String = "",
     val remainingBoxes: Long,
@@ -126,7 +142,9 @@ data class StockRow(
     val freeDays: Int,
     val billingUnit: String,
     val inboundAt: String
-)
+) {
+    val slotLabel: String get() = slotCodes.ifBlank { slotCode }.ifBlank { "待定" }
+}
 
 @Serializable
 data class StockSummary(
@@ -155,8 +173,10 @@ data class Batch(
     val productName: String = "",
     val warehouseId: Long,
     val warehouseCode: String = "",
-    val slotId: Long,
+    val slotId: Long? = null,
     val slotCode: String = "",
+    val slotCodes: String = "",
+    val slotPending: Int = 0,
     val containerNo: String = "",
     val markNo: String = "",
     val billingUnit: String = "cbm_day",
@@ -170,8 +190,20 @@ data class Batch(
     val remainingWeightTon: Double = 0.0,
     val status: String = "confirmed",
     val slotOver: Int = 0,
+    val backfill: Int = 0,
+    val source: String = "",
+    val deviceCode: String = "",
     val inboundAt: String = ""
-)
+) {
+    val slotLabel: String get() = slotCodes.ifBlank { slotCode }.ifBlank { "待定" }
+    val statusLabel: String
+        get() = when {
+            status == "void" -> "已作废"
+            remainingBoxes <= 0L -> "已出库"
+            remainingBoxes < boxes -> "部分出库"
+            else -> "在库"
+        }
+}
 
 @Serializable
 data class Outbound(
@@ -183,6 +215,7 @@ data class Outbound(
     val productName: String = "",
     val warehouseCode: String = "",
     val slotCode: String = "",
+    val slotCodes: String = "",
     val boxes: Long = 0,
     val volumeCbm: Double = 0.0,
     val weightTon: Double = 0.0,
@@ -191,7 +224,8 @@ data class Outbound(
     val chargeDays: Int = 0,
     val days: Int = 0,
     val status: String = "confirmed",
-    val outAt: String = ""
+    val outAt: String = "",
+    val deviceCode: String = ""
 )
 
 @Serializable
@@ -209,6 +243,7 @@ data class DashboardSummary(
     val inStockBatches: Long = 0,
     val inStockBoxes: Long = 0,
     val inStockCbm: Double = 0.0,
+    val todayInbound: Long = 0,
     val todayOutbound: Long = 0,
     val lockedStocktakes: Long = 0,
     val unpaidFees: Long = 0,
@@ -216,7 +251,83 @@ data class DashboardSummary(
     val customers: List<DashboardCustomer> = emptyList()
 )
 
+/** 现场杂费；未付杂费会在出库时并入应收并结清。 */
+@Serializable
+data class Fee(
+    val id: Long,
+    val feeNo: String = "",
+    val customerId: Long = 0,
+    val category: String = "other",
+    val direction: String = "receivable",
+    val item: String = "",
+    val amount: Double = 0.0,
+    val paid: Int = 0,
+    val paidAmount: Double = 0.0,
+    val feeDate: String = "",
+    val refNo: String = "",
+    val outboundId: Long? = null,
+    val note: String = ""
+)
+
+@Serializable
+data class StocktakeItem(
+    val id: Long,
+    val batchId: Long,
+    val batchNo: String,
+    val productName: String = "",
+    val containerNo: String = "",
+    val slotId: Long? = null,
+    val slotCode: String = "",
+    val actualSlotId: Long? = null,
+    val actualSlotCode: String = "",
+    val result: String = "normal",
+    val note: String = "",
+    val bookBoxes: Long = 0,
+    val actualBoxes: Long = 0,
+    val diffBoxes: Long = 0,
+    val bookCbm: Double = 0.0,
+    val actualCbm: Double = 0.0,
+    val diffCbm: Double = 0.0
+)
+
+@Serializable
+data class Stocktake(
+    val id: Long,
+    val stocktakeNo: String = "",
+    val warehouseId: Long = 0,
+    val warehouseName: String = "",
+    val status: String = "locked",
+    val note: String = "",
+    val lockedAt: String = "",
+    val finishedAt: String? = null,
+    val createdAt: String = "",
+    val itemCount: Long = 0
+)
+
+@Serializable
+data class StocktakeDetail(
+    val id: Long,
+    val stocktakeNo: String = "",
+    val warehouseId: Long = 0,
+    val warehouseName: String = "",
+    val status: String = "locked",
+    val note: String = "",
+    val lockedAt: String = "",
+    val finishedAt: String? = null,
+    val createdAt: String = "",
+    val itemCount: Long = 0,
+    val items: List<StocktakeItem> = emptyList()
+)
+
 /* ---------- 写请求 ---------- */
+
+@Serializable
+data class SlotAllocationRequest(
+    val slotId: Long? = null,
+    val boxes: Long? = null,
+    val volumeCbm: Double? = null,
+    val weightTon: Double? = null
+)
 
 @Serializable
 data class InboundRequest(
@@ -224,11 +335,17 @@ data class InboundRequest(
     val productId: Long,
     val warehouseId: Long,
     val slotId: Long? = null,
+    val slots: List<SlotAllocationRequest>? = null,
+    val slotPending: Boolean = false,
     val containerNo: String? = null,
     val markNo: String? = null,
+    val markId: Long? = null,
     val boxes: Long,
     val volumeCbm: Double,
     val inboundAt: String? = null,
+    val backfill: Boolean = false,
+    val source: String = "app",
+    val deviceCode: String? = null,
     val clientRequestId: String
 )
 
@@ -238,7 +355,54 @@ data class OutboundRequest(
     val boxes: Long,
     val volumeCbm: Double,
     val outAt: String? = null,
+    val deviceCode: String? = null,
     val clientRequestId: String
+)
+
+@Serializable
+data class UpdateBatchRequest(
+    val containerNo: String? = null,
+    val markNo: String? = null,
+    val boxes: Long? = null,
+    val volumeCbm: Double? = null,
+    val weightTon: Double? = null,
+    val slots: List<SlotAllocationRequest>? = null
+)
+
+@Serializable
+data class PasswordRequest(val password: String)
+
+@Serializable
+data class CreateStocktakeRequest(
+    val warehouseId: Long,
+    val note: String? = null,
+    val clientRequestId: String
+)
+
+@Serializable
+data class StocktakeCountRequest(
+    val batchId: Long,
+    val actualBoxes: Long,
+    val actualCbm: Double? = null,
+    val actualSlotId: Long? = null,
+    val result: String? = null,
+    val note: String? = null
+)
+
+@Serializable
+data class FinishStocktakeRequest(val items: List<StocktakeCountRequest>)
+
+@Serializable
+data class CreateFeeRequest(
+    val customerId: Long,
+    val item: String,
+    val amount: Double,
+    val category: String = "other",
+    val direction: String = "receivable",
+    val feeDate: String,
+    val refNo: String? = null,
+    val outboundId: Long? = null,
+    val note: String? = null
 )
 
 @Serializable

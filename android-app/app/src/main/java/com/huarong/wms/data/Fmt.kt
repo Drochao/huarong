@@ -14,6 +14,10 @@ object Fmt {
     fun num(v: Double): String =
         if (v == Math.floor(v)) v.toInt().toString() else String.format(Locale.CHINA, "%.2f", v)
 
+    /** 输入框回填用：整数不带小数点，避免出现 "12.0"。 */
+    fun numPlain(v: Double): String =
+        if (v == Math.floor(v)) v.toInt().toString() else String.format(Locale.CHINA, "%.2f", v)
+
     fun weightOf(density: Double, cbm: Double): Double = round3(density * cbm)
 
     /** 在库天数（含入库当日，与后台 domain::days_between 口径一致）。 */
