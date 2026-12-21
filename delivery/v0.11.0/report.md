@@ -8,6 +8,8 @@
   `./bin/seed`（2,889,712）、`./web/`（32 文件，1.8M）、`./VERSION`（`0.11.0`）
 - 静态自检：`ldd bin/huarong-admin-server` → `statically linked`。
 - 二次修订（同版本重出包）：审核调账补体积口径修正，见 §3「调账体积口径」。迁移文件未改动。
+- 三次修订：分支已**普通 merge `origin/main a5494cf`（App v1.5.1 登录后选仓）**，App 版本升到
+  `versionCode 12 / versionName 1.6.0`，后台仍为 0.11.0；服务端二进制与迁移无变化（包内容不变）。
 
 ## 本版变更
 
@@ -62,6 +64,11 @@
   待定库位单独成卡；删除从 `/stock` 反推的 `slotHolders()`。
 - App 盘点：实盘数默认为空（= 未盘），点「正常」带入账面数；提交只带已录入项，
   有未盘项时弹确认框列出批次号；成功页文案改为「待管理员审核，审核通过后才调整库存」。
+- **App 基线合并（v1.6.0）**：普通 merge `origin/main a5494cf`（App v1.5.1「登录后选仓」），
+  ort 自动合并无冲突文件；保留 v1.5.1 的登录选仓页、顶栏仓名与切仓逻辑，同时保留本次库位持有与
+  盘点 submit 改动。合并后补两处衔接：`selectWarehouse` 重置 `slotHoldings / slotTotals`
+  （避免切仓后残留上一仓持有数据）、`SlotHoldingTotals` 导入。`versionCode 11→12`、
+  `versionName 1.5.1→1.6.0`。本沙箱无 Android SDK，App 未出 APK，只做静态检查（见 §测试）。
 
 ## 迁移演练
 
@@ -130,6 +137,12 @@ SELECT * FROM biz_fee_backfill_log WHERE migration = '0010' AND result = 'unmatc
 - **App 未构建**：本沙箱无 JDK 与 Android SDK，`./gradlew assembleDebug` 无法执行；
   Kotlin/Compose 侧只做了源码与接口契约对齐（`SlotHolding`、`SubmitStocktakeRequest`、`counted` 等），
   需在有 JDK 17 + Android SDK 34 的环境补构建与真机回归。
+- App 合并后静态检查（代替编译）：21 个 `.kt` 文件括号/大括号配平、无冲突标记；`Page` 枚举 23 项与
+  `ScreenRouter` 的 23 个分支一一对应（含 `SELECT_WAREHOUSE` 与 `SLOTS`）；
+  `WarehouseSelectScreen` 依赖的 `selectWarehouse / logout / reload / ui` 均存在；
+  库位页引用的 `slotHoldings / slotTotals.batches / holdingsOf / pendingHoldings` 与
+  `SlotHoldingTotals` 字段一致；盘点页引用的 `stUncounted / submitStocktake / confirmStocktakeSubmit`
+  存在；全仓已无 `finishStocktake / slotHolders / /finish` 残留引用；ViewModel 无重复函数定义。
 
 ## 冒烟（release 二进制 + 迁移库）
 

@@ -21,6 +21,7 @@ import com.huarong.wms.data.OutboundRequest
 import com.huarong.wms.data.SessionStore
 import com.huarong.wms.data.SlotAllocationRequest
 import com.huarong.wms.data.SlotHolding
+import com.huarong.wms.data.SlotHoldingTotals
 import com.huarong.wms.data.StockRow
 import com.huarong.wms.data.StocktakeCountRequest
 import com.huarong.wms.data.StocktakeItem
@@ -242,6 +243,8 @@ class WmsViewModel @JvmOverloads constructor(
             page = Page.HOME,
             warehouseId = warehouse.id,
             slots = emptyList(),
+            slotHoldings = emptyList(),
+            slotTotals = SlotHoldingTotals(),
             stock = null,
             stockKeyword = "",
             dashboard = null,
