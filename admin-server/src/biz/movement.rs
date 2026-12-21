@@ -976,6 +976,8 @@ async fn fetch_outbound(state: &AppState, id: i64) -> Result<Outbound, AppError>
 pub struct UpdateBatchRequest {
     pub container_no: Option<String>,
     pub mark_no: Option<String>,
+    /// 改单页从唛头档案点选：传了就按档案短码覆盖 markNo，避免自由文本。
+    pub mark_id: Option<i64>,
     pub status: Option<String>,
     /// 改箱数（仅当日、在库、无有效出库的批次可改）。
     pub boxes: Option<i64>,
@@ -1003,9 +1005,26 @@ pub async fn update_batch(
         Some(value) => optional_text(Some(value), 64)?,
         None => current.container_no.clone(),
     };
-    let mark_no = match payload.mark_no {
+    let mut mark_no = match payload.mark_no {
         Some(value) => optional_text(Some(value), 64)?,
         None => current.mark_no.clone(),
+    };
+    let mark_id = match payload.mark_id {
+        Some(archive_id) => {
+            let row: Option<(i64, String)> =
+                sqlx::query_as("SELECT customer_id, short_code FROM biz_mark WHERE id = ?")
+                    .bind(archive_id)
+                    .fetch_optional(&state.pool)
+                    .await?;
+            let (owner, short_code) =
+                row.ok_or_else(|| AppError::NotFound("唛头档案不存在".to_string()))?;
+            if owner != current.customer_id {
+                return Err(AppError::BadRequest("唛头档案不属于该客户".to_string()));
+            }
+            mark_no = short_code;
+            Some(archive_id)
+        }
+        None => current.mark_id,
     };
 
     let want_quantity_change = payload.boxes.is_some()
@@ -1049,11 +1068,12 @@ pub async fn update_batch(
                 )
                 .await?;
                 sqlx::query(
-                    "UPDATE biz_batch SET container_no = ?, mark_no = ?, status = 'confirmed', \
+                    "UPDATE biz_batch SET container_no = ?, mark_no = ?, mark_id = ?, status = 'confirmed', \
                      slot_over = ?, updated_at = ? WHERE id = ?",
                 )
                 .bind(&container_no)
                 .bind(&mark_no)
+                .bind(mark_id)
                 .bind(slot_over)
                 .bind(now())
                 .bind(id)
@@ -1076,10 +1096,11 @@ pub async fn update_batch(
 
     if !want_quantity_change {
         sqlx::query(
-            "UPDATE biz_batch SET container_no = ?, mark_no = ?, updated_at = ? WHERE id = ?",
+            "UPDATE biz_batch SET container_no = ?, mark_no = ?, mark_id = ?, updated_at = ? WHERE id = ?",
         )
         .bind(container_no)
         .bind(mark_no)
+        .bind(mark_id)
         .bind(now())
         .bind(id)
         .execute(&state.pool)
@@ -1134,12 +1155,13 @@ pub async fn update_batch(
         }
     }
     sqlx::query(
-        "UPDATE biz_batch SET container_no = ?, mark_no = ?, slot_id = ?, slot_over = ?, \
+        "UPDATE biz_batch SET container_no = ?, mark_no = ?, mark_id = ?, slot_id = ?, slot_over = ?, \
          boxes = ?, volume_cbm = ?, weight_ton = ?, remaining_boxes = ?, \
          remaining_cbm = ?, remaining_weight_ton = ?, updated_at = ? WHERE id = ?",
     )
     .bind(container_no)
     .bind(mark_no)
+    .bind(mark_id)
     .bind(primary_slot_id)
     .bind(slot_over)
     .bind(boxes)
@@ -1156,13 +1178,59 @@ pub async fn update_batch(
     Ok(Json(fetch_batch(&state, id).await?))
 }
 
+/// 删除入库单（现场「最近录入 → 删除」）：需当前账号密码，删除后释放库位占用。
+///
+/// 已有出库/转仓/盘点引用的单据不允许物理删除，避免留下孤儿单据，改用作废。
+pub async fn delete_batch(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<i64>,
+    Json(payload): Json<PasswordRequest>,
+) -> Result<StatusCode, AppError> {
+    verify_password(&state.pool, user.user_id, &payload.password).await?;
+    let current = fetch_batch(&state, id).await?;
+    if current.status == "void" {
+        return Err(AppError::Conflict("已作废的单据不能删除".to_string()));
+    }
+    let references: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM biz_outbound WHERE batch_id = ?) \
+              + (SELECT COUNT(*) FROM biz_transfer WHERE source_batch_id = ? OR target_batch_id = ?) \
+              + (SELECT COUNT(*) FROM biz_stocktake_item WHERE batch_id = ?)",
+    )
+    .bind(id)
+    .bind(id)
+    .bind(id)
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    if references > 0 {
+        return Err(AppError::Conflict(
+            "该单据已有出库/转仓/盘点记录，不能删除，请改用作废".to_string(),
+        ));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    if current.status == "confirmed" {
+        alloc::lenient_release_all(&mut tx, id).await?;
+    }
+    sqlx::query("DELETE FROM biz_batch_slot WHERE batch_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM biz_batch WHERE id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn void_batch(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path(id): Path<i64>,
     Json(payload): Json<PasswordRequest>,
-) -> Result<Json<Batch>, AppError> {
-    verify_password(&state.pool, user.user_id, &payload.password).await?;
+) -> Result<Json<Batch>, AppError> {    verify_password(&state.pool, user.user_id, &payload.password).await?;
     let current = fetch_batch(&state, id).await?;
     if current.status == "void" {
         return Ok(Json(current));

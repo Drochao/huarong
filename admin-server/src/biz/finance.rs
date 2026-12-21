@@ -67,6 +67,8 @@ pub struct CreateFeeRequest {
     pub note: Option<String>,
     /// 可选：挂到具体出库单，计入该单「本单杂费」。
     pub outbound_id: Option<i64>,
+    /// 现场直接收款时标记已付；默认未付，出库结算时并入应收。
+    pub paid: Option<bool>,
     pub client_request_id: Option<String>,
 }
 
@@ -205,16 +207,20 @@ pub async fn create_fee(
     }
     let date_text = fee_date.format("%Y-%m-%d").to_string();
     let fee_no = next_doc_no(&state.pool, "biz_fee", "fee_no", "FY", &date_text).await?;
+    let paid = payload.paid.unwrap_or(false);
+    let amount = domain::round2(payload.amount);
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO biz_fee (fee_no, customer_id, category, item, amount, paid, paid_amount, \
          direction, supplier, fee_date, ref_no, note, created_at, outbound_id) \
-         VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, '', ?, ?, ?) RETURNING id",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?) RETURNING id",
     )
     .bind(&fee_no)
     .bind(payload.customer_id)
     .bind(&payload.category)
     .bind(super::require_text(&payload.item, "费用项目", 64)?)
-    .bind(domain::round2(payload.amount))
+    .bind(amount)
+    .bind(i64::from(paid))
+    .bind(if paid { amount } else { 0.0 })
     .bind(&direction)
     .bind(&supplier)
     .bind(&date_text)

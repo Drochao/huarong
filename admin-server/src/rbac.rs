@@ -26,6 +26,7 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
     match (method.as_str(), segments.as_slice()) {
         ("GET", ["api", "v1", "auth", "me"]) => Requirement::Authenticated,
         ("POST", ["api", "v1", "auth", "logout"]) => Requirement::Authenticated,
+        ("POST", ["api", "v1", "auth", "verify-password"]) => Requirement::Authenticated,
         ("GET", ["api", "v1", "users"]) => Requirement::Permission("user:view"),
         ("POST", ["api", "v1", "users"]) => Requirement::Permission("user:write"),
         ("PATCH", ["api", "v1", "users", _]) => Requirement::Permission("user:write"),
@@ -105,6 +106,9 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         ("POST", ["api", "v1", "batches", _, "void"]) => {
             Requirement::Permission("movement:create")
         }
+        ("DELETE", ["api", "v1", "batches", _]) => {
+            Requirement::Permission("movement:create")
+        }
         // 库存与盘点
         ("GET", ["api", "v1", "stock"]) => Requirement::Permission("stock:view"),
         ("GET", ["api", "v1", "stocktakes"]) => Requirement::Permission("stocktake:view"),
@@ -130,7 +134,7 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
             Requirement::Permission("recon:write")
         }
         ("GET", ["api", "v1", "fees"]) => Requirement::Permission("recon:view"),
-        ("POST", ["api", "v1", "fees"]) => Requirement::Permission("recon:write"),
+        ("POST", ["api", "v1", "fees"]) => Requirement::Permission("fee:write"),
         ("PATCH", ["api", "v1", "fees", _]) => Requirement::Permission("recon:write"),
         ("POST", ["api", "v1", "fees", _, "adjust"]) => {
             Requirement::Permission("recon:write")

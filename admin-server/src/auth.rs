@@ -245,6 +245,32 @@ pub async fn login(
     Ok((StatusCode::OK, response_headers, Json(body)).into_response())
 }
 
+#[derive(Debug, Deserialize)]
+pub struct VerifyPasswordRequest {
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VerifyPasswordResponse {
+    pub ok: bool,
+}
+
+/// 只校验当前登录账号的密码，不创建新会话。
+///
+/// 现场端作废/删除前先用它开口令门：密码不对就不放行到单据列表，
+/// 避免「随便输个非空密码」直接进列表。CSRF 由 rbac 中间件统一校验。
+pub async fn verify_password_only(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Json(payload): Json<VerifyPasswordRequest>,
+) -> Result<Json<VerifyPasswordResponse>, AppError> {
+    if payload.password.is_empty() {
+        return Err(AppError::BadRequest("请输入密码".to_string()));
+    }
+    verify_password(&state.pool, user.user_id, &payload.password).await?;
+    Ok(Json(VerifyPasswordResponse { ok: true }))
+}
+
 pub async fn me(Extension(user): Extension<AuthUser>) -> Json<MeResponse> {
     Json(MeResponse {
         user: UserView::from_parts(

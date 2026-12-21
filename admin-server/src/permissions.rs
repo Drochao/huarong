@@ -17,6 +17,7 @@ pub const ALL_PERMISSIONS: &[&str] = &[
     "transfer:write",
     "recon:view",
     "recon:write",
+    "fee:write",
     "report:view",
     "report:export",
     "customer:view",
@@ -52,6 +53,8 @@ const CLERK_PERMISSIONS: &[&str] = &[
     "transfer:write",
     "recon:view",
     "recon:write",
+    // 现场端入库/出库要能录现场杂费；调整与结算仍走 recon:write。
+    "fee:write",
     "report:view",
     "report:export",
     "customer:view",
