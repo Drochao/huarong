@@ -499,22 +499,36 @@ async fn stocktake_lock_blocks_movement() {
     let (status, body) = outbound(&ctx, batch_id, Some(1), None, "2026-07-02").await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 
-    // 完成盘点后解锁
+    // 提交盘点后解锁，进入待审核；库存仍不改。
     let take_id = take["id"].as_i64().expect("stocktake id");
-    let (status, finished) = ctx
+    let (status, submitted) = ctx
         .post(
-            &format!("/api/v1/stocktakes/{take_id}/finish"),
+            &format!("/api/v1/stocktakes/{take_id}/submit"),
             json!({ "items": [{ "batchId": batch_id, "actualBoxes": 9 }] }),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{finished}");
-    assert_eq!(finished["status"], "finished");
-    assert_eq!(finished["items"][0]["diffBoxes"], -1);
-    assert_eq!(finished["items"][0]["result"], "diff");
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+    assert_eq!(submitted["status"], "submitted");
+    assert_eq!(submitted["items"][0]["diffBoxes"], -1);
+    assert_eq!(submitted["items"][0]["result"], "diff");
+    assert_eq!(submitted["countedCount"], 1);
+    assert_eq!(submitted["uncountedCount"], 0);
 
-    // PRD §4.7：盘点只落差异记录，不回写库存剩余量。
+    // 审核前不调账：盘点只落差异记录。
     let (_, stock) = ctx.get("/api/v1/stock").await;
     assert_eq!(stock["items"][0]["remainingBoxes"], 10);
+
+    // 解锁后可以正常出入库。
+    let (status, body) = ctx
+        .post(
+            "/api/v1/inbound",
+            json!({
+                "customerId": customer_id, "productId": product_id, "warehouseId": warehouse_id,
+                "boxes": 1, "volumeCbm": 1.0, "inboundAt": "2026-07-02"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
 #[tokio::test]

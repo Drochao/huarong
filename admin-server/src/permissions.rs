@@ -11,6 +11,9 @@ pub const ALL_PERMISSIONS: &[&str] = &[
     "record:view",
     "record:export",
     "stocktake:view",
+    // 现场账号可创建/提交盘点；审核、驳回、作废仅管理员。
+    "stocktake:write",
+    "stocktake:review",
     "movement:view",
     "movement:create",
     "transfer:view",
@@ -45,8 +48,9 @@ const CLERK_PERMISSIONS: &[&str] = &[
     "mark:write",
     "record:view",
     "record:export",
-    // 仓库端一体机现场要能发起并查看盘点记录，只读权限点同时放开给文员。
+    // 仓库端一体机现场要能发起、提交并查看盘点记录；审核权限点只给管理员。
     "stocktake:view",
+    "stocktake:write",
     "movement:view",
     "movement:create",
     "transfer:view",
@@ -108,6 +112,7 @@ mod tests {
             "transfer:write",
             "salesperson:view",
             "stocktake:view",
+            "stocktake:write",
         ] {
             assert!(has_permission("clerk", permission), "clerk missing {permission}");
         }
@@ -123,6 +128,8 @@ mod tests {
             // 客户费率与品名对文员只读
             "customer:write",
             "product:write",
+            // 盘点审核只归管理员，避免文员自助调账。
+            "stocktake:review",
         ] {
             assert!(!has_permission("clerk", permission), "clerk must not have {permission}");
         }

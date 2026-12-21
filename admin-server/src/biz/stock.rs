@@ -1,14 +1,16 @@
 //! 库存查询与盘点。
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use super::alloc::{self, Allocation};
 use super::{next_doc_no, now, optional_text, today, Page};
 use crate::app::AppState;
+use crate::auth::AuthUser;
 use crate::domain;
 use crate::error::AppError;
 use crate::idempotency;
@@ -205,6 +207,103 @@ pub async fn list_stock(
     }))
 }
 
+// ---------- 库位持有 ----------
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotHoldingQuery {
+    pub warehouse_id: Option<i64>,
+    pub slot_id: Option<i64>,
+    /// true = 只看库位待定（未分配库位）的库存。
+    pub pending: Option<bool>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotHolding {
+    /// 空 = 库位待定。
+    pub slot_id: Option<i64>,
+    pub slot_code: String,
+    pub batch_id: i64,
+    pub batch_no: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub product_name: String,
+    pub container_no: String,
+    pub mark_no: String,
+    /// 该库位上的在库箱数（已扣 confirmed 出库）。
+    pub boxes: i64,
+    pub volume_cbm: f64,
+    pub weight_ton: f64,
+    pub inbound_at: String,
+}
+
+#[derive(Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotHoldingTotals {
+    pub boxes: i64,
+    pub volume_cbm: f64,
+    pub weight_ton: f64,
+    pub batches: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotHoldingResponse {
+    pub warehouse_id: Option<i64>,
+    pub items: Vec<SlotHolding>,
+    pub totals: SlotHoldingTotals,
+}
+
+/// 按库位查询当前持有。数据源是 biz_batch_slot 的剩余量：
+/// 出库按 confirmed 扣减、作废回补都在那里完成，因此不再从 /stock 反推。
+pub async fn list_slot_holdings(
+    State(state): State<AppState>,
+    Query(query): Query<SlotHoldingQuery>,
+) -> Result<Json<SlotHoldingResponse>, AppError> {
+    let pending = i64::from(query.pending.unwrap_or(false));
+    let items = sqlx::query_as::<_, SlotHolding>(
+        "SELECT bs.slot_id, COALESCE(s.code, '待定') AS slot_code, b.id AS batch_id, b.batch_no, \
+         b.customer_id, c.name AS customer_name, p.name AS product_name, b.container_no, \
+         b.mark_no, bs.remaining_boxes AS boxes, \
+         CAST(bs.remaining_cbm AS REAL) AS volume_cbm, \
+         CAST(bs.remaining_weight_ton AS REAL) AS weight_ton, b.inbound_at \
+         FROM biz_batch_slot bs \
+         JOIN biz_batch b ON b.id = bs.batch_id \
+         JOIN biz_customer c ON c.id = b.customer_id \
+         JOIN biz_product p ON p.id = b.product_id \
+         LEFT JOIN biz_slot s ON s.id = bs.slot_id \
+         WHERE b.status = 'confirmed' \
+           AND (bs.remaining_boxes > 0 OR bs.remaining_cbm > 0) \
+           AND b.warehouse_id = COALESCE(?, b.warehouse_id) \
+           AND (bs.slot_id = ? OR ? IS NULL) \
+           AND (? = 0 OR bs.slot_id IS NULL) \
+         ORDER BY CASE WHEN bs.slot_id IS NULL THEN 1 ELSE 0 END, s.code, b.id",
+    )
+    .bind(query.warehouse_id)
+    .bind(query.slot_id)
+    .bind(query.slot_id)
+    .bind(pending)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let totals = SlotHoldingTotals {
+        boxes: items.iter().map(|item| item.boxes).sum(),
+        volume_cbm: domain::round3(items.iter().map(|item| item.volume_cbm).sum()),
+        weight_ton: domain::round3(items.iter().map(|item| item.weight_ton).sum()),
+        batches: items
+            .iter()
+            .map(|item| item.batch_id)
+            .collect::<std::collections::HashSet<_>>()
+            .len() as i64,
+    };
+    Ok(Json(SlotHoldingResponse {
+        warehouse_id: query.warehouse_id,
+        items,
+        totals,
+    }))
+}
+
 // ---------- 盘点 ----------
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
@@ -214,12 +313,20 @@ pub struct Stocktake {
     pub stocktake_no: String,
     pub warehouse_id: i64,
     pub warehouse_name: String,
+    /// locked 盘点中 / submitted 待审核 / approved 已审核 / rejected 已驳回 / void 已作废。
     pub status: String,
     pub note: String,
     pub locked_at: String,
+    /// 旧字段，与 submitted_at 同步写入，保留兼容。
     pub finished_at: Option<String>,
+    pub submitted_at: Option<String>,
+    pub reviewed_at: Option<String>,
+    pub reviewed_by: String,
+    pub review_note: String,
     pub created_at: String,
     pub item_count: i64,
+    pub counted_count: i64,
+    pub uncounted_count: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
@@ -245,6 +352,31 @@ pub struct StocktakeItem {
     pub book_cbm: f64,
     pub actual_cbm: f64,
     pub diff_cbm: f64,
+    /// 1 = 本次提交显式录入了实盘数；0 = 未盘，审核时跳过。
+    pub counted: i64,
+}
+
+/// 审核通过时写入的调账流水，一行一个盘点明细。
+#[derive(Debug, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct StockAdjustment {
+    pub id: i64,
+    pub stocktake_id: i64,
+    pub stocktake_no: String,
+    pub item_id: i64,
+    pub batch_id: i64,
+    pub batch_no: String,
+    pub slot_id: Option<i64>,
+    pub slot_code: String,
+    pub before_boxes: i64,
+    pub after_boxes: i64,
+    pub before_cbm: f64,
+    pub after_cbm: f64,
+    pub before_weight_ton: f64,
+    pub after_weight_ton: f64,
+    pub reason: String,
+    pub operator: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -253,6 +385,7 @@ pub struct StocktakeDetail {
     #[serde(flatten)]
     pub stocktake: Stocktake,
     pub items: Vec<StocktakeItem>,
+    pub adjustments: Vec<StockAdjustment>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -265,8 +398,41 @@ pub struct CreateStocktakeRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FinishStocktakeRequest {
+pub struct SubmitStocktakeRequest {
+    /// 只带本次实际盘到的行，未带的即未盘项。
+    #[serde(default)]
     pub items: Vec<StocktakeCount>,
+    /// 存在未盘项时必须显式置 true，否则拒绝提交。
+    #[serde(default)]
+    pub confirm_uncounted: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewStocktakeRequest {
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StocktakeQuery {
+    pub page: Option<i64>,
+    pub page_size: Option<i64>,
+    pub keyword: Option<String>,
+    pub status: Option<String>,
+}
+
+impl StocktakeQuery {
+    fn page(&self) -> i64 {
+        self.page.unwrap_or(1).max(1)
+    }
+
+    fn page_size(&self) -> i64 {
+        self.page_size
+            .unwrap_or(super::DEFAULT_PAGE_SIZE)
+            .clamp(1, super::MAX_PAGE_SIZE)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -282,22 +448,36 @@ pub struct StocktakeCount {
     pub note: Option<String>,
 }
 
-const STOCKTAKE_SELECT: &str = "SELECT t.id, t.stocktake_no, t.warehouse_id, w.name AS warehouse_name, \
-     t.status, t.note, t.locked_at, t.finished_at, t.created_at, \
-     (SELECT COUNT(*) FROM biz_stocktake_item i WHERE i.stocktake_id = t.id) AS item_count \
+const STOCKTAKE_SELECT: &str = "SELECT t.id, t.stocktake_no, t.warehouse_id, \
+     w.name AS warehouse_name, t.status, t.note, t.locked_at, t.finished_at, t.submitted_at, \
+     t.reviewed_at, t.reviewed_by, t.review_note, t.created_at, \
+     (SELECT COUNT(*) FROM biz_stocktake_item i WHERE i.stocktake_id = t.id) AS item_count, \
+     (SELECT COUNT(*) FROM biz_stocktake_item i WHERE i.stocktake_id = t.id AND i.counted = 1) \
+        AS counted_count, \
+     (SELECT COUNT(*) FROM biz_stocktake_item i WHERE i.stocktake_id = t.id AND i.counted = 0) \
+        AS uncounted_count \
      FROM biz_stocktake t JOIN biz_warehouse w ON w.id = t.warehouse_id";
 
 pub async fn list_stocktakes(
     State(state): State<AppState>,
-    Query(query): Query<super::PageQuery>,
+    Query(query): Query<StocktakeQuery>,
 ) -> Result<Json<Page<Stocktake>>, AppError> {
-    let pattern = query.keyword().unwrap_or_else(|| "%".to_string());
-    let filter = "WHERE t.stocktake_no LIKE ? OR w.name LIKE ?";
+    let pattern = query
+        .keyword
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{value}%"))
+        .unwrap_or_else(|| "%".to_string());
+    let status = query.status.clone().unwrap_or_default();
+    let filter = "WHERE (t.stocktake_no LIKE ? OR w.name LIKE ?) AND (? = '' OR t.status = ?)";
     let total: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM biz_stocktake t JOIN biz_warehouse w ON w.id = t.warehouse_id {filter}"
     ))
     .bind(&pattern)
     .bind(&pattern)
+    .bind(&status)
+    .bind(&status)
     .fetch_one(&state.pool)
     .await?;
     let items = sqlx::query_as::<_, Stocktake>(&format!(
@@ -305,11 +485,18 @@ pub async fn list_stocktakes(
     ))
     .bind(&pattern)
     .bind(&pattern)
+    .bind(&status)
+    .bind(&status)
     .bind(query.page_size())
-    .bind(query.offset())
+    .bind((query.page() - 1) * query.page_size())
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(Page::new(items, total, query.page(), query.page_size())))
+    Ok(Json(Page::new(
+        items,
+        total,
+        query.page(),
+        query.page_size(),
+    )))
 }
 
 pub async fn create_stocktake(
@@ -370,8 +557,8 @@ pub async fn create_stocktake(
     for (batch_id, boxes, cbm, slot_id) in batches {
         sqlx::query(
             "INSERT INTO biz_stocktake_item (stocktake_id, batch_id, book_boxes, actual_boxes, \
-             diff_boxes, book_cbm, actual_cbm, diff_cbm, slot_id, actual_slot_id, result, note) \
-             VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, 'normal', '')",
+             diff_boxes, book_cbm, actual_cbm, diff_cbm, slot_id, actual_slot_id, result, note, counted) \
+             VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, 'normal', '', 0)",
         )
         .bind(id)
         .bind(batch_id)
@@ -404,14 +591,15 @@ pub async fn get_stocktake(
     Ok(Json(fetch_stocktake(&state, id).await?))
 }
 
-pub async fn finish_stocktake(
+/// 提交实盘：只落差异记录，不改库存；提交后进入待审核并解除仓库锁定。
+pub async fn submit_stocktake(
     State(state): State<AppState>,
     Path(id): Path<i64>,
-    Json(payload): Json<FinishStocktakeRequest>,
+    Json(payload): Json<SubmitStocktakeRequest>,
 ) -> Result<Json<StocktakeDetail>, AppError> {
     let detail = fetch_stocktake(&state, id).await?;
     if detail.stocktake.status != "locked" {
-        return Err(AppError::Conflict("盘点单不在锁定状态".to_string()));
+        return Err(AppError::Conflict("盘点单不在盘点中状态".to_string()));
     }
 
     let mut tx = state.pool.begin().await?;
@@ -461,11 +649,11 @@ pub async fn finish_stocktake(
             }
         }
 
-        // PRD §4.7：盘点只落差异记录，不回写批次剩余量与库位占用，差异由办公室线下核实。
+        // 只落差异记录，库存与库位占用由管理员审核通过时才调整。
         sqlx::query(
             "UPDATE biz_stocktake_item SET actual_boxes = ?, diff_boxes = ?, actual_cbm = ?, \
-             diff_cbm = ?, actual_slot_id = COALESCE(?, actual_slot_id), result = ?, note = ? \
-             WHERE stocktake_id = ? AND batch_id = ?",
+             diff_cbm = ?, actual_slot_id = COALESCE(?, actual_slot_id), result = ?, note = ?, \
+             counted = 1 WHERE stocktake_id = ? AND batch_id = ?",
         )
         .bind(count.actual_boxes)
         .bind(diff_boxes)
@@ -480,13 +668,225 @@ pub async fn finish_stocktake(
         .await?;
     }
 
-    sqlx::query("UPDATE biz_stocktake SET status = 'finished', finished_at = ? WHERE id = ?")
-        .bind(now())
+    // 未盘项必须显式确认，绝不静默按账面通过。
+    let uncounted_total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM biz_stocktake_item WHERE stocktake_id = ? AND counted = 0",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if uncounted_total > 0 && !payload.confirm_uncounted {
+        let sample: Vec<String> = sqlx::query_scalar(
+            "SELECT b.batch_no FROM biz_stocktake_item i JOIN biz_batch b ON b.id = i.batch_id \
+             WHERE i.stocktake_id = ? AND i.counted = 0 ORDER BY i.id LIMIT 10",
+        )
         .bind(id)
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?;
+        return Err(AppError::BadRequest(format!(
+            "还有 {uncounted_total} 项未盘（{}），未盘项不会调账；如确认按账面保留请显式确认后重新提交",
+            sample.join("、")
+        )));
+    }
+
+    let ts = now();
+    sqlx::query(
+        "UPDATE biz_stocktake SET status = 'submitted', submitted_at = ?, finished_at = ? \
+         WHERE id = ?",
+    )
+    .bind(&ts)
+    .bind(&ts)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
 
+    Ok(Json(fetch_stocktake(&state, id).await?))
+}
+
+/// 审核通过：按差异调整批次余量与库位占用，并逐行写调账流水。仅管理员可调用。
+pub async fn approve_stocktake(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<i64>,
+    Json(payload): Json<ReviewStocktakeRequest>,
+) -> Result<Json<StocktakeDetail>, AppError> {
+    let detail = fetch_stocktake(&state, id).await?;
+    if detail.stocktake.status != "submitted" {
+        return Err(AppError::Conflict("只有待审核的盘点单可以审核".to_string()));
+    }
+    let review_note = optional_text(payload.note, 128)?;
+    let ts = now();
+    let mut tx = state.pool.begin().await?;
+
+    for item in detail.items.iter().filter(|item| item.counted == 1) {
+        if item.diff_boxes == 0 && item.diff_cbm.abs() < 0.001 {
+            continue;
+        }
+        let row: Option<(String, String, i64, f64, f64, i64, f64, f64)> = sqlx::query_as(
+            "SELECT batch_no, status, boxes, volume_cbm, weight_ton, remaining_boxes, \
+             remaining_cbm, remaining_weight_ton FROM biz_batch WHERE id = ?",
+        )
+        .bind(item.batch_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((
+            batch_no,
+            status,
+            original_boxes,
+            original_cbm,
+            original_weight,
+            before_boxes,
+            before_cbm,
+            before_weight,
+        )) = row
+        else {
+            continue;
+        };
+        // 提交后被作废的批次不再调账，避免把已作废库存「盘活」。
+        if status != "confirmed" {
+            continue;
+        }
+
+        // 重量没有实盘字段：按体积差异占原体积比例折算，体积为 0 时退化为箱数比例。
+        let delta_weight = if original_cbm > 0.0 {
+            domain::round3(original_weight * (item.diff_cbm / original_cbm))
+        } else if original_boxes > 0 {
+            domain::round3(original_weight * (item.diff_boxes as f64 / original_boxes as f64))
+        } else {
+            0.0
+        };
+        // 调整后夹在 [0, 原始入库量]，盘盈不突破原始入库量。
+        let after_boxes = (before_boxes + item.diff_boxes).clamp(0, original_boxes.max(0));
+        let after_cbm = domain::round3((before_cbm + item.diff_cbm).clamp(0.0, original_cbm.max(0.0)));
+        let after_weight =
+            domain::round3((before_weight + delta_weight).clamp(0.0, original_weight.max(0.0)));
+        if after_boxes == before_boxes
+            && (after_cbm - before_cbm).abs() < 0.001
+            && (after_weight - before_weight).abs() < 0.001
+        {
+            continue;
+        }
+
+        // 盘盈落账面库位，无账面库位时落实盘库位；两者皆空只调批次总量。
+        let (slot_id, slot_code) = match (item.slot_id, item.actual_slot_id) {
+            (Some(slot_id), _) => (Some(slot_id), item.slot_code.clone()),
+            (None, Some(slot_id)) => (Some(slot_id), item.actual_slot_code.clone()),
+            (None, None) => (None, "待定".to_string()),
+        };
+        let step_boxes = after_boxes - before_boxes;
+        let step_cbm = domain::round3(after_cbm - before_cbm);
+        let step_weight = domain::round3(after_weight - before_weight);
+
+        // 盘亏按该批次现有多库位剩余量比例扣减。
+        if step_boxes < 0 || step_cbm < 0.0 || step_weight < 0.0 {
+            alloc::deduct(
+                &mut tx,
+                item.batch_id,
+                (-step_boxes).max(0),
+                (-step_cbm).max(0.0),
+                (-step_weight).max(0.0),
+            )
+            .await?;
+        }
+        // 盘盈计入库位占用。
+        if step_boxes > 0 || step_cbm > 0.0 || step_weight > 0.0 {
+            alloc::add_back(
+                &mut tx,
+                item.batch_id,
+                &[Allocation::single(
+                    slot_id,
+                    step_boxes.max(0),
+                    step_cbm.max(0.0),
+                    step_weight.max(0.0),
+                )],
+            )
+            .await?;
+        }
+
+        sqlx::query(
+            "UPDATE biz_batch SET remaining_boxes = ?, remaining_cbm = ?, \
+             remaining_weight_ton = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(after_boxes)
+        .bind(after_cbm)
+        .bind(after_weight)
+        .bind(&ts)
+        .bind(item.batch_id)
+        .execute(&mut *tx)
+        .await?;
+
+        let reason = if review_note.is_empty() {
+            default_adjust_reason(item)
+        } else {
+            review_note.clone()
+        };
+        sqlx::query(
+            "INSERT INTO biz_stock_adjustment (stocktake_id, stocktake_no, item_id, batch_id, \
+             batch_no, slot_id, slot_code, before_boxes, after_boxes, before_cbm, after_cbm, \
+             before_weight_ton, after_weight_ton, reason, operator, created_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(&detail.stocktake.stocktake_no)
+        .bind(item.id)
+        .bind(item.batch_id)
+        .bind(&batch_no)
+        .bind(slot_id)
+        .bind(&slot_code)
+        .bind(before_boxes)
+        .bind(after_boxes)
+        .bind(before_cbm)
+        .bind(after_cbm)
+        .bind(before_weight)
+        .bind(after_weight)
+        .bind(&reason)
+        .bind(&user.username)
+        .bind(&ts)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    sqlx::query(
+        "UPDATE biz_stocktake SET status = 'approved', reviewed_at = ?, reviewed_by = ?, \
+         review_note = ? WHERE id = ?",
+    )
+    .bind(&ts)
+    .bind(&user.username)
+    .bind(&review_note)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(fetch_stocktake(&state, id).await?))
+}
+
+/// 驳回：只改状态与审核信息，批次、库位、流水都不动。
+pub async fn reject_stocktake(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<i64>,
+    Json(payload): Json<ReviewStocktakeRequest>,
+) -> Result<Json<StocktakeDetail>, AppError> {
+    let detail = fetch_stocktake(&state, id).await?;
+    if detail.stocktake.status != "submitted" {
+        return Err(AppError::Conflict("只有待审核的盘点单可以驳回".to_string()));
+    }
+    let note = optional_text(payload.note, 128)?;
+    if note.is_empty() {
+        return Err(AppError::BadRequest("驳回必须填写原因".to_string()));
+    }
+    sqlx::query(
+        "UPDATE biz_stocktake SET status = 'rejected', reviewed_at = ?, reviewed_by = ?, \
+         review_note = ? WHERE id = ?",
+    )
+    .bind(now())
+    .bind(&user.username)
+    .bind(&note)
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
     Ok(Json(fetch_stocktake(&state, id).await?))
 }
 
@@ -495,8 +895,10 @@ pub async fn void_stocktake(
     Path(id): Path<i64>,
 ) -> Result<Json<StocktakeDetail>, AppError> {
     let detail = fetch_stocktake(&state, id).await?;
-    if detail.stocktake.status == "void" {
-        return Err(AppError::Conflict("盘点单已作废".to_string()));
+    match detail.stocktake.status.as_str() {
+        "locked" | "submitted" => {}
+        "void" => return Err(AppError::Conflict("盘点单已作废".to_string())),
+        _ => return Err(AppError::Conflict("已审核或已驳回的盘点单不可作废".to_string())),
     }
     sqlx::query("UPDATE biz_stocktake SET status = 'void', finished_at = ? WHERE id = ?")
         .bind(now())
@@ -504,6 +906,26 @@ pub async fn void_stocktake(
         .execute(&state.pool)
         .await?;
     Ok(Json(fetch_stocktake(&state, id).await?))
+}
+
+/// 审核备注为空时按盘盈/盘亏自动生成调账原因。
+fn default_adjust_reason(item: &StocktakeItem) -> String {
+    let mut parts = Vec::new();
+    if item.diff_boxes != 0 {
+        parts.push(format!(
+            "{} {} 箱",
+            if item.diff_boxes > 0 { "盘盈" } else { "盘亏" },
+            item.diff_boxes.abs()
+        ));
+    }
+    if item.diff_cbm.abs() >= 0.001 {
+        parts.push(format!(
+            "{} {} m³",
+            if item.diff_cbm > 0.0 { "盘盈" } else { "盘亏" },
+            domain::round3(item.diff_cbm.abs())
+        ));
+    }
+    format!("盘点差异调账：{}", parts.join("，"))
 }
 
 async fn fetch_stocktake(state: &AppState, id: i64) -> Result<StocktakeDetail, AppError> {
@@ -517,7 +939,8 @@ async fn fetch_stocktake(state: &AppState, id: i64) -> Result<StocktakeDetail, A
         "SELECT i.id, i.batch_id, b.batch_no, p.name AS product_name, b.container_no, \
          i.slot_id, COALESCE(s.code, '') AS slot_code, i.actual_slot_id, \
          COALESCE(act.code, '') AS actual_slot_code, i.result, i.note, \
-         i.book_boxes, i.actual_boxes, i.diff_boxes, i.book_cbm, i.actual_cbm, i.diff_cbm \
+         i.book_boxes, i.actual_boxes, i.diff_boxes, i.book_cbm, i.actual_cbm, i.diff_cbm, \
+         i.counted \
          FROM biz_stocktake_item i \
          JOIN biz_batch b ON b.id = i.batch_id \
          JOIN biz_product p ON p.id = b.product_id \
@@ -528,7 +951,22 @@ async fn fetch_stocktake(state: &AppState, id: i64) -> Result<StocktakeDetail, A
     .bind(id)
     .fetch_all(&state.pool)
     .await?;
-    Ok(StocktakeDetail { stocktake, items })
+
+    let adjustments = sqlx::query_as::<_, StockAdjustment>(
+        "SELECT id, stocktake_id, stocktake_no, item_id, batch_id, batch_no, slot_id, slot_code, \
+         before_boxes, after_boxes, before_cbm, after_cbm, before_weight_ton, after_weight_ton, \
+         reason, operator, created_at FROM biz_stock_adjustment \
+         WHERE stocktake_id = ? ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(StocktakeDetail {
+        stocktake,
+        items,
+        adjustments,
+    })
 }
 
 /// 供测试与报表复用：计算从入库日到指定日期的仓租。

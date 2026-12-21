@@ -526,7 +526,7 @@ async fn stock_returns_everything_without_paging_and_pages_when_asked() {
 }
 
 #[tokio::test]
-async fn stocktake_finish_does_not_write_back_stock_and_clerk_can_view() {
+async fn stocktake_submit_does_not_write_back_stock_and_clerk_cannot_approve() {
     let ctx = setup().await;
     let admin = login(&ctx, "admin", ADMIN_PASSWORD).await;
     let clerk = login(&ctx, "clerk", CLERK_PASSWORD).await;
@@ -562,6 +562,7 @@ async fn stocktake_finish_does_not_write_back_stock_and_clerk_can_view() {
     assert_eq!(stocktake["items"][0]["batchId"], batch_id);
     assert_eq!(stocktake["items"][0]["slotCode"], "A-01");
     assert_eq!(stocktake["items"][0]["result"], "normal");
+    assert_eq!(stocktake["items"][0]["counted"], 0, "默认未盘");
 
     let (status, _) = ctx.get(&clerk, "/api/v1/stocktakes").await;
     assert_eq!(status, StatusCode::OK);
@@ -576,10 +577,10 @@ async fn stocktake_finish_does_not_write_back_stock_and_clerk_can_view() {
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 
-    let (status, finished) = ctx
+    let (status, submitted) = ctx
         .post(
             &clerk,
-            &format!("/api/v1/stocktakes/{stocktake_id}/finish"),
+            &format!("/api/v1/stocktakes/{stocktake_id}/submit"),
             json!({ "items": [{
                 "batchId": batch_id,
                 "actualBoxes": 8,
@@ -590,14 +591,15 @@ async fn stocktake_finish_does_not_write_back_stock_and_clerk_can_view() {
             }] }),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "finish: {finished}");
-    assert_eq!(finished["status"], "finished");
-    assert_eq!(finished["items"][0]["result"], "diff");
-    assert_eq!(finished["items"][0]["diffBoxes"], -2);
-    assert_eq!(finished["items"][0]["actualSlotId"], fixed.slot_b);
-    assert_eq!(finished["items"][0]["note"], "少了 2 箱");
+    assert_eq!(status, StatusCode::OK, "submit: {submitted}");
+    assert_eq!(submitted["status"], "submitted");
+    assert_eq!(submitted["items"][0]["result"], "diff");
+    assert_eq!(submitted["items"][0]["diffBoxes"], -2);
+    assert_eq!(submitted["items"][0]["actualSlotId"], fixed.slot_b);
+    assert_eq!(submitted["items"][0]["note"], "少了 2 箱");
+    assert_eq!(submitted["items"][0]["counted"], 1);
 
-    // PRD 口径：盘点完成不回写库存与库位占用。
+    // 提交只落差异记录，库存与库位占用不动。
     let (boxes, cbm): (i64, f64) =
         sqlx::query_as("SELECT remaining_boxes, remaining_cbm FROM biz_batch WHERE id = ?")
             .bind(batch_id)
@@ -612,6 +614,16 @@ async fn stocktake_finish_does_not_write_back_stock_and_clerk_can_view() {
         .await
         .expect("slot");
     assert!((used - 10.0).abs() < 0.001, "{used}");
+
+    // 文员没有审核权限，不能自助调账。
+    let (status, body) = ctx
+        .post(
+            &clerk,
+            &format!("/api/v1/stocktakes/{stocktake_id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 
     // 解锁后可以正常出库。
     let (status, outbound) = ctx

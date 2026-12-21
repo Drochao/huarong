@@ -21,6 +21,8 @@ use crate::idempotency;
 pub struct Batch {
     pub id: i64,
     pub batch_no: String,
+    /// 所属入库单；历史无杂费批次为空。
+    pub inbound_id: Option<i64>,
     pub customer_id: i64,
     pub customer_name: String,
     pub product_id: i64,
@@ -95,7 +97,8 @@ pub struct Outbound {
     pub device_code: String,
 }
 
-const BATCH_SELECT: &str = "SELECT b.id, b.batch_no, b.customer_id, c.name AS customer_name, \
+const BATCH_SELECT: &str = "SELECT b.id, b.batch_no, b.inbound_id, \
+     b.customer_id, c.name AS customer_name, \
      b.product_id, p.name AS product_name, b.warehouse_id, w.code AS warehouse_code, \
      b.slot_id, COALESCE(s.code, '') AS slot_code, \
      COALESCE((SELECT GROUP_CONCAT(COALESCE(ss.code, '待定'), '+') FROM biz_batch_slot bs \
@@ -163,6 +166,9 @@ pub struct InboundRequest {
     /// 随单提交的现场杂费：与批次、库位在同一事务内写入，任一失败整体回滚。
     #[serde(default)]
     pub fees: Option<Vec<InboundFeeRequest>>,
+    /// 挂到已有入库单；不传则本批新建一张入库单。
+    #[serde(default)]
+    pub inbound_id: Option<i64>,
 }
 
 /// 入库随单杂费（App 现场录入）。不传 fees 时行为与老接口一致。
@@ -354,16 +360,73 @@ pub async fn create_inbound(
     let pending_fees = prepare_order_fees(payload.fees.take(), "in", &inbound_at_text)?;
 
     let batch_no = next_doc_no(&state.pool, "biz_batch", "batch_no", "IN", &inbound_at_text).await?;
+    // 入库单：传 inboundId 挂到已有单（一单多批次），不传则本批新建一张。
+    let new_inbound_no = match payload.inbound_id {
+        Some(id) => {
+            let row: Option<(i64, i64, String)> = sqlx::query_as(
+                "SELECT customer_id, warehouse_id, status FROM biz_inbound_order WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+            let (owner, warehouse, status) =
+                row.ok_or_else(|| AppError::NotFound("入库单不存在".to_string()))?;
+            if owner != payload.customer_id {
+                return Err(AppError::BadRequest("入库单不属于该客户".to_string()));
+            }
+            if warehouse != payload.warehouse_id {
+                return Err(AppError::BadRequest("入库单不属于该仓库".to_string()));
+            }
+            if status == "void" {
+                return Err(AppError::BadRequest("入库单已作废".to_string()));
+            }
+            None
+        }
+        None => Some(
+            next_doc_no(
+                &state.pool,
+                "biz_inbound_order",
+                "inbound_no",
+                "RK",
+                &inbound_at_text,
+            )
+            .await?,
+        ),
+    };
     let mut tx = state.pool.begin().await?;
     let ts = now();
+    let inbound_id = match payload.inbound_id {
+        Some(id) => id,
+        None => {
+            let inbound_no = new_inbound_no
+                .as_deref()
+                .ok_or_else(|| AppError::BadRequest("入库单号生成失败".to_string()))?;
+            sqlx::query_scalar(
+                "INSERT INTO biz_inbound_order (inbound_no, customer_id, warehouse_id, inbound_at, \
+                 status, source, device_code, note, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, 'confirmed', ?, ?, '', ?, ?) RETURNING id",
+            )
+            .bind(inbound_no)
+            .bind(payload.customer_id)
+            .bind(payload.warehouse_id)
+            .bind(&inbound_at_text)
+            .bind(source)
+            .bind(&device_code)
+            .bind(&ts)
+            .bind(&ts)
+            .fetch_one(&mut *tx)
+            .await?
+        }
+    };
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO biz_batch (batch_no, customer_id, product_id, warehouse_id, slot_id, \
+        "INSERT INTO biz_batch (batch_no, inbound_id, customer_id, product_id, warehouse_id, slot_id, \
          container_no, mark_no, mark_id, salesperson_id, rate_id, billing_unit, unit_price, free_days, boxes, volume_cbm, \
          weight_ton, remaining_boxes, remaining_cbm, remaining_weight_ton, status, slot_over, \
          backfill, source, device_code, inbound_at, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(&batch_no)
+    .bind(inbound_id)
     .bind(payload.customer_id)
     .bind(payload.product_id)
     .bind(payload.warehouse_id)
@@ -395,7 +458,14 @@ pub async fn create_inbound(
 
     alloc::replace_slots(&mut tx, id, &allocations).await?;
     // 随单杂费与批次/库位同事务：任一插入失败 commit 不会执行，整单回滚。
-    insert_order_fees(&mut tx, payload.customer_id, &batch_no, &pending_fees).await?;
+    insert_order_fees(
+        &mut tx,
+        payload.customer_id,
+        &batch_no,
+        Some(inbound_id),
+        &pending_fees,
+    )
+    .await?;
     if doc_status == "confirmed" {
         for alloc in &allocations {
             if let Some(slot_id) = alloc.slot_id {
@@ -469,6 +539,7 @@ async fn insert_order_fees(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     customer_id: i64,
     ref_no: &str,
+    inbound_id: Option<i64>,
     fees: &[PendingFee],
 ) -> Result<(), AppError> {
     let ts = now();
@@ -476,8 +547,8 @@ async fn insert_order_fees(
         let fee_no = next_fee_no(tx, &fee.fee_date).await?;
         sqlx::query(
             "INSERT INTO biz_fee (fee_no, customer_id, category, item, amount, paid, paid_amount, \
-             direction, supplier, fee_date, ref_no, note, created_at, outbound_id) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'receivable', '', ?, ?, ?, ?, NULL)",
+             direction, supplier, fee_date, ref_no, note, created_at, outbound_id, inbound_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'receivable', '', ?, ?, ?, ?, NULL, ?)",
         )
         .bind(&fee_no)
         .bind(customer_id)
@@ -490,6 +561,7 @@ async fn insert_order_fees(
         .bind(ref_no)
         .bind(&fee.note)
         .bind(&ts)
+        .bind(inbound_id)
         .execute(&mut **tx)
         .await?;
     }
@@ -835,6 +907,161 @@ async fn fetch_batch(state: &AppState, id: i64) -> Result<Batch, AppError> {
         .ok_or_else(|| AppError::NotFound("批次不存在".to_string()))
 }
 
+// ---------- 入库单 ----------
+
+#[derive(Debug, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundOrder {
+    pub id: i64,
+    pub inbound_no: String,
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub warehouse_id: i64,
+    pub warehouse_code: String,
+    pub inbound_at: String,
+    pub status: String,
+    pub source: String,
+    pub device_code: String,
+    pub note: String,
+    pub created_at: String,
+    pub updated_at: String,
+    /// 归属本单的批次数。
+    pub batch_count: i64,
+    /// 本单全部批次的入库箱数合计。
+    pub boxes: i64,
+    pub volume_cbm: f64,
+    pub fee_count: i64,
+    pub fee_total: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundOrderFee {
+    pub id: i64,
+    pub fee_no: String,
+    pub category: String,
+    pub item: String,
+    pub amount: f64,
+    pub paid: i64,
+    pub paid_amount: f64,
+    pub fee_date: String,
+    pub ref_no: String,
+    pub note: String,
+    pub inbound_id: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundOrderDetail {
+    #[serde(flatten)]
+    pub order: InboundOrder,
+    pub batches: Vec<Batch>,
+    pub fees: Vec<InboundOrderFee>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundOrderQuery {
+    pub page: Option<i64>,
+    pub page_size: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub warehouse_id: Option<i64>,
+    pub keyword: Option<String>,
+    pub status: Option<String>,
+}
+
+const INBOUND_ORDER_SELECT: &str = "SELECT o.id, o.inbound_no, o.customer_id, \
+     c.name AS customer_name, o.warehouse_id, w.code AS warehouse_code, o.inbound_at, \
+     o.status, o.source, o.device_code, o.note, o.created_at, o.updated_at, \
+     (SELECT COUNT(*) FROM biz_batch b WHERE b.inbound_id = o.id) AS batch_count, \
+     (SELECT COALESCE(SUM(b.boxes), 0) FROM biz_batch b WHERE b.inbound_id = o.id) AS boxes, \
+     CAST((SELECT COALESCE(SUM(b.volume_cbm), 0.0) FROM biz_batch b WHERE b.inbound_id = o.id) \
+        AS REAL) AS volume_cbm, \
+     (SELECT COUNT(*) FROM biz_fee f WHERE f.inbound_id = o.id) AS fee_count, \
+     CAST((SELECT COALESCE(SUM(f.amount), 0.0) FROM biz_fee f WHERE f.inbound_id = o.id) \
+        AS REAL) AS fee_total \
+     FROM biz_inbound_order o \
+     JOIN biz_customer c ON c.id = o.customer_id \
+     JOIN biz_warehouse w ON w.id = o.warehouse_id";
+
+pub async fn list_inbound_orders(
+    State(state): State<AppState>,
+    Query(query): Query<InboundOrderQuery>,
+) -> Result<Json<Page<InboundOrder>>, AppError> {
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(20).clamp(1, 100);
+    let pattern = query
+        .keyword
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{value}%"))
+        .unwrap_or_else(|| "%".to_string());
+    let status = query.status.unwrap_or_default();
+    let filter = "WHERE o.customer_id = COALESCE(?, o.customer_id) \
+                  AND o.warehouse_id = COALESCE(?, o.warehouse_id) \
+                  AND (o.inbound_no LIKE ? OR c.name LIKE ? OR o.note LIKE ?) \
+                  AND (? = '' OR o.status = ?)";
+    let total: i64 = sqlx::query_scalar(&format!(
+        "SELECT COUNT(*) FROM biz_inbound_order o \
+         JOIN biz_customer c ON c.id = o.customer_id {filter}"
+    ))
+    .bind(query.customer_id)
+    .bind(query.warehouse_id)
+    .bind(&pattern)
+    .bind(&pattern)
+    .bind(&pattern)
+    .bind(&status)
+    .bind(&status)
+    .fetch_one(&state.pool)
+    .await?;
+    let items = sqlx::query_as::<_, InboundOrder>(&format!(
+        "{INBOUND_ORDER_SELECT} {filter} ORDER BY o.id DESC LIMIT ? OFFSET ?"
+    ))
+    .bind(query.customer_id)
+    .bind(query.warehouse_id)
+    .bind(&pattern)
+    .bind(&pattern)
+    .bind(&pattern)
+    .bind(&status)
+    .bind(&status)
+    .bind(page_size)
+    .bind((page - 1) * page_size)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(Page::new(items, total, page, page_size)))
+}
+
+pub async fn get_inbound_order(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<InboundOrderDetail>, AppError> {
+    let order = sqlx::query_as::<_, InboundOrder>(&format!("{INBOUND_ORDER_SELECT} WHERE o.id = ?"))
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("入库单不存在".to_string()))?;
+    let batches = sqlx::query_as::<_, Batch>(&format!(
+        "{BATCH_SELECT} WHERE b.inbound_id = ? ORDER BY b.id"
+    ))
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+    let fees = sqlx::query_as::<_, InboundOrderFee>(
+        "SELECT id, fee_no, category, item, amount, paid, paid_amount, fee_date, ref_no, note, \
+         inbound_id, created_at FROM biz_fee WHERE inbound_id = ? ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(InboundOrderDetail {
+        order,
+        batches,
+        fees,
+    }))
+}
+
 // ---------- 出库 ----------
 
 #[derive(Debug, Deserialize)]
@@ -980,7 +1207,7 @@ pub async fn create_outbound(
     }
 
     // 随单杂费先落库，随后与全客户未收应收一起在出库结算点结清。
-    insert_order_fees(&mut tx, batch.customer_id, &out_no, &pending_fees).await?;
+    insert_order_fees(&mut tx, batch.customer_id, &out_no, None, &pending_fees).await?;
 
     sqlx::query(
         "UPDATE biz_batch SET remaining_boxes = remaining_boxes - ?, \
