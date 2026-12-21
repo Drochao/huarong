@@ -2,10 +2,12 @@
 
 - 分支：`feat/inbound-order-slot-holdings-stocktake-review`（基线 `origin/main 9ef327b`，未合并 main、未部署）
 - 设计说明（先行提交）：[2026-12-21-入库单-库位持有-盘点审核设计说明.md](../../docs/2026-12-21-入库单-库位持有-盘点审核设计说明.md)
-- 服务端包：`huarong-admin-v0.11.0-linux-amd64.tar.gz`，4,048,933 字节
-  sha256 `f504ed745815b90f9dc669a7056da2761efb73077bf35b56e55ecd783b2b860c`
-- 结构：`./bin/huarong-admin-server`（5,074,224）、`./bin/seed`（2,889,712）、`./web/`（32 文件，1.8M）、`./VERSION`（`0.11.0`）
+- 服务端包：`huarong-admin-v0.11.0-linux-amd64.tar.gz`，4,048,946 字节
+  sha256 `b4365f6170f74d249244dd34e7aebb05e566b16140a16cec83567cdc7303b91e`
+- 结构：`./bin/huarong-admin-server`（5,074,224，sha256 `85cf0a699d11f5ac70644e5dcd0645d5eb7ea32473c3d4dbd169c4060e9fa448`）、
+  `./bin/seed`（2,889,712）、`./web/`（32 文件，1.8M）、`./VERSION`（`0.11.0`）
 - 静态自检：`ldd bin/huarong-admin-server` → `statically linked`。
+- 二次修订（同版本重出包）：审核调账补体积口径修正，见 §3「调账体积口径」。迁移文件未改动。
 
 ## 本版变更
 
@@ -41,6 +43,12 @@
   盘盈计入账面库位（无账面库位时计入实盘库位，两者皆无只调批次总量）；调整后夹在 `[0, 原始入库量]`；
   重量按体积差占原体积比例折算（体积为 0 时退化为箱数比例）；逐行写 `biz_stock_adjustment`
   （调整前后箱数/体积/重量、原因、盘点单号、操作人）。驳回只改状态，不动任何数据。
+- **调账体积口径（本次修订）**：此前只按箱数差额调账，会出现「30 箱 / 7 方」这类体积不一致。现在：
+  提交了实盘体积（`actualCbm` 与账面不同）就以实际值调账；只填箱数时按
+  `实盘箱数 / 账面箱数` 折算账面体积（`round3` 保留 3 位小数）后再叠加；账面 0 箱无法按比例折算，
+  体积保持不变、只调箱数（不产生 NaN / 越界）。调账流水 `before_cbm / after_cbm` 记录折算后的生效值。
+  判定说明：`actualCbm` 与账面相同视为「未填」，因为客户端（后台/App）总把输入框默认值带上来，
+  用「是否与账面不同」区分「实测/未实测」最贴近现场语义。
 - 权限：新增 `stocktake:write`（clerk + admin）与 `stocktake:review`（仅 admin）。
   修正越权：此前盘点全部写接口映射到 `stocktake:view`，clerk 仅凭只读权限即可创建/完成盘点；
   现在创建/提交要 `stocktake:write`，审核/驳回/作废要 `stocktake:review`，未登记路由仍是默认拒绝。
@@ -97,8 +105,8 @@ SELECT * FROM biz_fee_backfill_log WHERE migration = '0010' AND result = 'unmatc
 
 ## 测试
 
-`cargo test --offline`：**103 项全绿**（基线 97 + 新增 6）。
-新增 `tests/v011_review.rs` 6 项：
+`cargo test --offline`：**106 项全绿**（基线 97 + 新增 9）。
+新增 `tests/v011_review.rs` 9 项：
 
 | 用例 | 覆盖 |
 |---|---|
@@ -106,6 +114,9 @@ SELECT * FROM biz_fee_backfill_log WHERE migration = '0010' AND result = 'unmatc
 | `slot_holdings_follow_confirmed_outbound_and_pending` | 多库位持有、出库扣减、作废回补、待定库位单列 |
 | `stocktake_partial_submit_requires_confirmation_and_review_adjusts_stock` | 未确认 400 且列批次号、确认提交、clerk 审核 403、admin 审核调账与流水、未盘行不调账、已审核不可作废 |
 | `stocktake_approve_books_surplus_within_original_volume` | 盘盈计入库位、夹在原始入库量内、原因自动生成 |
+| `stocktake_approve_derives_cbm_from_box_ratio_when_actual_cbm_missing` | 只填箱数：30 箱/7 方盘成 27 箱 → 6.3 方、重量 3.5→3.15、流水前后体积 |
+| `stocktake_approve_uses_submitted_actual_cbm` | 同时填箱数与体积：27 箱/6.0 方 → 用 6.0 方，不按比例折算 |
+| `stocktake_approve_with_zero_book_boxes_keeps_cbm` | 账面 0 箱：体积保持不变、只调箱数、无 NaN |
 | `stocktake_reject_only_changes_status` | 驳回必填原因、只改状态、无流水 |
 | `migration_0010_0011_backfill_and_map_legacy_data` | 0010/0011 迁移演练 |
 
@@ -136,6 +147,17 @@ GET  /api/v1/slots/holdings                    200 库存未变 17 箱（审核�
 POST /api/v1/stocktakes/1/approve              200 approved，流水 IN-OLD-0001 W9-01 10→9 / 12→11
 GET  /api/v1/slots/holdings                    200 16 箱 / 19 方 / 6.75 吨
 POST /api/v1/stocktakes/1/void                 409 已审核不可作废
+```
+
+体积口径专项冒烟（同 release 二进制 + 迁移库，密度 0.5）：
+
+```
+A) 30 箱 / 7 方 → 只填实盘 27 箱（不传 actualCbm）
+   submit diffCbm=0.0
+   approve 流水 boxes 30 -> 27、cbm 7.0 -> 6.3、weight 3.5 -> 3.15
+   持有     IN-20261221-0001 27 箱 6.3 方 3.15 吨
+B) 30 箱 / 7 方 → 实盘 27 箱 / 6.0 方（同时填体积）
+   approve 流水 boxes 30 -> 27、cbm 7.0 -> 6.0（按实际值，不折算成 6.3）
 ```
 
 ## 启动

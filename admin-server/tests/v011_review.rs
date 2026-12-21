@@ -675,6 +675,208 @@ async fn stocktake_approve_books_surplus_within_original_volume() {
 }
 
 #[tokio::test]
+async fn stocktake_approve_derives_cbm_from_box_ratio_when_actual_cbm_missing() {
+    let ctx = setup().await;
+    let admin = login(&ctx, "admin", ADMIN_PASSWORD).await;
+    let fixed = fixtures(&ctx, &admin).await;
+
+    // 30 箱 / 7 方，密度 0.5 → 3.5 吨。
+    let batch = inbound_fixture(&ctx, &admin, &fixed, 30, 7.0, fixed.slot_a).await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, stocktake) = ctx
+        .post(
+            &admin,
+            "/api/v1/stocktakes",
+            json!({ "warehouseId": fixed.warehouse_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{stocktake}");
+    let stocktake_id = stocktake["id"].as_i64().expect("stocktake id");
+
+    // 只填实盘箱数，不传实际体积。
+    let (status, submitted) = ctx
+        .post(
+            &admin,
+            &format!("/api/v1/stocktakes/{stocktake_id}/submit"),
+            json!({ "items": [{ "batchId": batch_id, "actualBoxes": 27 }] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+    assert_eq!(submitted["items"][0]["diffCbm"], 0.0, "未填体积时差异体积为 0");
+
+    let (status, approved) = ctx
+        .post(
+            &admin,
+            &format!("/api/v1/stocktakes/{stocktake_id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    // 体积按 27/30 折算：7 × 27 / 30 = 6.3；重量按体积差折算：3.5 × (6.3-7)/7 = 3.15。
+    let (boxes, cbm, weight): (i64, f64, f64) = sqlx::query_as(
+        "SELECT remaining_boxes, remaining_cbm, remaining_weight_ton FROM biz_batch WHERE id = ?",
+    )
+    .bind(batch_id)
+    .fetch_one(&ctx.pool)
+    .await
+    .expect("batch");
+    assert_eq!(boxes, 27);
+    assert!((cbm - 6.3).abs() < 0.001, "{cbm}");
+    assert!((weight - 3.15).abs() < 0.001, "{weight}");
+
+    let (used_cbm, used_weight): (f64, f64) =
+        sqlx::query_as("SELECT used_cbm, used_weight_ton FROM biz_slot WHERE id = ?")
+            .bind(fixed.slot_a)
+            .fetch_one(&ctx.pool)
+            .await
+            .expect("slot");
+    assert!((used_cbm - 6.3).abs() < 0.001, "{used_cbm}");
+    assert!((used_weight - 3.15).abs() < 0.001, "{used_weight}");
+
+    // 调账流水记录折算后的前后体积。
+    let row = &approved["adjustments"][0];
+    assert_eq!(row["beforeBoxes"], 30);
+    assert_eq!(row["afterBoxes"], 27);
+    assert_eq!(row["beforeCbm"], 7.0);
+    assert_eq!(row["afterCbm"], 6.3, "{approved}");
+}
+
+#[tokio::test]
+async fn stocktake_approve_uses_submitted_actual_cbm() {
+    let ctx = setup().await;
+    let admin = login(&ctx, "admin", ADMIN_PASSWORD).await;
+    let fixed = fixtures(&ctx, &admin).await;
+
+    let batch = inbound_fixture(&ctx, &admin, &fixed, 30, 7.0, fixed.slot_a).await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+
+    let (status, stocktake) = ctx
+        .post(
+            &admin,
+            "/api/v1/stocktakes",
+            json!({ "warehouseId": fixed.warehouse_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{stocktake}");
+    let stocktake_id = stocktake["id"].as_i64().expect("stocktake id");
+
+    // 箱数与体积都实测：按实际体积 6.0 调账，不再按箱数比例折算成 6.3。
+    let (status, submitted) = ctx
+        .post(
+            &admin,
+            &format!("/api/v1/stocktakes/{stocktake_id}/submit"),
+            json!({ "items": [{ "batchId": batch_id, "actualBoxes": 27, "actualCbm": 6.0 }] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+    assert_eq!(submitted["items"][0]["diffCbm"], -1.0);
+
+    let (status, approved) = ctx
+        .post(
+            &admin,
+            &format!("/api/v1/stocktakes/{stocktake_id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    let (boxes, cbm): (i64, f64) =
+        sqlx::query_as("SELECT remaining_boxes, remaining_cbm FROM biz_batch WHERE id = ?")
+            .bind(batch_id)
+            .fetch_one(&ctx.pool)
+            .await
+            .expect("batch");
+    assert_eq!(boxes, 27);
+    assert!((cbm - 6.0).abs() < 0.001, "{cbm}");
+
+    let row = &approved["adjustments"][0];
+    assert_eq!(row["beforeCbm"], 7.0);
+    assert_eq!(row["afterCbm"], 6.0, "{approved}");
+}
+
+#[tokio::test]
+async fn stocktake_approve_with_zero_book_boxes_keeps_cbm() {
+    let ctx = setup().await;
+    let admin = login(&ctx, "admin", ADMIN_PASSWORD).await;
+    let fixed = fixtures(&ctx, &admin).await;
+
+    let batch = inbound_fixture(&ctx, &admin, &fixed, 10, 10.0, fixed.slot_a).await;
+    let batch_id = batch["id"].as_i64().expect("batch id");
+    // 全部出库后剩余 0，账面箱数/体积都是 0。
+    let (status, _) = ctx
+        .post(
+            &admin,
+            "/api/v1/outbound",
+            json!({ "batchId": batch_id, "boxes": 10, "volumeCbm": 10.0 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, stocktake) = ctx
+        .post(
+            &admin,
+            "/api/v1/stocktakes",
+            json!({ "warehouseId": fixed.warehouse_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{stocktake}");
+    let stocktake_id = stocktake["id"].as_i64().expect("stocktake id");
+    assert_eq!(stocktake["itemCount"], 0);
+
+    // 账面 0 箱的明细无法按比例折算，用 SQL 造一行验证分支。
+    sqlx::query(
+        "INSERT INTO biz_stocktake_item (stocktake_id, batch_id, book_boxes, actual_boxes, \
+         diff_boxes, book_cbm, actual_cbm, diff_cbm, slot_id, actual_slot_id, result, note, counted) \
+         VALUES (?, ?, 0, 0, 0, 0, 0, 0, ?, ?, 'normal', '', 0)",
+    )
+    .bind(stocktake_id)
+    .bind(batch_id)
+    .bind(fixed.slot_a)
+    .bind(fixed.slot_a)
+    .execute(&ctx.pool)
+    .await
+    .expect("stocktake item");
+
+    let (status, submitted) = ctx
+        .post(
+            &admin,
+            &format!("/api/v1/stocktakes/{stocktake_id}/submit"),
+            json!({ "items": [{ "batchId": batch_id, "actualBoxes": 3 }] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+
+    let (status, approved) = ctx
+        .post(
+            &admin,
+            &format!("/api/v1/stocktakes/{stocktake_id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    // 只调箱数，体积保持 0（不出现 NaN / 越界）。
+    let (boxes, cbm): (i64, f64) =
+        sqlx::query_as("SELECT remaining_boxes, remaining_cbm FROM biz_batch WHERE id = ?")
+            .bind(batch_id)
+            .fetch_one(&ctx.pool)
+            .await
+            .expect("batch");
+    assert_eq!(boxes, 3);
+    assert!(cbm.abs() < 0.001, "{cbm}");
+
+    let row = &approved["adjustments"][0];
+    assert_eq!(row["beforeBoxes"], 0);
+    assert_eq!(row["afterBoxes"], 3);
+    assert_eq!(row["beforeCbm"], 0.0);
+    assert_eq!(row["afterCbm"], 0.0, "{approved}");
+    let reason = row["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("盘盈"), "{reason}");
+}
+
+#[tokio::test]
 async fn stocktake_reject_only_changes_status() {
     let ctx = setup().await;
     let admin = login(&ctx, "admin", ADMIN_PASSWORD).await;

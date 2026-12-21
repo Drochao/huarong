@@ -748,9 +748,22 @@ pub async fn approve_stocktake(
             continue;
         }
 
+        // 体积口径：提交了实盘体积（与账面不同）就用实际值；只填箱数时按
+        // 「实盘箱数 / 账面箱数」比例折算账面体积，避免出现「30 箱 / 7 方」这类不一致。
+        // 账面 0 箱无法按比例折算，体积保持不变，只调箱数。
+        let book_boxes = item.book_boxes.max(0);
+        let effective_diff_cbm = if item.diff_cbm.abs() >= 0.001 {
+            item.diff_cbm
+        } else if book_boxes > 0 && item.diff_boxes != 0 {
+            let scaled = domain::round3(item.book_cbm * item.actual_boxes as f64 / book_boxes as f64);
+            domain::round3(scaled - item.book_cbm)
+        } else {
+            0.0
+        };
+
         // 重量没有实盘字段：按体积差异占原体积比例折算，体积为 0 时退化为箱数比例。
         let delta_weight = if original_cbm > 0.0 {
-            domain::round3(original_weight * (item.diff_cbm / original_cbm))
+            domain::round3(original_weight * (effective_diff_cbm / original_cbm))
         } else if original_boxes > 0 {
             domain::round3(original_weight * (item.diff_boxes as f64 / original_boxes as f64))
         } else {
@@ -758,7 +771,8 @@ pub async fn approve_stocktake(
         };
         // 调整后夹在 [0, 原始入库量]，盘盈不突破原始入库量。
         let after_boxes = (before_boxes + item.diff_boxes).clamp(0, original_boxes.max(0));
-        let after_cbm = domain::round3((before_cbm + item.diff_cbm).clamp(0.0, original_cbm.max(0.0)));
+        let after_cbm =
+            domain::round3((before_cbm + effective_diff_cbm).clamp(0.0, original_cbm.max(0.0)));
         let after_weight =
             domain::round3((before_weight + delta_weight).clamp(0.0, original_weight.max(0.0)));
         if after_boxes == before_boxes
