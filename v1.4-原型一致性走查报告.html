@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓储 App v1.4 · 发布前原型一致性走查</title>
+<style>
+  :root{
+    --navy:#0C1B55; --navy2:#091240; --ink:#151A21; --dim:#5B6572; --muted:#6B7480;
+    --line:#E4E8EF; --bg:#F4F6F9; --panel:#fff;
+    --red:#C0392B; --redsoft:#FDECEA; --amber:#9C5C00; --ambersoft:#FDF4E3;
+    --green:#245B33; --greensoft:#E7F0E9; --blue:#1F4A9E; --bluesoft:#E9EDF8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+  header.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 60%,#182b6b);color:#fff;border-radius:16px;padding:30px 34px;box-shadow:0 18px 40px rgba(9,18,64,.18)}
+  .hero h1{margin:0 0 6px;font-size:27px;letter-spacing:.01em}
+  .hero p{margin:0;color:#C9D3EC;font-size:13.5px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+  .badge{display:inline-block;border-radius:999px;padding:7px 16px;font-weight:800;font-size:15px}
+  .badge.fail{background:#FFB3A7;color:#5A150D}
+  .badge.pass{background:#BFE3CA;color:#123B1D}
+  .hero .meta{margin-left:auto;color:#C9D3EC;font-size:12.5px;text-align:right}
+  h2{font-size:19px;margin:34px 0 10px;padding-left:12px;border-left:5px solid var(--navy)}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  p{margin:8px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  @media(max-width:900px){.grid,.grid3{grid-template-columns:1fr}}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:#F7F9FC;text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #EFF2F7;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:20px;white-space:nowrap}
+  .tag.p0{background:var(--redsoft);color:var(--red)}
+  .tag.p1{background:var(--ambersoft);color:var(--amber)}
+  .tag.p2{background:#EEF1F6;color:var(--muted)}
+  .tag.ok{background:var(--greensoft);color:var(--green)}
+  .tag.part{background:var(--ambersoft);color:var(--amber)}
+  .tag.no{background:var(--redsoft);color:var(--red)}
+  .tag.na{background:#EEF1F6;color:var(--muted)}
+  figure{margin:14px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+  figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #EEF1F6}
+  figure img.portrait{max-width:340px;margin:0 auto}
+  figcaption{font-size:12.5px;color:var(--dim);margin-top:8px}
+  .finding{border-left:4px solid var(--amber);background:#FFFDF8}
+  .finding.p0{border-left-color:var(--red);background:#FFF9F8}
+  .finding h3{margin-top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .finding ul{margin:6px 0 0;padding-left:20px}
+  .finding li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F1F4F9;border-radius:4px;padding:1px 5px}
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .note{background:var(--bluesoft);border:1px solid #C9D3EC;border-radius:10px;padding:12px 15px;font-size:13px;color:#263A66}
+  .warn{background:var(--ambersoft);border:1px solid #E8CE9C;border-radius:10px;padding:12px 15px;font-size:13px;color:#6B4400}
+  .danger{background:var(--redsoft);border:1px solid #F0C4BE;border-radius:10px;padding:12px 15px;font-size:13px;color:#6E1D15}
+  .gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  @media(max-width:900px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .gallery figure{margin:0;padding:8px}
+  .gallery figcaption{font-size:11.5px;margin-top:6px}
+  .gallery img{width:100%;height:150px;object-fit:contain;background:#F7F9FC}
+  .small{font-size:12.5px;color:var(--muted)}
+  .toc{columns:2;font-size:13.5px;margin:0;padding-left:18px}
+  @media(max-width:700px){.toc{columns:1}}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:800px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:20px}
+  .kpi span{font-size:11.5px;color:#C9D3EC}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>华荣仓储 App v1.4 · 发布前原型一致性走查</h1>
+  <p>对照 <code style="background:rgba(255,255,255,.12);color:#E9EDF8;padding:2px 6px;border-radius:4px">设计+原型/仓库出入库原型.html</code>（仓库端唯一交互基线）与 PRD v2.0，逐页核对 24 张真实 Compose 截图与 APK。</p>
+  <div class="verdict">
+    <span class="badge fail">结论：不通过</span>
+    <span style="color:#FFD9D3;font-size:13.5px">1 项 P0、7 项 P1、6 项 P2，另有 1 项关键证据缺口</span>
+    <div class="meta">走查日期：2026-12-21<br>走查人：UI 设计师（归零团队）</div>
+  </div>
+  <div class="kpi">
+    <div><b>24 / 24</b><span>截图尺寸与数量已核对（1024×483 / 483×1024）</span></div>
+    <div><b>SHA256 一致</b><span>APK 9,396,950 B，versionName 1.4（5）</span></div>
+    <div><b>0</b><span>APK 内「重置演示 / 解绑演示 / 模拟断网」字符串</span></div>
+    <div><b>0</b><span>APK 内「已付」字符串（现场杂费缺该控件）</span></div>
+  </div>
+</header>
+
+<div class="card">
+  <h2 style="margin-top:0">核验范围与材料</h2>
+  <ul class="toc">
+    <li><a href="#verdict">门禁结论与逐项判定</a></li>
+    <li><a href="#p0">阻断项（P0）</a></li>
+    <li><a href="#p1">高优先级差异（P1）</a></li>
+    <li><a href="#p2">次要差异（P2）</a></li>
+    <li><a href="#compare">逐页对照表</a></li>
+    <li><a href="#gaps">证据缺口与验收限制</a></li>
+    <li><a href="#gallery">24 张截图索引</a></li>
+    <li><a href="#statement">声明</a></li>
+  </ul>
+  <table style="margin-top:12px">
+    <tr><th>材料</th><th>核验结果</th></tr>
+    <tr><td>APK <code>huarong-wms-1.4-debug.apk</code></td><td>9,396,950 B；SHA256 <code>66ab15b3…d395e</code> 与交付报告一致；<code>aapt</code> 读到 versionName 1.4 / versionCode 5；含 INTERNET，其余为系统自动生成的动态接收器自定义权限。</td></tr>
+    <tr><td>24 张截图</td><td>尺寸 1024×483 与 483×1024 全部核对无误；覆盖登录、首页、入库核对/库位/杂费、出库/应收、最近录入、改单、作废、盘点、库存、断网。</td></tr>
+    <tr><td>原型基线</td><td><a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html">仓库出入库原型.html</a>：首页 L522-543、补录日期 L491-503、现场杂费 L439-465、库位超限 L657-662/L695、出库确认 L756-789、最近录入 L554-581、作废 L845-877。</td></tr>
+    <tr><td>APK 静态核验</td><td>dex 字符串：<code>重置演示=0</code>、<code>解绑演示=0</code>、<code>模拟断网=0</code>、<code>前天=0</code>、<code>已付=0</code>、<code>管理员密码=3</code>。与截图缺陷相互印证。</td></tr>
+    <tr><td>运行限制</td><td>沙箱无 <code>/dev/kvm</code> 与模拟器镜像，未安装 APK；结论基于真实渲染截图、APK 静态字符串与交付分支代码路径，不改代码、不部署。</td></tr>
+  </table>
+</div>
+
+<h2 id="verdict">一、门禁结论与逐项判定</h2>
+<div class="danger">
+  <b>发布结论：不通过。</b> 库位确认页缺少原型明确要求的「超出容量」提示，且出现负剩余库位仍可选中并提交（P0）；补录日期、现场杂费、出库摘要、唛头原文、作废密码门等 7 项与原型不一致（P1）。其中补录日期错标会直接影响仓租起算判断，建议与 P0 一并修复后再复走查。
+</div>
+<table style="margin-top:12px">
+  <tr><th style="width:150px">检查项</th><th style="width:88px">结论</th><th>依据与说明</th></tr>
+  <tr><td>首页骨架与快捷入口</td><td><span class="tag part">基本通过</span></td><td>日期 + 本仓今日计数 + 入库/出库两大按钮 + 最近录入/补录/库位/盘点 + 库存查询/基础资料 + 作废小入口，骨架完整；「模拟断网/云端已连接」按 v1.1 要求移除，可接受。差异：新增仓库切换与原型「设备即仓库」冲突（P1）。</td></tr>
+  <tr><td>两段式入库</td><td><span class="tag ok">通过</span></td><td>核对页「步骤 3/4」与库位页「步骤 4/4」两段清晰；核对页先确认唛头/柜号/箱数体积/现场杂费，再进入库位，和原型一致。</td></tr>
+  <tr><td>库位多选 / 待定</td><td><span class="tag no">不通过</span></td><td>多选、每库位箱数、待定均实现；但 <b>容量超限无任何提示</b>，WH-A-02 剩余 -14 方 / -4 吨仍显示「已选」，见 P0。</td></tr>
+  <tr><td>唛头档案</td><td><span class="tag part">部分通过</span></td><td>点选档案可带出短码与柜号，档案卡显示用途/柜号；但<b>不显示客户唛头原文</b>，现场无法比对标签；改单页退化为自由文本，见 P1-5。</td></tr>
+  <tr><td>补录</td><td><span class="tag no">不通过</span></td><td>入口、页头「补录」标识、日期回填均存在；但第三个日期按钮把「前天」写成「昨天」（12-19 昨天），见 P1-1。</td></tr>
+  <tr><td>最近录入 / 改单</td><td><span class="tag part">部分通过</span></td><td>列表状态、库位、剩余量、改单入口正常；但行内缺唛头，原型有「删除（管理员密码）」，App 仅保留作废路径；改单唛头为自由文本，见 P1-5/P2。</td></tr>
+  <tr><td>作废（密码门 + 回补）</td><td><span class="tag no">证据不足 / 不通过</span></td><td>有「管理员密码 → 今日单据 → 作废」三段页面，但密码门只校验非空即可进入列表，真正校验延后到点「作废」；且 24 张截图<b>没有密码门、作废成功、回补前后</b>任何一张，见 P1-2 与证据缺口。</td></tr>
+  <tr><td>盘点</td><td><span class="tag ok">通过</span></td><td>原型无盘点页，按 PRD 口径核对：逐单「正常/不符」、实盘箱数/体积、实际库位、说明均具备；竖屏字段不重叠。盘点开始/提交成功页未截图（证据缺口）。</td></tr>
+  <tr><td>现场杂费</td><td><span class="tag no">不通过</span></td><td>常用项点选与金额编辑可用；但缺「已付/未付」切换、删除、「杂费合计 / 未付」汇总，与原型 L452-464 不一致，见 P1-3。</td></tr>
+  <tr><td>出库应收合计</td><td><span class="tag part">部分通过</span></td><td>「仓租 + 未付 + 本次杂费」合计公式存在，竖屏可见；但摘要缺唛头、无「部分出库」提示/按钮文案，应收行只写「杂费」不区分历史未付与本次，见 P1-4/P2。</td></tr>
+  <tr><td>深蓝配色</td><td><span class="tag ok">通过</span></td><td>品牌主色 <code>#0C1B55</code> / 顶栏 <code>#091240</code>，与 GLORY 华荣标识一致；登录页、顶栏、主按钮均统一。差异：出库主按钮用近黑 <code>#151A21</code>，见 P2。</td></tr>
+  <tr><td>整页滚动</td><td><span class="tag ok">通过</span></td><td>各业务页均使用整页纵向滚动；483×1024 下入库核对、库位、出库、盘点、库存均可完整滚到末尾按钮。差异：竖屏顶栏右边缘裁切，见 P2。</td></tr>
+</table>
+
+<h2 id="p0">二、阻断项（P0）</h2>
+
+<figure class="finding p0">
+  <h3><span class="tag p0">P0-1</span> 库位容量超限无提示，负剩余库位仍可选择并提交</h3>
+  <img src="screenshots/v1.4/annotated/ann-02-slot-overcap.png" alt="库位超限无提示">
+  <figcaption>483×1024 入库库位页：WH-A-02 显示「剩余 -14 方 / -4 吨」且已打「已选」，界面没有任何红字、警示条或「超出容量」标记。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：选中库位若「体积或承重不足」，卡片标红并显示「超出容量」，页面底部出现「有库位超出体积或承重容量，请确认实际落位；仍可继续入库」提示（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L657-L662">L657-662</a>、<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L695">L695</a>）。</li>
+    <li><b>实际影响</b>：仓管看不到超限，负剩余库位仍会参与「自动分摊」；提交后系统按超容入库，库位占用与承重数据被继续推高，后续推荐与现场安全都失真。原型明确「提示但不阻断」，App 现在是「不提示也不阻断」。</li>
+    <li><b>修复建议</b>：<code>SlotPickCard</code> 用 <code>freeCbm/freeWeightTon</code> 与「本批分摊量」比较，选中且不足时红边 + 「超出容量」；库位页底部增加汇总警示条；负剩余库位标注「不可用」并禁止选中或默认不推荐。</li>
+  </ul>
+</figure>
+
+<h2 id="p1">三、高优先级差异（P1）</h2>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-1</span> 补录日期第三项错标「昨天」，应为「前天」</h3>
+  <img src="screenshots/v1.4/annotated/ann-01-backfill-date.png" alt="补录日期两个昨天">
+  <figcaption>1024×483 入库核对页：2026-12-21 当天，「12-20（昨天）」与「12-19（昨天）」同时出现。APK dex 中「前天」字符串数量为 0。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：补录日期固定为今天 / 昨天 / 前天三个选项（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L491-L503">L491-503</a>）。</li>
+    <li><b>影响</b>：补录用于回填进仓日期，仓租从该日起算；「前天」被写成「昨天」会误导仓管选错日期，属于计费口径风险，不只是文案问题。</li>
+    <li><b>修复建议</b>：日期标签按 offset 映射为 今天 / 昨天 / 前天，不要在 <code>offset != 0</code> 时统一写「昨天」。</li>
+  </ul>
+</figure>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-2</span> 作废密码门未真正校验，且缺少密码门/回补截图</h3>
+  <figure style="border:none;padding:0;margin:8px 0">
+    <img class="portrait" src="screenshots/v1.4/annotated/void-list-crop.png" alt="作废今日单据列表">
+  </figure>
+  <figcaption>现有作废截图只到「今日单据」列表，没有密码输入、错误提示、作废成功与回补结果。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：作废必须先过密码门，密码正确才进入今日单据列表（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L845-L857">L845-857</a>）。</li>
+    <li><b>实际实现</b>：交付分支的 <code>confirmVoidPassword()</code> 只判断密码非空，随即加载今日单据并跳到列表；密码错误要到点「作废」调用后端时才报错。密码门变成了「随便输一个非空值就能看今日单据」。</li>
+    <li><b>影响</b>：和原型「先验证再放行」不一致，现场会误以为密码已通过；同时该安全动作没有留下可验收截图，无法证明「错误密码被拒 / 作废后库存与库位回补」。</li>
+    <li><b>修复建议</b>：密码门调用一次只读校验（或用登录态校验接口）后再放行；补拍「密码门、错误密码提示、作废成功、作废前后库存/库位对照」四组截图。</li>
+  </ul>
+</figure>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-3</span> 现场杂费缺「已付/未付」开关、删除与合计</h3>
+  <img src="screenshots/v1.4/annotated/ann-03-fee-no-paid.png" alt="现场杂费缺已付未付">
+  <figcaption>出库确认页：每条杂费只有名称 + 金额；无「已付/未付」切换、无「×」删除、无「杂费合计 · 未付」汇总。APK dex 中「已付」字符串数量为 0。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：每条杂费有「已付/未付」按钮、「×」删除，底部显示「杂费合计 ¥… · 未付 ¥…」；默认未付，出库结算仓租时把该客户全部未付杂费并入应收（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L439-L465">L439-465</a>）。</li>
+    <li><b>影响</b>：App 目前只能按「全部未付」落库，现场收了现金也无法当场标记已付；出库页看不到合计与未付金额，无法和司机当面核对。后端虽会在出库时结清未付，但前端缺少原型承诺的语义与核对信息。</li>
+    <li><b>修复建议</b>：恢复每条「已付/未付」切换与删除；底部增加「杂费合计 / 未付」；出库页的应收行明确写「未付杂费 N 笔」。</li>
+  </ul>
+</figure>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-4</span> 出库摘要缺「唛头」行，且无「部分出库」提示</h3>
+  <img src="screenshots/v1.4/annotated/ann-04-outbound-summary.png" alt="出库摘要缺唛头">
+  <figcaption>出库确认页摘要只有品名 / 库位 / 在库 / 进仓日期；原型还有唛头与计费天数。出库 1 箱（在库 2 箱）时，按钮仍写「确认出库」，没有「（部分）」或「剩余 X 箱继续计租」提示。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：出库摘要含唛头、库位、进仓日期、在库数量、计费天数；部分出库时显示「剩余 X 箱 / X 方退回库存，按原批次继续计租」，按钮写「确认出库（部分）」（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L756-L789">L756-789</a>）。</li>
+    <li><b>影响</b>：唛头是客户/批次核对的关键字段，缺失会增加错发风险；部分出库没有显式提示，仓管容易误以为整批已出。</li>
+    <li><b>修复建议</b>：摘要补「唛头」行；数量小于在库时显示剩余量提示，按钮补「（部分）」；保留「全部出库」快捷入口。</li>
+  </ul>
+</figure>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-5</span> 唛头档案不显示客户原文；改单退化为自由文本</h3>
+  <img src="screenshots/v1.4/annotated/ann-07-edit-mark.png" alt="改单唛头自由文本">
+  <figcaption>改单页「唛头」是空白自由文本框，没有档案点选；入库核对页的档案卡也只显示短码 + 用途 + 柜号，没有客户唛头原文。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：唛头短码仅内部索引，标签印客户唛头原文；核对摘要要显示短码 + 原文首行，改单页也必须从档案点选（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L594-L597">L594-597</a>、<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L665-L672">L665-672</a>）。</li>
+    <li><b>影响</b>：现场无法用原文核对标签；改单自由文本会绕过档案，产生错码/脏数据，后续按唛头检索和补打标签都会失真。</li>
+    <li><b>修复建议</b>：档案卡补原文首行（或展开预览）；改单页复用同一套 <code>MarkChip</code> 点选，禁止自由输入短码。</li>
+  </ul>
+</figure>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-6</span> 首页新增仓库切换，与原型「设备即仓库」冲突；仓库命名不统一</h3>
+  <img src="screenshots/v1.4/annotated/ann-06-stock-chips.png" alt="仓库命名不一致">
+  <figcaption>首页用「一号仓 / 二号仓 / 三号仓」，库存页用「WH-A / WH-B / WH-C」，同一实体两套名称。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：这台设备绑定一个仓库，仓管不用选仓库（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L881-L888">L881-888</a>）；首页不出现仓库选择器（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L522-L543">L522-543</a>）。</li>
+    <li><b>影响</b>：现场一体机一旦可以切仓，入库/出库/盘点都可能录到错误仓库；且「一号仓」与「WH-A」混用，跨页核对容易误判。若确实要支持一人多仓，需要产品在 PRD 明确，并统一命名。</li>
+    <li><b>修复建议</b>：恢复单仓锁定（顶栏只读展示）；若保留切换，统一使用「一号仓（WH-A）」同一文案，并在切换时二次确认。</li>
+  </ul>
+</figure>
+
+<figure class="finding">
+  <h3><span class="tag p1">P1-7</span> 最近录入行缺唛头，原型「删除」入口未落地</h3>
+  <figure style="border:none;padding:0;margin:8px 0">
+    <img src="screenshots/v1.4/recent-1024x483.png" alt="最近录入缺唛头">
+  </figure>
+  <figcaption>最近录入行只有批次号、客户、品名、库位、箱数/体积/剩余；没有唛头，也没有「删除」按钮。</figcaption>
+  <ul>
+    <li><b>原型依据</b>：最近录入行显示唛头与唛头原文首行，并提供「修改 / 删除（管理员密码）」，删除后释放库位（<a href="file:///workspace/huarong-o4pjl0xj/设计+原型/仓库出入库原型.html#L554-L581">L554-581</a>）。</li>
+    <li><b>影响</b>：改单前无法按唛头快速确认单据；「删除」缺失后只能走作废，作废语义与「录错删除」不同，现场容易混淆。</li>
+    <li><b>修复建议</b>：行内补唛头短码与原文首行；若产品确认统一用「作废」替代删除，需在页面文案说明，不可静默缺失。</li>
+  </ul>
+</figure>
+
+<h2 id="p2">四、次要差异（P2）</h2>
+<table>
+  <tr><th style="width:190px">差异</th><th>说明与建议</th></tr>
+  <tr><td>竖屏顶栏右边缘裁切</td><td>483 宽下「退出」按钮右边缘被屏幕裁掉约 8–12px，用户/设备码按窄屏策略隐藏。建议窄屏把右侧按钮改成图标或缩短内边距，保证完整描边。<br><img src="screenshots/v1.4/annotated/ann-05-topbar-clip.png" alt="顶栏裁切" style="max-width:420px;margin-top:8px;border:1px solid var(--line);border-radius:8px"></td></tr>
+  <tr><td>出库主按钮近黑</td><td>出库按钮用 <code>WmsColors.Ink #151A21</code>，不是品牌辅色 <code>Accent #1F4A9E</code>；与原型蓝色出库语义不一致，也接近正文黑，弱化「可点」感。建议改品牌辅蓝。</td></tr>
+  <tr><td>「已分摊 0 / 40 箱」文案</td><td>两个库位已选、箱数留空时显示 0/40，虽然下方解释「未填箱数时按库位平均分摊」，但第一眼像没有分摊。建议显示「按库位平均分摊」或实时展示自动分摊结果。</td></tr>
+  <tr><td>出库应收行口径</td><td>合计行写「仓租 ¥0.00 + 杂费 ¥200.00」，未区分「历史未付」与「本次新增」；未付笔数只在有历史未付时才出现横幅。建议固定显示「未付杂费 N 笔」，与原型一致。</td></tr>
+  <tr><td>补录入口文案</td><td>首页「补录」说明写「昨天的货今天录」，但日期可选到前天。建议改为「前几天的货今天录」。</td></tr>
+  <tr><td>出库列表/库存的唛头</td><td>出库列表行有唛头，出库确认页却没有；库存行部分显示唛头、部分不显示，信息层级不统一。建议统一「唛头」字段的展示位置。</td></tr>
+</table>
+
+<h2 id="compare">五、逐页对照表</h2>
+<table>
+  <tr><th style="width:130px">页面</th><th style="width:88px">结论</th><th>对照要点</th></tr>
+  <tr><td>登录 / 断网</td><td><span class="tag ok">通过</span></td><td>只有用户名、密码、保持登录、登录；无来源/地址文案；断网提示「网络连接失败，请检查网络」明确，无假数据回退。注意：断网截图只覆盖登录页，未覆盖首页/列表断网态。</td></tr>
+  <tr><td>首页</td><td><span class="tag part">基本通过</span></td><td>入库/出库大按钮、今日计数、四个快捷入口、库存查询/基础资料、作废小入口齐全；深蓝主色正确。差异见 P1-6、P2。</td></tr>
+  <tr><td>入库 · 核对</td><td><span class="tag no">不通过</span></td><td>两段式第一段、唛头档案点选、柜号带出、箱数/体积、现场杂费均在；补录日期 P1-1、杂费 P1-3、唛头原文 P1-5。</td></tr>
+  <tr><td>入库 · 确认库位</td><td><span class="tag no">不通过</span></td><td>推荐库位、多选、每库位箱数、待定均有；超限无提示 P0。</td></tr>
+  <tr><td>出库 · 确认</td><td><span class="tag part">部分通过</span></td><td>数量、仓租预估、现场杂费、应收合计、全部出库均在；缺唛头与部分出库提示 P1-4，杂费 P1-3。</td></tr>
+  <tr><td>出库 · 应收合计</td><td><span class="tag part">部分通过</span></td><td>竖屏可见「仓租 + 杂费 = 应收合计」和底部「确认出库 · 应收」；口径标注不清 P2，未证明历史未付并入。</td></tr>
+  <tr><td>最近录入</td><td><span class="tag part">部分通过</span></td><td>6 条、状态徽标、库位、剩余、改单/不可改；缺唛头与删除 P1-7。</td></tr>
+  <tr><td>改单</td><td><span class="tag part">部分通过</span></td><td>箱数、体积、实际库位多选、未选=待定、保存；唛头自由文本 P1-5。</td></tr>
+  <tr><td>作废</td><td><span class="tag no">证据不足</span></td><td>今日单据列表含入库 4 笔/出库 2 笔，作废按钮；密码门与回补无截图，密码门未校验 P1-2。</td></tr>
+  <tr><td>盘点</td><td><span class="tag ok">通过</span></td><td>逐单正常/不符、实盘箱数/体积、实际库位、说明；「不符 1 单」与差异一致。原型无对应页，按 PRD 口径通过。</td></tr>
+  <tr><td>库存</td><td><span class="tag ok">通过</span></td><td>汇总卡、搜索、待定标识、计费天数、箱数/体积/重量；仓库命名 P1-6。</td></tr>
+</table>
+
+<h2 id="gaps">六、证据缺口与验收限制</h2>
+<div class="warn">
+  <b>以下项目不是「已通过」，而是现有材料无法证明，需补证据后再验收：</b>
+  <ul>
+    <li><b>作废密码门与回补</b>：清单明确要求「密码门 + 回补」，24 张截图中没有密码输入页、错误密码提示、作废成功页，也没有作废前后库存/库位对照。</li>
+    <li><b>入库/出库完整流程</b>：缺「选客户」「选品名」「选货」「入库成功」「出库成功」页；目前只能证明核对与确认两段。</li>
+    <li><b>库位列表、盘点开始/提交成功、基础资料</b>：无截图。</li>
+    <li><b>竖屏覆盖不完整</b>：<code>inbound-fee</code> 与 <code>outbound-receivable</code> 只有 1024×483；其余页面竖屏齐全。landscape 的应收截图未滚到「确认出库」按钮。</li>
+    <li><b>跨页数据不可对账</b>：截图来自多次运行（首页 16/8 与 18/9、库存 19 批与 7 批），只能核对布局与文案，不能用于库存/单据一致性验收。</li>
+  </ul>
+</div>
+<div class="note">
+  <b>与交付报告的出入：</b>报告称补录页头显示「今天/昨天/前天」、现场杂费内嵌已付/未付语义、出库确认含唛头；实机截图与 APK 字符串均不支持这三点。建议开发按本报告 P0/P1 逐项修复后，用同一套数据重拍 24 张截图，并补作废四联截图。
+</div>
+
+<h2 id="gallery">七、24 张截图索引</h2>
+<p class="small">点击图片可查看原图。所有图均位于 <code>screenshots/v1.4/</code>，尺寸已核对。</p>
+<div class="gallery">
+  <figure><a href="screenshots/v1.4/login-landscape-1024x483.png"><img src="screenshots/v1.4/login-landscape-1024x483.png" alt="登录横屏"></a><figcaption>login · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/login-portrait-483x1024.png"><img src="screenshots/v1.4/login-portrait-483x1024.png" alt="登录竖屏"></a><figcaption>login · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/home-landscape-1024x483.png"><img src="screenshots/v1.4/home-landscape-1024x483.png" alt="首页横屏"></a><figcaption>home · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/home-portrait-483x1024.png"><img src="screenshots/v1.4/home-portrait-483x1024.png" alt="首页竖屏"></a><figcaption>home · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/inbound-confirm-1024x483.png"><img src="screenshots/v1.4/inbound-confirm-1024x483.png" alt="入库核对横屏"></a><figcaption>inbound-confirm · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/inbound-confirm-483x1024.png"><img src="screenshots/v1.4/inbound-confirm-483x1024.png" alt="入库核对竖屏"></a><figcaption>inbound-confirm · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/inbound-fee-1024x483.png"><img src="screenshots/v1.4/inbound-fee-1024x483.png" alt="现场杂费"></a><figcaption>inbound-fee · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/inbound-slot-1024x483.png"><img src="screenshots/v1.4/inbound-slot-1024x483.png" alt="库位横屏"></a><figcaption>inbound-slot · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/inbound-slot-483x1024.png"><img src="screenshots/v1.4/inbound-slot-483x1024.png" alt="库位竖屏"></a><figcaption>inbound-slot · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/outbound-1024x483.png"><img src="screenshots/v1.4/outbound-1024x483.png" alt="出库横屏"></a><figcaption>outbound · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/outbound-483x1024.png"><img src="screenshots/v1.4/outbound-483x1024.png" alt="出库竖屏"></a><figcaption>outbound · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/outbound-receivable-1024x483.png"><img src="screenshots/v1.4/outbound-receivable-1024x483.png" alt="出库应收"></a><figcaption>outbound-receivable · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/recent-1024x483.png"><img src="screenshots/v1.4/recent-1024x483.png" alt="最近录入横屏"></a><figcaption>recent · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/recent-483x1024.png"><img src="screenshots/v1.4/recent-483x1024.png" alt="最近录入竖屏"></a><figcaption>recent · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/edit-1024x483.png"><img src="screenshots/v1.4/edit-1024x483.png" alt="改单横屏"></a><figcaption>edit · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/edit-483x1024.png"><img src="screenshots/v1.4/edit-483x1024.png" alt="改单竖屏"></a><figcaption>edit · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/void-1024x483.png"><img src="screenshots/v1.4/void-1024x483.png" alt="作废横屏"></a><figcaption>void · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/void-483x1024.png"><img src="screenshots/v1.4/void-483x1024.png" alt="作废竖屏"></a><figcaption>void · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/stocktake-1024x483.png"><img src="screenshots/v1.4/stocktake-1024x483.png" alt="盘点横屏"></a><figcaption>stocktake · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/stocktake-483x1024.png"><img src="screenshots/v1.4/stocktake-483x1024.png" alt="盘点竖屏"></a><figcaption>stocktake · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/stock-1024x483.png"><img src="screenshots/v1.4/stock-1024x483.png" alt="库存横屏"></a><figcaption>stock · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/stock-483x1024.png"><img src="screenshots/v1.4/stock-483x1024.png" alt="库存竖屏"></a><figcaption>stock · 483×1024</figcaption></figure>
+  <figure><a href="screenshots/v1.4/offline-landscape-1024x483.png"><img src="screenshots/v1.4/offline-landscape-1024x483.png" alt="断网横屏"></a><figcaption>offline · 1024×483</figcaption></figure>
+  <figure><a href="screenshots/v1.4/offline-portrait-483x1024.png"><img src="screenshots/v1.4/offline-portrait-483x1024.png" alt="断网竖屏"></a><figcaption>offline · 483×1024</figcaption></figure>
+</div>
+
+<h2 id="statement">八、声明</h2>
+<div class="card">
+  <p><b>本轮为只读走查：未修改任何业务代码、未改样式、未提交、未部署、未在生产环境写入单据。</b> 工作区新增内容仅为截图副本与本报告；所有结论均可由截图、APK 静态字符串与原型行号复核。</p>
+  <p class="small">复核入口：APK SHA256 与交付报告一致；截图尺寸逐一核对；<code>aapt dump badging</code> 读到 versionName 1.4 / versionCode 5；dex 字符串核验使用 <code>grep -a</code> 统计 classes*.dex。</p>
+</div>
+
+</div>
+</body>
+</html>
