@@ -143,7 +143,7 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
     fun inbound_fee_unselected_landscape() =
-        renderInboundScrolled("inbound-fee-unselected-1024x483.png", "未选杂费（点选左侧项目录入金额）", pickFee = false)
+        renderInboundScrolled("inbound-fee-unselected-1024x483.png", "未选杂费（点选列表中的项目）", pickFee = false)
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
@@ -152,7 +152,12 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
-    fun fee_save_error_landscape() = renderFeeSaveError("fee-save-error-1024x483.png")
+    fun inbound_auto_cancel_over_landscape() =
+        renderAutoCancelOver("inbound-auto-cancel-over-1024x483.png")
+
+    @Test
+    @Config(qualifiers = "w1024dp-h483dp-land-mdpi")
+    fun inbound_fail_keep_input_landscape() = renderFeeSaveError("inbound-fail-keep-input-1024x483.png")
 
     @Test
     @Config(qualifiers = "w483dp-h1024dp-port-mdpi")
@@ -492,9 +497,35 @@ class ScreenshotTest {
         vm.update { it.copy(inCustId = 999999L) }
         show(vm)
         vm.submitInbound()
-        await("杂费保存失败提示") { vm.ui.toast?.contains("杂费保存失败") == true }
-        check(vm.ui.page == Page.IN_SLOT) { "杂费失败仍离开了录入页：${vm.ui.page}" }
-        check(vm.feePickedCount(vm.ui.inFees) == 1) { "杂费失败后未保留用户输入" }
+        await("入库失败提示") { vm.ui.toast?.contains("入库失败") == true }
+        check(vm.ui.page == Page.IN_SLOT) { "失败后仍离开了录入页：${vm.ui.page}" }
+        check(vm.feePickedCount(vm.ui.inFees) == 1) { "失败后未保留用户输入" }
+        capture(name)
+    }
+
+    /** 已选库位在提交前被别的设备占满：自动取消该选择并提示。 */
+    private fun renderAutoCancelOver(name: String) {
+        val vm = loggedIn()
+        vm.startInbound()
+        vm.pickInCustomer(vm.ui.customers.first { it.status == "active" }.id)
+        waitFor(3000) { vm.ui.marks.isNotEmpty() }
+        vm.pickInProduct(vm.ui.products.first { it.status == "active" }.id)
+        vm.setInputField("ctns")
+        "10".forEach { vm.keyDigit(it.toString()) }
+        vm.setInputField("cbm")
+        "8".forEach { vm.keyDigit(it.toString()) }
+        vm.goInSlot()
+        val slot = vm.ui.slots.first { it.freeCbm > 8.5 && it.freeWeightTon > 5.0 }
+        vm.toggleInSlot(slot.id)
+        check(vm.ui.inSlotPicks.containsKey(slot.id))
+        // 模拟并发：另一台设备先把该库位占满，本地再改动时已选库位已超容。
+        vm.update { st ->
+            st.copy(slots = st.slots.map { if (it.id == slot.id) it.copy(usedCbm = it.capacityCbm) else it })
+        }
+        vm.setInSlotBoxes(slot.id, "1")
+        check(!vm.ui.inSlotPicks.containsKey(slot.id)) { "超容已选库位未被自动取消" }
+        await("自动取消提示") { vm.ui.toast?.contains("已自动取消选择") == true }
+        show(vm)
         capture(name)
     }
 

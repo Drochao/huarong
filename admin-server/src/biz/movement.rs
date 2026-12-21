@@ -160,6 +160,34 @@ pub struct InboundRequest {
     pub source: Option<String>,
     /// 录入设备码，可空（不做设备绑定校验）。
     pub device_code: Option<String>,
+    /// 随单提交的现场杂费：与批次、库位在同一事务内写入，任一失败整体回滚。
+    #[serde(default)]
+    pub fees: Option<Vec<InboundFeeRequest>>,
+}
+
+/// 入库随单杂费（App 现场录入）。不传 fees 时行为与老接口一致。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundFeeRequest {
+    pub item: String,
+    pub amount: f64,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub paid: Option<bool>,
+    #[serde(default)]
+    pub fee_date: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+struct PendingFee {
+    item: String,
+    amount: f64,
+    category: String,
+    paid: bool,
+    fee_date: String,
+    note: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -186,7 +214,7 @@ pub struct InboundQuery {
 
 pub async fn create_inbound(
     State(state): State<AppState>,
-    Json(payload): Json<InboundRequest>,
+    Json(mut payload): Json<InboundRequest>,
 ) -> Result<(StatusCode, Json<Batch>), AppError> {
     if let Some(existing) =
         idempotency::replay::<Batch>(&state, payload.client_request_id.as_deref(), "inbound").await?
@@ -322,6 +350,8 @@ pub async fn create_inbound(
         }
     };
     let device_code = optional_text(payload.device_code, 64)?;
+    // 先校验全部随单杂费：任何一条不合法都在开事务前返回，提示里带具体项目名。
+    let pending_fees = prepare_inbound_fees(payload.fees.take(), &inbound_at_text)?;
 
     let batch_no = next_doc_no(&state.pool, "biz_batch", "batch_no", "IN", &inbound_at_text).await?;
     let mut tx = state.pool.begin().await?;
@@ -364,6 +394,8 @@ pub async fn create_inbound(
     .await?;
 
     alloc::replace_slots(&mut tx, id, &allocations).await?;
+    // 随单杂费与批次/库位同事务：任一插入失败 commit 不会执行，整单回滚。
+    insert_inbound_fees(&mut tx, payload.customer_id, &batch_no, &pending_fees).await?;
     if doc_status == "confirmed" {
         for alloc in &allocations {
             if let Some(slot_id) = alloc.slot_id {
@@ -382,6 +414,101 @@ pub async fn create_inbound(
     )
     .await?;
     Ok((StatusCode::CREATED, Json(batch)))
+}
+
+/// 校验随单杂费，错误信息点名具体项目，便于 App 直接展示。
+fn prepare_inbound_fees(
+    fees: Option<Vec<InboundFeeRequest>>,
+    inbound_at_text: &str,
+) -> Result<Vec<PendingFee>, AppError> {
+    let mut out = Vec::new();
+    for fee in fees.unwrap_or_default() {
+        let item = fee.item.trim().to_string();
+        if item.is_empty() {
+            return Err(AppError::BadRequest("杂费项目不能为空".to_string()));
+        }
+        if item.chars().count() > 64 {
+            return Err(AppError::BadRequest(format!(
+                "杂费「{}」名称过长",
+                item.chars().take(12).collect::<String>()
+            )));
+        }
+        if !fee.amount.is_finite() || fee.amount < 0.0 {
+            return Err(AppError::BadRequest(format!(
+                "杂费「{item}」金额必须是非负数"
+            )));
+        }
+        let category = fee.category.unwrap_or_else(|| "in".to_string());
+        if !matches!(category.as_str(), "in" | "out" | "other") {
+            return Err(AppError::BadRequest(format!(
+                "杂费「{item}」类别只能是 in、out 或 other"
+            )));
+        }
+        let fee_date = match fee.fee_date.as_deref() {
+            Some(value) => parse_date(value, "费用日期")?
+                .format("%Y-%m-%d")
+                .to_string(),
+            None => inbound_at_text.to_string(),
+        };
+        out.push(PendingFee {
+            item,
+            amount: domain::round2(fee.amount),
+            category,
+            paid: fee.paid.unwrap_or(false),
+            fee_date,
+            note: optional_text(fee.note, 128)?,
+        });
+    }
+    Ok(out)
+}
+
+async fn insert_inbound_fees(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    customer_id: i64,
+    ref_no: &str,
+    fees: &[PendingFee],
+) -> Result<(), AppError> {
+    let ts = now();
+    for fee in fees {
+        let fee_no = next_fee_no(tx, &fee.fee_date).await?;
+        sqlx::query(
+            "INSERT INTO biz_fee (fee_no, customer_id, category, item, amount, paid, paid_amount, \
+             direction, supplier, fee_date, ref_no, note, created_at, outbound_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'receivable', '', ?, ?, ?, ?, NULL)",
+        )
+        .bind(&fee_no)
+        .bind(customer_id)
+        .bind(&fee.category)
+        .bind(&fee.item)
+        .bind(fee.amount)
+        .bind(i64::from(fee.paid))
+        .bind(if fee.paid { fee.amount } else { 0.0 })
+        .bind(&fee.fee_date)
+        .bind(ref_no)
+        .bind(&fee.note)
+        .bind(&ts)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// 事务内生成杂费单号，避免第二张表另开连接造成写锁竞争。
+async fn next_fee_no(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    date_text: &str,
+) -> Result<String, AppError> {
+    let head = format!("FY-{}-", date_text.replace('-', ""));
+    let suffix_start = head.chars().count() as i64 + 1;
+    let sql = format!(
+        "SELECT COALESCE(MAX(CAST(substr(fee_no, {suffix_start}) AS INTEGER)), 0) + 1 \
+         FROM biz_fee WHERE fee_no LIKE ?"
+    );
+    let seq: i64 = sqlx::query_scalar(&sql)
+        .bind(format!("{head}%"))
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(format!("{head}{seq:04}"))
 }
 
 async fn resolve_rate(

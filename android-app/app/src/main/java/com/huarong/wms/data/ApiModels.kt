@@ -347,7 +347,19 @@ data class InboundRequest(
     val backfill: Boolean = false,
     val source: String = "app",
     val deviceCode: String? = null,
+    /** 随单杂费：与批次、库位同一事务提交，失败整单回滚。 */
+    val fees: List<InboundFeeRequest> = emptyList(),
     val clientRequestId: String
+)
+
+@Serializable
+data class InboundFeeRequest(
+    val item: String,
+    val amount: Double,
+    val category: String = "in",
+    val paid: Boolean = false,
+    val feeDate: String? = null,
+    val note: String? = null
 )
 
 @Serializable

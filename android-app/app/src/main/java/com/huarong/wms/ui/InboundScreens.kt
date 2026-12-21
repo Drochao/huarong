@@ -416,7 +416,7 @@ private fun SlotPickCard(
         }
         Text(
             "剩余 ${Fmt.num(slot.freeCbm)} 方 / ${Fmt.num(slot.freeWeightTon)} 吨" +
-                if (full && !picked) " · 不可选" else "",
+                if ((over || full) && !picked) " · 不可选" else "",
             fontSize = 11.5.sp, color = if (over) WmsColors.Danger else WmsColors.Dim
         )
         Spacer(Modifier.height(6.dp))
@@ -527,7 +527,7 @@ fun FeeListEditor(
         }
         if (pickedCount == 0) {
             Text(
-                "未选杂费" + if (fees.isEmpty()) "" else "（点选左侧项目录入金额）",
+                "未选杂费（点选列表中的项目）",
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.Muted
             )
         } else {

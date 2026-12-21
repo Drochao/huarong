@@ -14,6 +14,7 @@ import com.huarong.wms.data.CustomerRate
 import com.huarong.wms.data.DateUtil
 import com.huarong.wms.data.Fee
 import com.huarong.wms.data.Fmt
+import com.huarong.wms.data.InboundFeeRequest
 import com.huarong.wms.data.InboundRequest
 import com.huarong.wms.data.Mark
 import com.huarong.wms.data.Outbound
@@ -292,6 +293,7 @@ class WmsViewModel @JvmOverloads constructor(
             inSlotPicks = emptyMap(),
             slotId = null,
             slotPending = false,
+            inRequestId = UUID.randomUUID().toString(),
             inFees = defaultInFees(),
             lastIn = null
         )
@@ -550,7 +552,6 @@ class WmsViewModel @JvmOverloads constructor(
                 val boxes = ui.ctns.toLong()
                 val cbm = ui.cbm.toDouble()
                 val product = currentProduct
-                val weight = Fmt.weightOf(product?.density ?: 0.3, cbm)
                 val allocations = if (ui.slotPending) {
                     null
                 } else {
@@ -563,11 +564,11 @@ class WmsViewModel @JvmOverloads constructor(
                         )
                     }
                 }
-                // 现场杂费先落库：失败就直接中止，不留「入库成功但杂费少计」。
-                val feeError = saveSceneFees(ui.inFees, ui.inCustId!!, "in", null, weight)
-                if (feeError != null) {
+                // 杂费随入库单一次提交：前端先挡住金额没填的已选杂费，避免静默少计。
+                val feeProblem = validatePickedFees(ui.inFees)
+                if (feeProblem != null) {
                     ui = ui.copy(inBusy = false)
-                    toast(feeError)
+                    toast(feeProblem)
                     return@launch
                 }
                 val batch = api.createInbound(
@@ -587,19 +588,42 @@ class WmsViewModel @JvmOverloads constructor(
                         backfill = ui.inBackfill,
                         source = "app",
                         deviceCode = ui.deviceCode,
-                        clientRequestId = UUID.randomUUID().toString()
+                        fees = pickedFeeRequests(ui.inFees, ui.inDate),
+                        clientRequestId = ui.inRequestId ?: UUID.randomUUID().toString()
                     )
                 )
-                ui = ui.copy(inBusy = false, lastIn = batch, page = Page.IN_OK)
+                ui = ui.copy(inBusy = false, inRequestId = null, lastIn = batch, page = Page.IN_OK)
                 loadWarehouseDataQuietly()
                 refreshDashboardQuietly()
             } catch (e: ApiException) {
                 if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
                 else ui = ui.copy(inBusy = false, page = Page.IN_SLOT)
-                if (!e.unauthorized) toast(e.message)
+                if (!e.unauthorized) toast("入库失败：${e.message}")
             }
         }
     }
+
+    /** 已选但没填金额的杂费直接拦下，提示具体项目，避免提交后被静默丢弃。 */
+    private fun validatePickedFees(fees: List<FeeDraft>): String? {
+        fees.filter { it.picked }.forEach { fee ->
+            val amount = fee.amount.toDoubleOrNull()
+            if (amount == null || amount <= 0.0) return "杂费「${fee.item}」请填写金额"
+        }
+        return null
+    }
+
+    private fun pickedFeeRequests(fees: List<FeeDraft>, date: String): List<InboundFeeRequest> =
+        fees.filter { it.picked }.mapNotNull { fee ->
+            val amount = fee.amount.toDoubleOrNull() ?: return@mapNotNull null
+            if (amount <= 0.0) return@mapNotNull null
+            InboundFeeRequest(
+                item = fee.item,
+                amount = amount,
+                category = "in",
+                paid = fee.paid,
+                feeDate = date
+            )
+        }
 
     /**
      * 现场杂费逐条落库；任一条失败就把错误抛回主流程，绝不静默吞掉。

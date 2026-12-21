@@ -101,6 +101,8 @@ data class UiState(
     val slotPending: Boolean = false,
     val inFees: List<FeeDraft> = emptyList(),
     val inBusy: Boolean = false,
+    /** 同一张入库单的重试复用同一个幂等号，避免重复入账。 */
+    val inRequestId: String? = null,
     val lastIn: Batch? = null,
 
     /* 出库 */

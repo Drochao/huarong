@@ -42,10 +42,10 @@ fun HomeScreen(vm: WmsViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 14.dp)
         ) {
-            // 仓库信息只在这一处：设备即仓库 + 本机仓库，录单自动归属。
+            // 仓库信息只在顶栏展示，正文不再重复（设备即仓库见全局顶栏）。
             Text(ui.today, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.Ink)
             Text(
-                "${DateUtil.weekdayCn(ui.today)} · 设备即仓库 · 本机仓库 ${Fmt.warehouseLabel(vm.currentWarehouse)}，录单自动归本仓",
+                DateUtil.weekdayCn(ui.today),
                 fontSize = 12.sp, color = WmsColors.Dim
             )
 
