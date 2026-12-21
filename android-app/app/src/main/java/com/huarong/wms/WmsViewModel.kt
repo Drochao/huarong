@@ -51,12 +51,17 @@ class WmsViewModel @JvmOverloads constructor(
             runCatching { json.decodeFromString(UserView.serializer(), it) }.getOrNull()
         }
         val loggedIn = restored != null && store.hasSession
+        val savedWarehouseId = store.warehouseId.takeIf { it > 0 }
         return UiState(
-            page = if (loggedIn) Page.HOME else Page.LOGIN,
+            page = when {
+                !loggedIn -> Page.LOGIN
+                savedWarehouseId != null -> Page.HOME
+                else -> Page.SELECT_WAREHOUSE
+            },
             username = store.username,
             user = restored,
             deviceCode = store.deviceCode,
-            warehouseId = store.warehouseId.takeIf { it > 0 }
+            warehouseId = savedWarehouseId
         )
     }
 
@@ -118,6 +123,7 @@ class WmsViewModel @JvmOverloads constructor(
                 password = "",
                 loginBusy = false,
                 loginError = "",
+                warehouseId = store.warehouseId.takeIf { it > 0 },
                 page = Page.HOME
             )
             loadAll()
@@ -170,18 +176,32 @@ class WmsViewModel @JvmOverloads constructor(
                 val dashboard = async { api.dashboard(ui.warehouseId) }
                 Quad(warehouses.await(), customers.await(), products.await(), dashboard.await())
             }
-            val warehouseId = result.a.firstOrNull { it.id == ui.warehouseId }
-                ?.id ?: result.a.firstOrNull { it.status == "active" }?.id
+            val previousId = ui.warehouseId
+            // 只认可后台返回且启用中的仓库：本机记住的仓库失效时回到选仓，只有一个仓时自动选中，不再默认取第一个。
+            val selected = result.a
+                .filter { it.status == "active" }
+                .let { active -> active.firstOrNull { it.id == previousId } ?: active.singleOrNull() }
+            val warehouseId = selected?.id
             store.warehouseId = warehouseId ?: 0L
             ui = ui.copy(
                 warehouses = result.a,
                 customers = result.b,
                 products = result.c,
-                dashboard = result.d,
+                dashboard = if (warehouseId != null && warehouseId == previousId) result.d else null,
                 warehouseId = warehouseId,
-                loading = false
+                loading = false,
+                page = when {
+                    warehouseId == null -> Page.SELECT_WAREHOUSE
+                    ui.page == Page.LOGIN -> Page.HOME
+                    // 登录后首次自动选中（此前无本机记录）直接进首页；用户主动打开选仓页则留在原地。
+                    ui.page == Page.SELECT_WAREHOUSE && previousId == null -> Page.HOME
+                    else -> ui.page
+                }
             )
-            if (warehouseId != null) loadWarehouseData(warehouseId)
+            if (warehouseId != null) {
+                loadWarehouseData(warehouseId)
+                if (warehouseId != previousId) refreshDashboardQuietly()
+            }
         } catch (e: ApiException) {
             if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
             else ui = ui.copy(loading = false, loadError = e.message)
@@ -208,6 +228,44 @@ class WmsViewModel @JvmOverloads constructor(
             if (e.unauthorized) sessionExpired("登录已过期，请重新登录")
             else ui = ui.copy(loading = false, loadError = e.message)
         }
+    }
+
+    /** 登录后手动选仓/顶栏切换：记住选择并重新加载该仓数据。 */
+    fun selectWarehouse(warehouseId: Long) {
+        val warehouse = ui.warehouses.firstOrNull { it.id == warehouseId && it.status == "active" } ?: return
+        store.warehouseId = warehouse.id
+        if (ui.warehouseId == warehouse.id && ui.page != Page.SELECT_WAREHOUSE) {
+            go(Page.HOME)
+            return
+        }
+        ui = ui.copy(
+            page = Page.HOME,
+            warehouseId = warehouse.id,
+            slots = emptyList(),
+            stock = null,
+            stockKeyword = "",
+            dashboard = null,
+            recent = emptyList(),
+            marks = emptyList(),
+            stocktake = null,
+            stDrafts = emptyMap(),
+            outRows = emptyList(),
+            focusBatch = null,
+            lastIn = null,
+            lastOut = null,
+            loadError = ""
+        )
+        viewModelScope.launch {
+            refreshDashboardQuietly()
+            // 与登录后首次加载同口径：库位、库存、最近录入一起刷新，避免切仓后「最近录入」仍为空。
+            loadWarehouseData(warehouse.id)
+        }
+    }
+
+    /** 顶栏切仓入口：只有一个启用仓时无需切换。 */
+    fun openWarehousePicker() {
+        if (ui.warehouses.count { it.status == "active" } <= 1) return
+        ui = ui.copy(page = Page.SELECT_WAREHOUSE, loadError = "")
     }
 
     fun openBasic() {

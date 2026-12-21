@@ -1,6 +1,8 @@
 package com.huarong.wms.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -71,6 +73,7 @@ fun WmsApp(vm: WmsViewModel = viewModel()) {
 @Composable
 private fun TopBar(vm: WmsViewModel) {
     val ui = vm.ui
+    val canSwitch = ui.warehouses.count { it.status == "active" } > 1
     var clock by remember { mutableStateOf(DateUtil.nowDateTime()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -94,18 +97,39 @@ private fun TopBar(vm: WmsViewModel) {
             }
             if (narrow) {
                 // 竖屏：仓库码占剩余宽度并右对齐，退出按钮先量好，避免右侧被裁切。
-                Text(
-                    vm.currentWarehouse?.code ?: "—",
-                    fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk,
-                    textAlign = TextAlign.End, maxLines = 1,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                )
+                // 多仓时可点仓库码回到选仓页切换。
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .clickable(enabled = canSwitch) { vm.openWarehousePicker() }
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        vm.currentWarehouse?.code ?: "—",
+                        fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk,
+                        textAlign = TextAlign.End, maxLines = 1
+                    )
+                    if (canSwitch) {
+                        Text(" ⇄", fontSize = 13.sp, color = WmsColors.TopAccent)
+                    }
+                }
             } else {
                 Spacer(Modifier.weight(1f))
-                Text(
-                    Fmt.warehouseLabel(vm.currentWarehouse),
-                    fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
-                )
+                Row(
+                    Modifier.clickable(enabled = canSwitch) { vm.openWarehousePicker() },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        Fmt.warehouseLabel(vm.currentWarehouse),
+                        fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
+                    )
+                    if (canSwitch) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("切换", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopAccent)
+                    }
+                }
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "${ui.user?.displayName ?: "-"} · 设备 ${ui.deviceCode}",
@@ -142,6 +166,7 @@ private fun ToastOverlay(vm: WmsViewModel) {
 private fun ScreenRouter(vm: WmsViewModel) {
     when (vm.ui.page) {
         Page.LOGIN -> LoginScreen(vm)
+        Page.SELECT_WAREHOUSE -> WarehouseSelectScreen(vm)
         Page.HOME -> HomeScreen(vm)
         Page.BASIC -> BasicDataScreen(vm)
         Page.SLOTS -> SlotListScreen(vm)
