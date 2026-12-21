@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>华荣仓储后台 v0.11.0 · 新界面走查</title>
+<style>
+  :root{--navy:#0C1B55;--navy2:#091240;--ink:#151A21;--dim:#5B6572;--muted:#6B7480;--line:#E4E8EF;--bg:#F4F6F9;--red:#C0392B;--redsoft:#FDECEA;--amber:#9C5C00;--ambersoft:#FDF4E3;--green:#245B33;--greensoft:#E7F0E9;--blue:#1F4A9E;--bluesoft:#E9EDF8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+  header.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 60%,#182b6b);color:#fff;border-radius:16px;padding:30px 34px;box-shadow:0 18px 40px rgba(9,18,64,.18)}
+  .hero h1{margin:0 0 6px;font-size:26px}
+  .hero p{margin:0;color:#C9D3EC;font-size:13.5px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+  .badge{display:inline-block;border-radius:999px;padding:7px 16px;font-weight:800;font-size:15px}
+  .badge.fail{background:#FFB3A7;color:#5A150D}
+  .hero .meta{margin-left:auto;color:#C9D3EC;font-size:12.5px;text-align:right}
+  h2{font-size:19px;margin:34px 0 10px;padding-left:12px;border-left:5px solid var(--navy)}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  p{margin:8px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:#F7F9FC;text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #EFF2F7;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:20px;white-space:nowrap}
+  .tag.p0{background:var(--redsoft);color:var(--red)}
+  .tag.p1{background:var(--redsoft);color:var(--red)}
+  .tag.p2{background:#EEF1F6;color:var(--muted)}
+  .tag.ok{background:var(--greensoft);color:var(--green)}
+  .tag.part{background:var(--ambersoft);color:var(--amber)}
+  .tag.no{background:var(--redsoft);color:var(--red)}
+  figure{margin:14px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+  figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #EEF1F6}
+  figcaption{font-size:12.5px;color:var(--dim);margin-top:8px}
+  .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  @media(max-width:860px){.gallery{grid-template-columns:1fr}}
+  .gallery figure{margin:0;padding:8px}
+  .gallery figcaption{font-size:11.5px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F1F4F9;border-radius:4px;padding:1px 5px}
+  pre{background:#0F1A24;color:#E8EEF6;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit}
+  .finding{border-left:4px solid var(--red);background:#FFFCFB}
+  .finding h3{margin-top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .finding ul{margin:6px 0 0;padding-left:20px}
+  .finding li{margin:4px 0}
+  .okbox{background:var(--greensoft);border:1px solid #BFD9C5;border-radius:10px;padding:12px 15px;font-size:13px;color:#1C4A28}
+  .warn{background:var(--ambersoft);border:1px solid #E8CE9C;border-radius:10px;padding:12px 15px;font-size:13px;color:#6B4400}
+  .danger{background:var(--redsoft);border:1px solid #F0C4BE;border-radius:10px;padding:12px 15px;font-size:13px;color:#6E1D15}
+  .note{background:var(--bluesoft);border:1px solid #C9D3EC;border-radius:10px;padding:12px 15px;font-size:13px;color:#263A66}
+  .small{font-size:12.5px;color:var(--muted)}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:800px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:19px}
+  .kpi span{font-size:11.5px;color:#C9D3EC}
+  .files{font-size:12.5px;color:var(--muted);background:#F7F9FC;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>华荣仓储后台 v0.11.0 · 新界面走查</h1>
+  <p>用包内 <code>bin/seed</code> 建临时库 + 0.11.0 二进制，托管包内 <code>web/</code>，在 1440×900 与 1024×768 下逐项验证盘点审核与入库单。</p>
+  <div class="verdict">
+    <span class="badge fail">结论：不通过</span>
+    <span style="color:#FFD9D3;font-size:13.5px">3 项阻断：入库单列表/详情未实现、1024 详情弹窗溢出且审核按钮不可达、盘点列表缺差异列</span>
+    <div class="meta">走查日期：2026-12-21<br>走查人：UI 设计师（归零团队）</div>
+  </div>
+  <div class="kpi">
+    <div><b>5 项</b><span>点检项：2 通过 / 1 部分 / 2 不通过</span></div>
+    <div><b>16 张</b><span>真实渲染截图（1440×900 / 1024×768）</span></div>
+    <div><b>SHA256 一致</b><span>4,048,946 B；VERSION 0.11.0</span></div>
+    <div><b>3 + 6</b><span>阻断项 / P2</span></div>
+  </div>
+</header>
+
+<h2>一、环境与方法</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:190px">项目</th><th>内容</th></tr>
+    <tr><td>发布包</td><td><code>huarong-admin-v0.11.0-linux-amd64.tar.gz</code>，4,048,946 B，SHA256 <code>b4365f61…3b91e</code>（完整 <code>b4365f6170f74d249244dd34e7aebb05e566b16140a16cec83567cdc7303b91e</code>）；<code>VERSION</code> = 0.11.0；含 <code>bin/huarong-admin-server</code>（5.07 MB）、<code>bin/seed</code>（2.89 MB）、<code>web/</code>。</td></tr>
+    <tr><td>临时库</td><td><code>DATABASE_URL=sqlite:///tmp/h-admin110/local.db</code>，由包内 <code>./bin/seed</code> 生成（3 个仓、5 个在库批次、2 笔杂费）。</td></tr>
+    <tr><td>服务</td><td><code>BIND_ADDR=127.0.0.1:18090</code>；包内 <code>web/</code> 由本机静态服务托管在 <code>127.0.0.1:18088</code>，<code>/api/*</code> 反代到 18090（浏览器同源，Cookie/CSRF 正常）。</td></tr>
+    <tr><td>浏览器</td><td>Chromium Headless（Playwright）149；1440×900 与 1024×768，DPR 1；截图均为真实渲染，未改代码、未部署。</td></tr>
+    <tr><td>数据准备</td><td>为覆盖三态，用接口在三个仓各建 1 张盘点单；<b>审核通过与驳回全部在界面上操作</b>（通过 1 张、驳回 1 张），保留 1 张盘点中用于未盘提示。</td></tr>
+  </table>
+</div>
+
+<h2>二、逐项结论</h2>
+<table>
+  <tr><th style="width:250px">点检项</th><th style="width:96px">结果</th><th>依据</th></tr>
+  <tr>
+    <td>盘点列表：待审核 / 已通过 / 已驳回状态 + 差异列</td>
+    <td><span class="tag part">部分通过</span></td>
+    <td>状态齐全且配色清晰：<b>盘点中</b>（橙）、<b>待审核</b>（蓝）、<b>已审核</b>（绿）、<b>已驳回</b>（红）；审核后「审核」列回填「时间 + 审核人」，KPI「待审核」由 2 变 0。<br><b>但列表没有差异列</b>（列头到「审核、操作」为止，只有「已盘 / 明细」计数），差异只在详情里。</td>
+  </tr>
+  <tr>
+    <td>审核详情：账面 / 实盘 / 差异</td>
+    <td><span class="tag part">部分通过</span></td>
+    <td>明细区有 批次号、品名、系统库位、实盘库位、<b>账面箱数、实盘箱数、差异箱数、账面体积、实盘体积</b>，差异箱数红色（-3 / +2）。<br><b>第 11 列「差异体积」在 1440 下位于弹窗右界外</b>（列 1264–1364px，弹窗右界 1260px），需横向滚动才出现，且表格无可见滚动条提示。</td>
+  </tr>
+  <tr>
+    <td>审核通过后调账前后</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>确认弹窗写明「审核通过将按差异调整批次余量与库位占用，并写入调账流水」，原因选填；通过后 toast「已审核通过，库存已按差异调整」，详情出现「调账流水」：箱数 <code>40 → 37</code>、体积 <code>8.000 → 7.200</code>、重量 <code>4.800 → 4.320</code>，附原因、操作人、时间；状态变已审核，审核人/时间/意见回填。</td>
+  </tr>
+  <tr>
+    <td>驳回填写原因</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>弹窗提示「驳回必须填写原因，库存与库位不会变动。」；空原因点驳回，内联红字「请填写驳回原因」并停在弹窗；填原因后成功，列表变已驳回，详情「审核意见」回显原因，且无调账流水（符合预期）。</td>
+  </tr>
+  <tr>
+    <td>未盘项提交的错误提示</td>
+    <td><span class="tag ok">通过</span></td>
+    <td>盘点中单据点「提交盘点」，弹出「存在未盘项 / 还有 1 项未盘：IN-20261219-0004。未盘项不会调账，确认按账面保留并提交？」，按钮「继续盘点 / 确认提交」，明确列出批次号，未盘项不会被静默提交。</td>
+  </tr>
+  <tr>
+    <td>入库单列表与详情（批次、杂费合计、未挂单历史）</td>
+    <td><span class="tag no">不通过</span></td>
+    <td>侧栏无「入库单」入口；<code>/inbound</code> 只有「新建入库」三步向导 + 只读的「最近入库批次」表（批次号/客户/品名/仓库库位/柜号/箱数/体积/重量/状态/入库日期），<b>无行操作、无详情、无杂费合计、无未挂单历史</b>；全站文案不含「挂单」，前端也未调用入库单接口（仅有 <code>/api/v1/inbound</code> 建单与 <code>/api/v1/batches</code>）。对账页只有客户维度「杂费合计」和批次账单展开，不能替代。</td>
+  </tr>
+  <tr>
+    <td>1440 满宽 / 1024 可滚动</td>
+    <td><span class="tag no">不通过</span></td>
+    <td>1440：列表满宽正常；<b>详情弹窗固定 1080px</b>，比内容窄，末尾列需横滚（见上）。<br>1024：列表可横向滚动（<code>el-scrollbar</code> 1180 / 910，滚动后露出提交时间与审核列）✓；<b>但详情弹窗宽 1080、左对齐 0，右侧 56px 出视口</b>，关闭按钮在 1018–1066、页脚「关闭」1008–1060，而「驳回 / 审核通过并调账」更靠右，<b>1024 下审核按钮完全点不到</b>；页面本身不可横向滚动（docScrollWidth = 1024）。</td>
+  </tr>
+</table>
+
+<h2>三、阻断项</h2>
+
+<div class="finding card">
+  <h3><span class="tag p1">P1-1</span> 入库单列表与详情未实现</h3>
+  <p>需求要「入库单列表与详情能看批次、杂费合计与未挂单历史」，0.11.0 的 Web 端没有这个界面：入库页只有建单向导和一张只读的最近批次表，批次不能点开，也没有杂费合计与未挂单历史。后端 <code>inbound_orders</code> 能力没有接到 UI 上。</p>
+  <figure><img src="screenshots/admin-0.11.0/annotated/ann-04-inbound-no-list.png" alt="入库页无入库单列表"><figcaption>1440 入库页：上部三步向导，下部「最近入库批次」共 5 条，无操作列、无杂费合计、无未挂单历史。</figcaption></figure>
+</div>
+
+<div class="finding card">
+  <h3><span class="tag p1">P1-2</span> 1024 下盘点详情弹窗溢出，审核按钮不可达</h3>
+  <p>弹窗固定 <code>width: 1080</code> 且不随视口收缩：1024 视口下占 0–1080，右侧 56px 在视口外；关闭按钮 <code>1018–1066</code> 只有 6px 可见，页脚「关闭」<code>1008–1060</code> 被切，右侧的「驳回」「审核通过并调账」完全在视口外。页面 <code>docScrollWidth = 1024</code>，无法横向滚动补偿，等于 1024 分辨率下无法审核。</p>
+  <figure><img src="screenshots/admin-0.11.0/annotated/ann-03-dialog-1024.png" alt="1024 详情弹窗溢出"><figcaption>1024×768：详情弹窗右侧与底部按钮出界，实盘体积列被截、差异体积完全不可见。</figcaption></figure>
+  <p class="small">修法：<code>.el-dialog</code> 改为 <code>width: min(1080px, calc(100vw - 32px))</code>，或 1024 断点下降级为全屏抽屉；明细表保持内部横向滚动。</p>
+</div>
+
+<div class="finding card">
+  <h3><span class="tag p1">P1-3</span> 盘点列表没有差异列</h3>
+  <p>列表列头为：盘点单号 / 仓库 / 状态 / 已盘 · 明细 / 备注 / 锁定时间 / 提交时间 / 审核 / 操作，<b>没有差异箱数或差异体积</b>。盘点审核的核心判断就是「这单差异多大」，现在必须逐单点开详情才能看到。</p>
+  <figure><img src="screenshots/admin-0.11.0/annotated/ann-01-list-no-diff-column.png" alt="列表无差异列"><figcaption>1440 列表表头：到「审核 / 操作」为止，无差异列。</figcaption></figure>
+  <p class="small">建议：在「已盘 / 明细」后加「差异（箱数 / 体积）」列，如 <code>-3 箱 / -0.800 m³</code>，盘盈绿色、盘亏红色、无差异灰色「—」。</p>
+</div>
+
+<h2>四、P2 与体验问题</h2>
+<table>
+  <tr><th style="width:220px">项目</th><th>说明</th></tr>
+  <tr><td>状态用词「已审核」≠「已通过」</td><td>列表、详情、KPI 统一写「已审核」。若 PRD/验收口径是「已通过」，需统一文案，否则按通过与驳回答辩时会出现两套叫法。</td></tr>
+  <tr><td>1440 详情固定 1080 宽</td><td>在 1440 满宽下弹窗只占 75%，明细第 11 列「差异体积」与调账流水「时间」列都在右界外或截断；表格虽然有横向滚动，但没有可见滚动条，容易被当成「没有这一列」。建议弹窗随视口加宽到 1280+，或把差异体积并进「差异」合并列。</td></tr>
+  <tr><td>调账流水「时间」被截</td><td>1440 下显示为 <code>2026-12-21 09:1…</code>，同一行「原因」也以省略号结尾；审核留痕需要完整可读，建议该表也做宽度自适应或时间只显示 <code>MM-DD HH:mm</code>。</td></tr>
+  <tr><td>1024 列表滚动条不可见</td><td>横向滚动可用（滚动后「提交时间 / 审核」完整出现），但滚动条是 overlay 隐藏样式，无任何「可左右滑动」提示；1024 现场设备大概率是鼠标，发现成本高。</td></tr>
+  <tr><td>列表「审核」列两行换行</td><td>时间 + 审核人挤成两行（<code>2026-12-21 09:10:42 · admin</code>），1024 下更挤；建议只显示日期时间，人名放 tooltip 或详情。</td></tr>
+  <tr><td>未盘行显示 0 差异</td><td>未盘行「实盘箱数 / 实盘体积」为灰底占位，但「差异箱数」显示 0，视觉上与「已盘且无差异」接近；建议未盘行差异列显示「—」。</td></tr>
+  <tr><td>提交入口只在详情内</td><td>盘点中单据的操作列只有「详情 / 作废」，「提交盘点」在详情弹窗里；现场管理员容易找不到，建议列表操作列直接给「提交」。</td></tr>
+</table>
+
+<h2>五、截图索引</h2>
+<table>
+  <tr><th style="width:46px">#</th><th style="width:310px">文件</th><th style="width:100px">尺寸</th><th>内容 / 用途</th></tr>
+  <tr><td>1</td><td>01-1440-stocktake-list.png</td><td>1440×900</td><td>盘点列表初态：KPI 盘点单 3 / 盘点中 1 / 待审核 2；状态 盘点中 + 待审核 ×2；<b>无差异列</b></td></tr>
+  <tr><td>2</td><td>02-1440-stocktake-detail-0001.png</td><td>1440×900</td><td>待审核详情：已盘 1 / 明细 2 · 未盘 1；账面 40 / 实盘 37 / 差异 -3；体积 8.000 / 7.200</td></tr>
+  <tr><td>3</td><td>03-1440-approve-prompt.png</td><td>1440×900</td><td>审核通过确认：调账说明 + 原因选填（占位「留空按盘盈/盘亏自动生成」）</td></tr>
+  <tr><td>4</td><td>04-1440-after-approve.png</td><td>1440×900</td><td>通过后：toast「已审核通过，库存已按差异调整」+ 调账流水 40→37 / 8.000→7.200 / 4.800→4.320</td></tr>
+  <tr><td>5</td><td>05-1440-approved-detail-scrolled.png</td><td>1440×900</td><td>明细表横向滚动后露出第 11 列「差异体积 0.500」，证明该列默认在弹窗外</td></tr>
+  <tr><td>6</td><td>06-1440-reject-prompt.png</td><td>1440×900</td><td>驳回弹窗：必填原因提示</td></tr>
+  <tr><td>7</td><td>07-1440-reject-required-error.png</td><td>1440×900</td><td>空原因提交：内联红字「请填写驳回原因」，弹窗不关闭</td></tr>
+  <tr><td>8</td><td>08-1440-list-after-review.png</td><td>1440×900</td><td>三态同屏：盘点中 / 已驳回 / 已审核，审核列回填时间 + admin，待审核 KPI 归 0</td></tr>
+  <tr><td>9</td><td>09-1440-rejected-detail.png</td><td>1440×900</td><td>已驳回详情：审核意见回显驳回原因，无调账流水</td></tr>
+  <tr><td>10</td><td>10-1440-submit-uncounted-warning.png</td><td>1440×900</td><td>未盘项提交提示：列出 IN-20261219-0004，按钮「继续盘点 / 确认提交」</td></tr>
+  <tr><td>11</td><td>11-1440-inbound-page.png</td><td>1440×900</td><td>入库页：三步向导 + 最近入库批次（只读），<b>无入库单列表/详情</b></td></tr>
+  <tr><td>12</td><td>12-1440-recon.png</td><td>1440×900</td><td>对账与杂费：客户维度「杂费合计」、批次 / 出库单、批次账单展开；无未挂单历史</td></tr>
+  <tr><td>13</td><td>13-1024-stocktake-list.png</td><td>1024×768</td><td>1024 列表：右侧「提交时间 / 审核」被截，操作列吸附</td></tr>
+  <tr><td>14</td><td>13b-1024-stocktake-list-scrolled.png</td><td>1024×768</td><td>1024 列表横向滚动后：提交时间、审核列完整可见 → 列表可滚动</td></tr>
+  <tr><td>15</td><td>14-1024-stocktake-detail.png</td><td>1024×768</td><td>1024 详情：弹窗 0–1080 超出视口，右侧列与底部审核按钮不可见</td></tr>
+  <tr><td>16</td><td>15-1024-inbound.png</td><td>1024×768</td><td>1024 入库页：最近批次表右侧列被截（可横滚），仍无入库单入口</td></tr>
+</table>
+
+<h2>六、结论</h2>
+<div class="card">
+  <p><b>不通过。</b>盘点审核主链路是通的：三态齐全、详情能看到账面/实盘/差异、通过后调账流水前后可查、驳回必须填原因、未盘提交有明确二次确认，这些都能在界面上完整走一遍。</p>
+  <p>阻断三点：</p>
+  <ul>
+    <li><b>P1-1</b> 入库单列表与详情整项未实现（无入口、无详情、无杂费合计、无未挂单历史）。</li>
+    <li><b>P1-2</b> 1024 下盘点详情弹窗 1080px 溢出视口，审核/驳回按钮与关闭按钮不可达。</li>
+    <li><b>P1-3</b> 盘点列表缺差异列，审核前无法一眼看差异。</li>
+  </ul>
+  <p><b>建议顺序：</b>先修 P1-2（改弹窗宽度一行样式，影响面最小、直接决定 1024 能不能审核），再补 P1-3（加差异列），P1-1 需要产品确认「入库单」是否本轮交付范围——若按需求验收，必须补页面；若不交付，请在 PRD 与验收清单中显式移除该条。</p>
+</div>
+
+<p class="small">说明：临时库、服务与浏览器进程仅用于本次走查，未写入仓库、未改任何代码、未部署；包与库均为 <code>/tmp</code> 临时目录。P2 中的「已审核 / 已通过」用词需要产品确认最终口径。</p>
+
+</div>
+</body>
+</html>
