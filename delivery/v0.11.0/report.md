@@ -1,0 +1,165 @@
+# 后台 0.11.0 交付说明（入库单 / 库位持有 / 盘点差异审核）
+
+- 分支：`feat/inbound-order-slot-holdings-stocktake-review`（基线 `origin/main 9ef327b`，未合并 main、未部署）
+- 设计说明（先行提交）：[2026-12-21-入库单-库位持有-盘点审核设计说明.md](../../docs/2026-12-21-入库单-库位持有-盘点审核设计说明.md)
+- 服务端包：`huarong-admin-v0.11.0-linux-amd64.tar.gz`，4,048,933 字节
+  sha256 `f504ed745815b90f9dc669a7056da2761efb73077bf35b56e55ecd783b2b860c`
+- 结构：`./bin/huarong-admin-server`（5,074,224）、`./bin/seed`（2,889,712）、`./web/`（32 文件，1.8M）、`./VERSION`（`0.11.0`）
+- 静态自检：`ldd bin/huarong-admin-server` → `statically linked`。
+
+## 本版变更
+
+### 1. 入库单实体
+
+- 新增迁移 `0010_inbound_orders.sql`（纯增量，旧二进制可忽略）：
+  `biz_inbound_order`、`biz_batch.inbound_id`、`biz_fee.inbound_id`、
+  回填清单 `biz_fee_backfill_log`。
+- `POST /api/v1/inbound` 支持可选 `inboundId`（挂到已有入库单，一单多批次）；不传则本批新建一张
+  `RK-yyyyMMdd-####` 入库单。`fees[]` 与批次、库位分摊、入库单在同一事务内写入，任一失败整单回滚。
+- 新增 `GET /api/v1/inbound-orders`（分页，含 `batchCount / boxes / volumeCbm / feeCount / feeTotal`）
+  与 `GET /api/v1/inbound-orders/{id}`（单头 + `batches[]` + `fees[]`），权限 `record:view`。
+- `GET /api/v1/inbound`（批次列表）新增 `inboundId` 字段，便于回溯所属入库单。
+
+### 2. 精确库位持有
+
+- 新增 `GET /api/v1/slots/holdings?warehouseId=&slotId=&pending=`（权限 `slot:view`），
+  直接读 `biz_batch_slot.remaining_*`：出库按 confirmed 扣减、作废回补都在该表完成，不再从 `/stock` 反推。
+- 返回 `{ warehouseId, items[], totals{boxes, volumeCbm, weightTon, batches} }`；
+  `slotId IS NULL` 的待定库存以 `slotCode='待定'` 返回并排在末尾。
+
+### 3. 盘点差异审核 / 调账
+
+- 新增迁移 `0011_stocktake_review.sql`：
+  状态枚举收敛为 `locked / submitted / approved / rejected / void`（`finished → submitted`）；
+  补 `submitted_at / reviewed_at / reviewed_by / review_note`；明细补 `counted`；新增调账流水 `biz_stock_adjustment`。
+  SQLite 不能改 CHECK 且明细外键引用盘点单，沿用 0009 的 `writable_schema` 就地替换建表语句。
+- 接口：`POST /stocktakes/{id}/submit`（提交实盘，`{items, confirmUncounted}`）、
+  `/approve`（审核通过并调账）、`/reject`（驳回，必填原因）、`/void`（仅 locked/submitted）；`/finish` 移除。
+- 提交只落差异、不改库存，并解除仓库锁定；**部分提交** 存在未盘项且未 `confirmUncounted=true` 时返回 400，
+  列出未盘批次号，绝不静默按账面通过。未盘行 `counted=0`，审核时跳过。
+- 审核通过按差异调账（复刻设计说明 §8）：盘亏复用 `alloc::deduct` 按多库位剩余量比例扣减；
+  盘盈计入账面库位（无账面库位时计入实盘库位，两者皆无只调批次总量）；调整后夹在 `[0, 原始入库量]`；
+  重量按体积差占原体积比例折算（体积为 0 时退化为箱数比例）；逐行写 `biz_stock_adjustment`
+  （调整前后箱数/体积/重量、原因、盘点单号、操作人）。驳回只改状态，不动任何数据。
+- 权限：新增 `stocktake:write`（clerk + admin）与 `stocktake:review`（仅 admin）。
+  修正越权：此前盘点全部写接口映射到 `stocktake:view`，clerk 仅凭只读权限即可创建/完成盘点；
+  现在创建/提交要 `stocktake:write`，审核/驳回/作废要 `stocktake:review`，未登记路由仍是默认拒绝。
+
+### 4. 后台与 App
+
+- 后台「盘点记录」：状态徽标（盘点中/待审核/已审核/已驳回/已作废）+ 待审核 KPI + 状态筛选；
+  详情展示已盘/未盘、审核信息与调账流水；锁定期可逐项勾「已盘」录实盘数并提交
+  （有未盘项时二次确认并列出批次号）；待审核单仅管理员可见「审核通过并调账 / 驳回」。
+- App 库位页改用 `/slots/holdings`：卡片展示每个库位的持有批次、客户、唛头、在库箱数/体积、入库日期，
+  待定库位单独成卡；删除从 `/stock` 反推的 `slotHolders()`。
+- App 盘点：实盘数默认为空（= 未盘），点「正常」带入账面数；提交只带已录入项，
+  有未盘项时弹确认框列出批次号；成功页文案改为「待管理员审核，审核通过后才调整库存」。
+
+## 迁移演练
+
+真实文件库演练（`sqlite3` 建 0001–0009 旧库 → 灌历史批次/杂费/已完盘点 → 执行 0010、0011）：
+
+```
+== 迁移前 ==
+batch=1 fee=3 stocktake=1 item=1
+-- applied 0010_inbound_orders.sql
+-- applied 0011_stocktake_review.sql
+
+== 入库单 ==
+(1, 'RK-IN-OLD-0001', 'confirmed', 'legacy', '历史批次回填')
+== 批次回填 ==
+('IN-OLD-0001', 1, 10, 10)
+== 杂费回填 ==
+('FY-OLD-0001', 'in', 'IN-OLD-0001', 1)
+('FY-OLD-0002', 'in', 'IN-OLD-9999', None)      ← 匹配不上，inbound_id 留空
+('FY-OLD-0003', 'out', 'IN-OLD-0001', None)     ← 出库杂费不参与回填
+== 回填清单 ==
+('0010', 1, 'IN-OLD-0001', 'matched', '')
+('0010', 2, 'IN-OLD-9999', 'unmatched', 'ref_no 未匹配到批次，inbound_id 留空')
+== 未命中清单 ==
+('IN-OLD-9999',)
+== 盘点状态映射 ==
+('PD-OLD-0001', 'submitted', '2026-01-03', '')
+(1, 1, 10, 9, -1, 1)                            ← finished → submitted，明细 counted=1
+== 新状态可写入 ==
+PD-OLD-0001 -> approved                        ← CHECK 已就地替换
+== 数据未丢 ==
+batch=1 fee=3 stocktake=1 item=1
+```
+
+未命中清单导出 SQL：
+
+```sql
+SELECT * FROM biz_fee_backfill_log WHERE migration = '0010' AND result = 'unmatched';
+```
+
+同一演练也固化为集成测试 `tests/v011_review.rs::migration_0010_0011_backfill_and_map_legacy_data`。
+
+## 测试
+
+`cargo test --offline`：**103 项全绿**（基线 97 + 新增 6）。
+新增 `tests/v011_review.rs` 6 项：
+
+| 用例 | 覆盖 |
+|---|---|
+| `inbound_order_groups_batches_and_fees` | 随单 fees 挂单、一单多批次、列表/详情合计、跨单校验 404 |
+| `slot_holdings_follow_confirmed_outbound_and_pending` | 多库位持有、出库扣减、作废回补、待定库位单列 |
+| `stocktake_partial_submit_requires_confirmation_and_review_adjusts_stock` | 未确认 400 且列批次号、确认提交、clerk 审核 403、admin 审核调账与流水、未盘行不调账、已审核不可作废 |
+| `stocktake_approve_books_surplus_within_original_volume` | 盘盈计入库位、夹在原始入库量内、原因自动生成 |
+| `stocktake_reject_only_changes_status` | 驳回必填原因、只改状态、无流水 |
+| `migration_0010_0011_backfill_and_map_legacy_data` | 0010/0011 迁移演练 |
+
+同步改造的既有用例：`business.rs::stocktake_lock_blocks_movement`、
+`multi_slot.rs::stocktake_submit_does_not_write_back_stock_and_clerk_cannot_approve`（原 `/finish` 口径）。
+
+构建：
+
+- `cargo build --release --offline --target x86_64-unknown-linux-musl`：成功（静态链接）。
+- `cd admin-web && npm ci && npm run build`：`vue-tsc --noEmit` 通过，`vite build` 成功。
+- **App 未构建**：本沙箱无 JDK 与 Android SDK，`./gradlew assembleDebug` 无法执行；
+  Kotlin/Compose 侧只做了源码与接口契约对齐（`SlotHolding`、`SubmitStocktakeRequest`、`counted` 等），
+  需在有 JDK 17 + Android SDK 34 的环境补构建与真机回归。
+
+## 冒烟（release 二进制 + 迁移库）
+
+```
+GET  /health                                   200 {"status":"ok"}
+GET  /api/v1/inbound-orders?warehouseId=1      200 回填单 RK-IN-OLD-0001 legacy 1 批次 10 箱 杂费 1 合计 120
+POST /api/v1/inbound (fees 2 条)               201 inboundId=2, RK-20261221-0001
+POST /api/v1/inbound (同 inboundId)            201 一单两批次
+GET  /api/v1/inbound-orders/2                  200 批次 2 / 箱 7 / 方 8 / 杂费 2 / 合计 110，fees.inboundId=2
+GET  /api/v1/slots/holdings?warehouseId=1      200 3 批 / 17 箱 / 20 方 / 7 吨
+POST /api/v1/stocktakes                        201 PD-20261221-0001 明细 3 未盘 3
+POST /api/v1/stocktakes/1/submit（未确认）      400 还有 2 项未盘（IN-20261221-0001、IN-20261221-0002）…
+POST /api/v1/stocktakes/1/submit（确认）        200 submitted 已盘 1 未盘 2
+GET  /api/v1/slots/holdings                    200 库存未变 17 箱（审核前不调账）
+POST /api/v1/stocktakes/1/approve              200 approved，流水 IN-OLD-0001 W9-01 10→9 / 12→11
+GET  /api/v1/slots/holdings                    200 16 箱 / 19 方 / 6.75 吨
+POST /api/v1/stocktakes/1/void                 409 已审核不可作废
+```
+
+## 启动
+
+```
+DATABASE_URL=sqlite:///var/lib/huarong/admin.db ADMIN_PASSWORD=<初始管理员密码> ./bin/seed
+BIND_ADDR=0.0.0.0:8080 DATABASE_URL=sqlite:///var/lib/huarong/admin.db ./bin/huarong-admin-server
+./web 由反向代理静态托管（构建产物，接口同源）
+```
+
+迁移在服务启动时由 sqlx 自动执行（0010、0011）。
+
+## 回滚
+
+1. 停服，备份 `data/huarong.db` 及 `-wal/-shm`（或 `sqlite3 .backup`）。
+2. **仅上了 0010**：旧二进制可直接启动（新增表与可空列对旧代码透明），只回退二进制即可。
+3. **上了 0011**：旧二进制写入 `finished` 会违反新 CHECK，必须
+   「停服 → 恢复迁移前数据库备份 → 回退旧二进制」；不提供向下迁移，
+   避免把已审核的调账反向冲销（调账流水保留在备份中）。
+4. 前端回退到 0.10.x 的 `web/` 即可，无接口破坏性变更（`/stocktakes/{id}/finish` 已移除，
+   旧前端若仍调用需一并回退）。
+
+## 缺口与遗留
+
+- App 未构建、未出 APK（无 JDK / Android SDK）；App 侧尚未做管理员审核入口（按设计说明属范围外）。
+- 提交后即解锁仓库，审核按提交时的差异增量叠加；「审核前持续锁仓」需另行确认后实现。
+- 入库单独立开单 UI、库位搬迁/移库、审核后撤销调账均不在本版范围。
