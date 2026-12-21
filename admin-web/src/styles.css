@@ -1458,6 +1458,19 @@ code {
   color: var(--ink-2);
 }
 
+/* 宽弹窗（盘点/入库单详情）：宽度随视口收敛，内容区内部滚动，关闭与底部按钮始终在视口内 */
+.wide-dialog .el-dialog__body {
+  max-height: calc(100vh - 210px);
+  overflow-y: auto;
+}
+
+.wide-dialog .el-dialog__footer {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  border-top: 1px solid var(--line-soft);
+}
+
 .el-dialog__footer {
   padding: 12px 20px 16px;
   border-top: 1px solid var(--line-soft);

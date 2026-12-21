@@ -284,6 +284,8 @@ async fn inbound_order_groups_batches_and_fees() {
     assert_eq!(order["feeCount"], 2);
     assert_eq!(order["feeTotal"], 200.0);
     assert_eq!(order["boxes"], 10);
+    // 随单杂费都已挂单，未挂单数应为 0。
+    assert_eq!(order["unlinkedFeeCount"], 0);
     assert!(order["inboundNo"].as_str().unwrap_or_default().starts_with("RK-"));
 
     // 同一入库单再收一个批次。
@@ -521,6 +523,9 @@ async fn stocktake_partial_submit_requires_confirmation_and_review_adjusts_stock
         .await;
     assert_eq!(status, StatusCode::OK, "{pending}");
     assert_eq!(pending["total"], 1, "{pending}");
+    // 列表直接带已盘差异汇总（实盘 - 账面），审核前就能看到差多少。
+    assert_eq!(pending["items"][0]["diffBoxes"], -2, "{pending}");
+    assert_eq!(pending["items"][0]["diffCbm"], -2.0, "{pending}");
     let (_, approved_list) = ctx
         .get(&admin, "/api/v1/stocktakes?status=approved")
         .await;

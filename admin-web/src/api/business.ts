@@ -305,6 +305,8 @@ export interface Batch {
   remainingBoxes: number
   remainingCbm: number
   remainingWeightTon: number
+  /** 所属入库单；历史批次可能为空。 */
+  inboundId?: number | null
   status: string
   slotOver: number
   inboundAt: string
@@ -471,7 +473,7 @@ export interface Stocktake {
   stocktakeNo: string
   warehouseId: number
   warehouseName: string
-  /** locked 盘点中 / submitted 待审核 / approved 已审核 / rejected 已驳回 / void 已作废 */
+  /** locked 盘点中 / submitted 待审核 / approved 已通过 / rejected 已驳回 / void 已作废 */
   status: string
   note: string
   lockedAt: string
@@ -484,6 +486,9 @@ export interface Stocktake {
   itemCount: number
   countedCount: number
   uncountedCount: number
+  /** 已盘明细的差异合计（实盘 - 账面）；列表直接展示差多少。 */
+  diffBoxes: number
+  diffCbm: number
 }
 
 export interface StocktakeItem {
@@ -610,6 +615,8 @@ export interface InboundOrder {
   volumeCbm: number
   feeCount: number
   feeTotal: number
+  /** 引用本单批次但未挂到本单的入库杂费条数。 */
+  unlinkedFeeCount: number
 }
 
 export interface InboundOrderFee {

@@ -932,6 +932,8 @@ pub struct InboundOrder {
     pub volume_cbm: f64,
     pub fee_count: i64,
     pub fee_total: f64,
+    /// 引用了本单批次、但未挂到本单的入库杂费条数（历史回填未匹配或后补杂费）。
+    pub unlinked_fee_count: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
@@ -980,7 +982,10 @@ const INBOUND_ORDER_SELECT: &str = "SELECT o.id, o.inbound_no, o.customer_id, \
         AS REAL) AS volume_cbm, \
      (SELECT COUNT(*) FROM biz_fee f WHERE f.inbound_id = o.id) AS fee_count, \
      CAST((SELECT COALESCE(SUM(f.amount), 0.0) FROM biz_fee f WHERE f.inbound_id = o.id) \
-        AS REAL) AS fee_total \
+        AS REAL) AS fee_total, \
+     (SELECT COUNT(*) FROM biz_fee f WHERE f.inbound_id IS NULL AND f.category = 'in' \
+        AND f.ref_no IN (SELECT b2.batch_no FROM biz_batch b2 WHERE b2.inbound_id = o.id)) \
+        AS unlinked_fee_count \
      FROM biz_inbound_order o \
      JOIN biz_customer c ON c.id = o.customer_id \
      JOIN biz_warehouse w ON w.id = o.warehouse_id";

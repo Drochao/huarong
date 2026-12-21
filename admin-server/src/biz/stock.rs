@@ -327,6 +327,9 @@ pub struct Stocktake {
     pub item_count: i64,
     pub counted_count: i64,
     pub uncounted_count: i64,
+    /// 已盘明细的差异合计（实盘 - 账面），未盘行不计。
+    pub diff_boxes: i64,
+    pub diff_cbm: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
@@ -455,7 +458,11 @@ const STOCKTAKE_SELECT: &str = "SELECT t.id, t.stocktake_no, t.warehouse_id, \
      (SELECT COUNT(*) FROM biz_stocktake_item i WHERE i.stocktake_id = t.id AND i.counted = 1) \
         AS counted_count, \
      (SELECT COUNT(*) FROM biz_stocktake_item i WHERE i.stocktake_id = t.id AND i.counted = 0) \
-        AS uncounted_count \
+        AS uncounted_count, \
+     (SELECT COALESCE(SUM(i.diff_boxes), 0) FROM biz_stocktake_item i \
+        WHERE i.stocktake_id = t.id AND i.counted = 1) AS diff_boxes, \
+     CAST((SELECT COALESCE(SUM(i.diff_cbm), 0.0) FROM biz_stocktake_item i \
+        WHERE i.stocktake_id = t.id AND i.counted = 1) AS REAL) AS diff_cbm \
      FROM biz_stocktake t JOIN biz_warehouse w ON w.id = t.warehouse_id";
 
 pub async fn list_stocktakes(

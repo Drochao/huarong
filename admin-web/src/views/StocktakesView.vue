@@ -36,7 +36,7 @@
       <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 140px" @change="onSearch">
         <el-option label="盘点中" value="locked" />
         <el-option label="待审核" value="submitted" />
-        <el-option label="已审核" value="approved" />
+        <el-option label="已通过" value="approved" />
         <el-option label="已驳回" value="rejected" />
         <el-option label="已作废" value="void" />
       </el-select>
@@ -85,6 +85,22 @@
               <span class="mono">{{ row.countedCount }} / {{ row.itemCount }}</span>
             </template>
           </el-table-column>
+          <el-table-column label="差异箱数" width="100" align="right">
+            <template #default="{ row }">
+              <span v-if="row.countedCount > 0" :class="diffClass(row.diffBoxes)">
+                {{ signed(row.diffBoxes) }}
+              </span>
+              <span v-else class="hint">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="差异体积" width="110" align="right">
+            <template #default="{ row }">
+              <span v-if="row.countedCount > 0" :class="diffClass(row.diffCbm)">
+                {{ signedMeasure(row.diffCbm) }}
+              </span>
+              <span v-else class="hint">—</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip />
           <el-table-column label="锁定时间" width="150" class-name="mono nowrap">
             <template #default="{ row }">
@@ -123,6 +139,7 @@
           </template>
           </el-table>
         </div>
+        <div class="scroll-hint">表格较宽，可左右滑动查看「差异箱数 / 差异体积 / 审核 / 操作」列</div>
 
         <div class="pager">
           <el-pagination
@@ -174,7 +191,13 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" title="盘点详情" width="1080px" top="5vh">
+    <el-dialog
+      v-model="detailVisible"
+      title="盘点详情"
+      class="wide-dialog"
+      width="min(1080px, calc(100vw - 32px))"
+      top="4vh"
+    >
       <div v-if="detailLoading" v-loading="true" style="height: 180px" />
       <template v-else-if="detail">
         <el-descriptions :column="4" border size="small" class="page-alert">
@@ -210,7 +233,8 @@
           </el-button>
         </div>
 
-        <el-table :data="detailItems" class="detail-table" size="small" max-height="360">
+        <div class="dialog-hint">明细表较宽，可左右滑动查看右侧列</div>
+        <el-table :data="detailItems" class="detail-table" size="small" max-height="360" scrollbar-always-on>
           <el-table-column v-if="detail.status === 'locked'" label="已盘" width="64" align="center">
             <template #default="{ row }">
               <el-checkbox v-model="row.checked" @change="onCheckChange(row)" />
@@ -291,7 +315,7 @@
             <h3>调账流水</h3>
             <span class="hint">审核通过时写入，记录调整前后与操作人</span>
           </div>
-          <el-table :data="detail.adjustments" class="detail-table" size="small" max-height="240">
+          <el-table :data="detail.adjustments" class="detail-table" size="small" max-height="240" scrollbar-always-on>
             <el-table-column label="批次号" width="160">
               <template #default="{ row }">
                 <span class="mono">{{ row.batchNo }}</span>
@@ -308,14 +332,14 @@
                 {{ measure(row.beforeCbm) }} → <b>{{ measure(row.afterCbm) }}</b>
               </template>
             </el-table-column>
-            <el-table-column label="重量 调整前→后" width="160" align="right">
+            <el-table-column label="重量 调整前→后" width="150" align="right">
               <template #default="{ row }">
                 {{ measure(row.beforeWeightTon) }} → <b>{{ measure(row.afterWeightTon) }}</b>
               </template>
             </el-table-column>
             <el-table-column prop="reason" label="原因" min-width="150" show-overflow-tooltip />
             <el-table-column prop="operator" label="操作人" width="100" />
-            <el-table-column label="时间" width="150">
+            <el-table-column label="调账时间" width="168">
               <template #default="{ row }">
                 <span class="mono">{{ dateTime(row.createdAt) }}</span>
               </template>
@@ -405,7 +429,7 @@ const rejecting = ref(false)
 const STATUS_LABELS: Record<string, string> = {
   locked: '盘点中',
   submitted: '待审核',
-  approved: '已审核',
+  approved: '已通过',
   rejected: '已驳回',
   // 兼容 0011 之前的历史数据
   finished: '待审核',
@@ -438,6 +462,16 @@ function canVoid(status: string): boolean {
 
 function diffClass(value: number): string {
   return Math.abs(value) < 0.001 ? '' : 'diff-text'
+}
+
+/** 差异带符号展示，正数补「+」便于一眼看出盘盈。 */
+function signed(value: number): string {
+  return value > 0 ? `+${value}` : `${value}`
+}
+
+function signedMeasure(value: number): string {
+  const text = measure(value)
+  return value > 0 ? `+${text}` : text
 }
 
 async function load() {
@@ -631,7 +665,7 @@ async function approve() {
   approving.value = true
   try {
     applyDetail(await approveStocktake(detail.value.id, note))
-    ElMessage.success('已审核通过，库存已按差异调整')
+    ElMessage.success('已通过，库存已按差异调整')
     await load()
     await loadPendingTotal()
   } catch (e) {
@@ -697,6 +731,32 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.dialog-hint {
+  display: none;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 1200px) {
+  .dialog-hint {
+    display: block;
+  }
+}
+
+.scroll-hint {
+  display: none;
+  padding: 8px 16px 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 1200px) {
+  .scroll-hint {
+    display: block;
+  }
+}
+
 .diff-text {
   color: var(--danger);
   font-weight: 600;

@@ -132,6 +132,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/inbound', label: '入库', icon: '⇣', crumb: '仓储作业 / 入库登记', permission: 'movement:create' },
   { path: '/outbound', label: '出库', icon: '⇡', crumb: '仓储作业 / 出库登记', permission: 'movement:create' },
   { path: '/records', label: '出入库记录', icon: '⇄', crumb: '全仓 / 全部时间', permission: 'record:view' },
+  { path: '/inbound-orders', label: '入库单', icon: '❐', crumb: '仓储作业 / 入库单归集', permission: 'record:view' },
   { path: '/stocktakes', label: '盘点记录', icon: '☑', crumb: '全仓 / 盘点锁定', permission: 'stocktake:view' },
   { path: '/transfers', label: '转仓单', icon: '⇋', crumb: '全仓 / 仓间转移', permission: 'transfer:view' },
   { path: '/recon', label: '对账与杂费', icon: '¥', crumb: '全仓 / 按月结算', permission: 'recon:view' },
