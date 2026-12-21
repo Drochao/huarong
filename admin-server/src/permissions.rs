@@ -44,6 +44,8 @@ const CLERK_PERMISSIONS: &[&str] = &[
     "mark:write",
     "record:view",
     "record:export",
+    // 仓库端一体机现场要能发起并查看盘点记录，只读权限点同时放开给文员。
+    "stocktake:view",
     "movement:view",
     "movement:create",
     "transfer:view",
@@ -102,12 +104,12 @@ mod tests {
             "transfer:view",
             "transfer:write",
             "salesperson:view",
+            "stocktake:view",
         ] {
             assert!(has_permission("clerk", permission), "clerk missing {permission}");
         }
 
         for permission in [
-            "stocktake:view",
             "salesperson:write",
             "warehouse:view",
             "warehouse:write",

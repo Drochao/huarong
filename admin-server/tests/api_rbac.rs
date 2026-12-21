@@ -295,7 +295,8 @@ async fn clerk_cannot_access_admin_endpoints() {
     assert!(permissions.contains(&"salesperson:view".to_string()));
     assert!(!permissions.contains(&"customer:write".to_string()));
     assert!(!permissions.contains(&"salesperson:write".to_string()));
-    assert!(!permissions.contains(&"stocktake:view".to_string()));
+    // 现场盘点记录对文员开放（原型「盘点」入口），但账号管理仍不可见。
+    assert!(permissions.contains(&"stocktake:view".to_string()));
     assert!(!permissions.contains(&"user:view".to_string()));
 
     let users = ctx

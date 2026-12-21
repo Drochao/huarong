@@ -24,8 +24,12 @@ pub struct StockRow {
     pub product_name: String,
     pub warehouse_id: i64,
     pub warehouse_code: String,
-    pub slot_id: i64,
+    /// 主库位；为空表示库位待定。
+    pub slot_id: Option<i64>,
     pub slot_code: String,
+    /// 全部库位（含「待定」），多库位用「+」拼接。
+    pub slot_codes: String,
+    pub slot_pending: i64,
     pub container_no: String,
     pub mark_no: String,
     pub mark_id: Option<i64>,
@@ -76,7 +80,8 @@ pub struct StockQuery {
 const STOCK_FILTER: &str = "WHERE b.status = 'confirmed' AND b.remaining_boxes > 0 \
      AND b.customer_id = COALESCE(?, b.customer_id) \
      AND b.product_id = COALESCE(?, b.product_id) \
-     AND b.slot_id = COALESCE(?, b.slot_id) \
+     AND (? IS NULL OR EXISTS (SELECT 1 FROM biz_batch_slot bs WHERE bs.batch_id = b.id \
+          AND bs.slot_id = ? AND bs.remaining_boxes > 0)) \
      AND b.warehouse_id = COALESCE(?, b.warehouse_id) \
      AND (b.mark_id = ? OR ? IS NULL) \
      AND (b.salesperson_id = ? OR ? IS NULL) \
@@ -87,6 +92,8 @@ pub async fn list_stock(
     Query(query): Query<StockQuery>,
 ) -> Result<Json<StockResponse>, AppError> {
     let page = query.page.unwrap_or(1).max(1);
+    // 不传分页参数时返回全部（App 首页/出库列表依赖全量），传了才按页截断。
+    let unpaged = query.page.is_none() && query.page_size.is_none();
     let page_size = query.page_size.unwrap_or(20).clamp(1, 100);
     let keyword = query
         .keyword
@@ -104,6 +111,7 @@ pub async fn list_stock(
     .bind(query.customer_id)
     .bind(query.product_id)
     .bind(query.slot_id)
+    .bind(query.slot_id)
     .bind(query.warehouse_id)
     .bind(query.mark_id)
     .bind(query.mark_id)
@@ -117,22 +125,30 @@ pub async fn list_stock(
     .fetch_one(&state.pool)
     .await?;
 
+    let limit = if unpaged { -1 } else { page_size };
+    let offset = if unpaged { 0 } else { (page - 1) * page_size };
     let items = sqlx::query_as::<_, StockRow>(&format!(
         "SELECT b.id, b.batch_no, b.customer_id, c.name AS customer_name, b.product_id, \
          p.name AS product_name, b.warehouse_id, w.code AS warehouse_code, b.slot_id, \
-         s.code AS slot_code, b.container_no, b.mark_no, b.mark_id, b.salesperson_id, \
+         COALESCE(s.code, '') AS slot_code, \
+         COALESCE((SELECT GROUP_CONCAT(COALESCE(ss.code, '待定'), '+') FROM biz_batch_slot bs \
+            LEFT JOIN biz_slot ss ON ss.id = bs.slot_id WHERE bs.batch_id = b.id), '') AS slot_codes, \
+         CAST(EXISTS(SELECT 1 FROM biz_batch_slot bs WHERE bs.batch_id = b.id AND bs.slot_id IS NULL \
+            AND bs.remaining_boxes > 0) AS INTEGER) AS slot_pending, \
+         b.container_no, b.mark_no, b.mark_id, b.salesperson_id, \
          sp.name AS salesperson_name, b.remaining_boxes, b.remaining_cbm, \
          b.remaining_weight_ton, b.unit_price, b.free_days, b.billing_unit, b.inbound_at \
          FROM biz_batch b \
          JOIN biz_customer c ON c.id = b.customer_id \
          JOIN biz_product p ON p.id = b.product_id \
          JOIN biz_warehouse w ON w.id = b.warehouse_id \
-         JOIN biz_slot s ON s.id = b.slot_id \
+         LEFT JOIN biz_slot s ON s.id = b.slot_id \
          LEFT JOIN biz_salesperson sp ON sp.id = b.salesperson_id \
          {STOCK_FILTER} ORDER BY b.id DESC LIMIT ? OFFSET ?"
     ))
     .bind(query.customer_id)
     .bind(query.product_id)
+    .bind(query.slot_id)
     .bind(query.slot_id)
     .bind(query.warehouse_id)
     .bind(query.mark_id)
@@ -144,8 +160,8 @@ pub async fn list_stock(
     .bind(&keyword)
     .bind(&keyword)
     .bind(&keyword)
-    .bind(page_size)
-    .bind((page - 1) * page_size)
+    .bind(limit)
+    .bind(offset)
     .fetch_all(&state.pool)
     .await?;
 
@@ -160,6 +176,7 @@ pub async fn list_stock(
     )
     .bind(query.customer_id)
     .bind(query.product_id)
+    .bind(query.slot_id)
     .bind(query.slot_id)
     .bind(query.warehouse_id)
     .bind(query.mark_id)
@@ -178,7 +195,7 @@ pub async fn list_stock(
         items,
         total,
         page,
-        page_size,
+        page_size: if unpaged && total > 0 { total } else { page_size },
         summary: StockSummary {
             total_boxes: summary_row.0,
             total_cbm: domain::round3(summary_row.1),
@@ -213,6 +230,15 @@ pub struct StocktakeItem {
     pub batch_no: String,
     pub product_name: String,
     pub container_no: String,
+    /// 系统库位，空 = 待定。
+    pub slot_id: Option<i64>,
+    pub slot_code: String,
+    /// 实盘库位（现场核对后填写），空 = 未填。
+    pub actual_slot_id: Option<i64>,
+    pub actual_slot_code: String,
+    /// normal = 相符，diff = 不符。
+    pub result: String,
+    pub note: String,
     pub book_boxes: i64,
     pub actual_boxes: i64,
     pub diff_boxes: i64,
@@ -249,6 +275,11 @@ pub struct StocktakeCount {
     pub batch_id: i64,
     pub actual_boxes: i64,
     pub actual_cbm: Option<f64>,
+    /// 实际库位；不传沿用系统库位。
+    pub actual_slot_id: Option<i64>,
+    /// normal / diff；不传则按实盘与账面是否一致自动判定。
+    pub result: Option<String>,
+    pub note: Option<String>,
 }
 
 const STOCKTAKE_SELECT: &str = "SELECT t.id, t.stocktake_no, t.warehouse_id, w.name AS warehouse_name, \
@@ -329,17 +360,18 @@ pub async fn create_stocktake(
     .fetch_one(&mut *tx)
     .await?;
 
-    let batches: Vec<(i64, i64, f64)> = sqlx::query_as(
-        "SELECT id, remaining_boxes, remaining_cbm FROM biz_batch \
+    let batches: Vec<(i64, i64, f64, Option<i64>)> = sqlx::query_as(
+        "SELECT id, remaining_boxes, remaining_cbm, slot_id FROM biz_batch \
          WHERE warehouse_id = ? AND status = 'confirmed' AND remaining_boxes > 0",
     )
     .bind(payload.warehouse_id)
     .fetch_all(&mut *tx)
     .await?;
-    for (batch_id, boxes, cbm) in batches {
+    for (batch_id, boxes, cbm, slot_id) in batches {
         sqlx::query(
             "INSERT INTO biz_stocktake_item (stocktake_id, batch_id, book_boxes, actual_boxes, \
-             diff_boxes, book_cbm, actual_cbm, diff_cbm) VALUES (?, ?, ?, ?, 0, ?, ?, 0)",
+             diff_boxes, book_cbm, actual_cbm, diff_cbm, slot_id, actual_slot_id, result, note) \
+             VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, 'normal', '')",
         )
         .bind(id)
         .bind(batch_id)
@@ -347,6 +379,8 @@ pub async fn create_stocktake(
         .bind(boxes)
         .bind(cbm)
         .bind(cbm)
+        .bind(slot_id)
+        .bind(slot_id)
         .execute(&mut *tx)
         .await?;
     }
@@ -385,58 +419,65 @@ pub async fn finish_stocktake(
         if count.actual_boxes < 0 {
             return Err(AppError::BadRequest("实盘箱数不能为负".to_string()));
         }
-        let item: Option<(i64, f64, f64, i64)> = sqlx::query_as(
-            "SELECT book_boxes, book_cbm, actual_cbm, batch_id FROM biz_stocktake_item \
+        let item: Option<(i64, f64, f64)> = sqlx::query_as(
+            "SELECT book_boxes, book_cbm, actual_cbm FROM biz_stocktake_item \
              WHERE stocktake_id = ? AND batch_id = ?",
         )
         .bind(id)
         .bind(count.batch_id)
         .fetch_optional(&mut *tx)
         .await?;
-        let (book_boxes, book_cbm, current_actual_cbm, batch_id) =
+        let (book_boxes, book_cbm, current_actual_cbm) =
             item.ok_or_else(|| AppError::BadRequest("盘点明细不含该批次".to_string()))?;
         let actual_cbm = count.actual_cbm.unwrap_or(current_actual_cbm);
         let diff_boxes = count.actual_boxes - book_boxes;
         let diff_cbm = domain::round3(actual_cbm - book_cbm);
+        let result = match count.result.as_deref() {
+            Some("normal") => "normal".to_string(),
+            Some("diff") => "diff".to_string(),
+            Some(_) => {
+                return Err(AppError::BadRequest(
+                    "result 只能是 normal 或 diff".to_string(),
+                ))
+            }
+            None => {
+                if diff_boxes == 0 && diff_cbm.abs() < 0.001 {
+                    "normal".to_string()
+                } else {
+                    "diff".to_string()
+                }
+            }
+        };
+        if let Some(slot_id) = count.actual_slot_id {
+            let slot: Option<(i64,)> = sqlx::query_as(
+                "SELECT warehouse_id FROM biz_slot WHERE id = ? AND warehouse_id = ?",
+            )
+            .bind(slot_id)
+            .bind(detail.stocktake.warehouse_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if slot.is_none() {
+                return Err(AppError::BadRequest("实盘库位不属于该仓库".to_string()));
+            }
+        }
 
+        // PRD §4.7：盘点只落差异记录，不回写批次剩余量与库位占用，差异由办公室线下核实。
         sqlx::query(
             "UPDATE biz_stocktake_item SET actual_boxes = ?, diff_boxes = ?, actual_cbm = ?, \
-             diff_cbm = ? WHERE stocktake_id = ? AND batch_id = ?",
+             diff_cbm = ?, actual_slot_id = COALESCE(?, actual_slot_id), result = ?, note = ? \
+             WHERE stocktake_id = ? AND batch_id = ?",
         )
         .bind(count.actual_boxes)
         .bind(diff_boxes)
         .bind(actual_cbm)
         .bind(diff_cbm)
+        .bind(count.actual_slot_id)
+        .bind(&result)
+        .bind(optional_text(count.note, 128)?)
         .bind(id)
-        .bind(batch_id)
+        .bind(count.batch_id)
         .execute(&mut *tx)
         .await?;
-
-        // 盘盈盘亏直接回写批次与库位占用。
-        let slot_id: Option<i64> =
-            sqlx::query_scalar("SELECT slot_id FROM biz_batch WHERE id = ?")
-                .bind(batch_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        if let Some(slot_id) = slot_id {
-            sqlx::query(
-                "UPDATE biz_batch SET remaining_boxes = ?, remaining_cbm = ?, updated_at = ? \
-                 WHERE id = ?",
-            )
-            .bind(count.actual_boxes.max(0))
-            .bind(actual_cbm.max(0.0))
-            .bind(now())
-            .bind(batch_id)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query(
-                "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm + ?, 3)) WHERE id = ?",
-            )
-            .bind(diff_cbm)
-            .bind(slot_id)
-            .execute(&mut *tx)
-            .await?;
-        }
     }
 
     sqlx::query("UPDATE biz_stocktake SET status = 'finished', finished_at = ? WHERE id = ?")
@@ -474,10 +515,14 @@ async fn fetch_stocktake(state: &AppState, id: i64) -> Result<StocktakeDetail, A
 
     let items = sqlx::query_as::<_, StocktakeItem>(
         "SELECT i.id, i.batch_id, b.batch_no, p.name AS product_name, b.container_no, \
+         i.slot_id, COALESCE(s.code, '') AS slot_code, i.actual_slot_id, \
+         COALESCE(act.code, '') AS actual_slot_code, i.result, i.note, \
          i.book_boxes, i.actual_boxes, i.diff_boxes, i.book_cbm, i.actual_cbm, i.diff_cbm \
          FROM biz_stocktake_item i \
          JOIN biz_batch b ON b.id = i.batch_id \
          JOIN biz_product p ON p.id = b.product_id \
+         LEFT JOIN biz_slot s ON s.id = i.slot_id \
+         LEFT JOIN biz_slot act ON act.id = i.actual_slot_id \
          WHERE i.stocktake_id = ? ORDER BY i.id",
     )
     .bind(id)

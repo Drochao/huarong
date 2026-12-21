@@ -266,6 +266,24 @@ async fn seed_batches(
         .bind(slot_id)
         .execute(pool)
         .await?;
+        // 演示数据同样是「单库位」分摊，保证多库位结构与老数据一致。
+        sqlx::query(
+            "INSERT INTO biz_batch_slot (batch_id, slot_id, boxes, volume_cbm, weight_ton, \
+             remaining_boxes, remaining_cbm, remaining_weight_ton, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(slot_id)
+        .bind(boxes)
+        .bind(cbm)
+        .bind(weight)
+        .bind(boxes)
+        .bind(cbm)
+        .bind(weight)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(pool)
+        .await?;
         batches.push((id, slot_id, *cbm, weight, *boxes, inbound_at));
     }
 
@@ -356,6 +374,20 @@ async fn seed_outbound(
         "UPDATE biz_batch SET remaining_boxes = remaining_boxes - ?, \
          remaining_cbm = ROUND(remaining_cbm - ?, 3), \
          remaining_weight_ton = ROUND(remaining_weight_ton - ?, 3), updated_at = ? WHERE id = ?",
+    )
+    .bind(boxes)
+    .bind(cbm)
+    .bind(weight_out)
+    .bind(&ts)
+    .bind(batch_id)
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        "UPDATE biz_batch_slot SET remaining_boxes = MAX(0, remaining_boxes - ?), \
+         remaining_cbm = MAX(0, ROUND(remaining_cbm - ?, 3)), \
+         remaining_weight_ton = MAX(0, ROUND(remaining_weight_ton - ?, 3)), updated_at = ? \
+         WHERE batch_id = ?",
     )
     .bind(boxes)
     .bind(cbm)

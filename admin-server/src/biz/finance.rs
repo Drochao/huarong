@@ -1193,7 +1193,10 @@ pub async fn settlement_batch(
     let meta = sqlx::query_as::<_, BatchMetaRow>(
         "SELECT b.id AS batch_id, b.batch_no, b.customer_id, c.name AS customer_name, \
          c.alias AS customer_alias, p.name AS product_name, b.container_no, b.mark_no, \
-         w.code AS warehouse_code, w.name AS warehouse_name, s.code AS slot_code, \
+         w.code AS warehouse_code, w.name AS warehouse_name, \
+         COALESCE((SELECT GROUP_CONCAT(COALESCE(ss.code, '待定'), '+') FROM biz_batch_slot bs \
+            LEFT JOIN biz_slot ss ON ss.id = bs.slot_id WHERE bs.batch_id = b.id), \
+            COALESCE(s.code, '')) AS slot_code, \
          COALESCE(r.name, '') AS rate_name, b.billing_unit, \
          CAST(b.unit_price AS REAL) AS unit_price, b.free_days, b.inbound_at, b.status, \
          b.boxes, CAST(b.volume_cbm AS REAL) AS volume_cbm, \
@@ -1202,7 +1205,7 @@ pub async fn settlement_batch(
          FROM biz_batch b JOIN biz_customer c ON c.id = b.customer_id \
          JOIN biz_product p ON p.id = b.product_id \
          JOIN biz_warehouse w ON w.id = b.warehouse_id \
-         JOIN biz_slot s ON s.id = b.slot_id \
+         LEFT JOIN biz_slot s ON s.id = b.slot_id \
          LEFT JOIN biz_customer_rate r ON r.id = b.rate_id \
          WHERE b.id = ?",
     )
@@ -1515,6 +1518,8 @@ pub struct ReportRow {
     pub weight_ton: f64,
     pub amount: f64,
     pub status: String,
+    /// 1 = 补录入库（出库行恒为 0）。
+    pub backfill: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1531,18 +1536,20 @@ pub struct ReportQuery {
     pub kind: Option<String>,
     pub sort: Option<String>,
     pub order: Option<String>,
+    /// 补录筛选：空=全部，yes=只看补录，no=只看正常入库。
+    pub backfill: Option<String>,
 }
 
 const REPORT_UNION: &str = "SELECT 'in' AS type, b.batch_no AS no, b.inbound_at AS date, \
      b.customer_id, c.name AS customer_name, b.product_id, p.name AS product_name, \
      b.container_no, b.boxes AS boxes, b.volume_cbm AS volume_cbm, b.weight_ton AS weight_ton, \
-     0.0 AS amount, b.status AS status \
+     0.0 AS amount, b.status AS status, b.backfill AS backfill \
      FROM biz_batch b JOIN biz_customer c ON c.id = b.customer_id \
      JOIN biz_product p ON p.id = b.product_id \
      UNION ALL \
      SELECT 'out' AS type, o.out_no AS no, o.out_at AS date, o.customer_id, c.name AS customer_name, \
      o.product_id, p.name AS product_name, b.container_no, o.boxes, o.volume_cbm, o.weight_ton, \
-     o.rent AS amount, o.status AS status \
+     o.rent AS amount, o.status AS status, 0 AS backfill \
      FROM biz_outbound o JOIN biz_batch b ON b.id = o.batch_id \
      JOIN biz_customer c ON c.id = o.customer_id \
      JOIN biz_product p ON p.id = o.product_id";
@@ -1579,8 +1586,15 @@ pub async fn report_detail(
                   AND t.customer_id = COALESCE(?, t.customer_id) \
                   AND t.product_id = COALESCE(?, t.product_id) \
                   AND t.date >= ? AND t.date <= ? \
+                  AND (? = '' OR (? = 'yes' AND t.backfill = 1) OR (? = 'no' AND t.backfill = 0)) \
                   AND (t.no LIKE ? OR t.container_no LIKE ? OR t.customer_name LIKE ? \
                        OR t.product_name LIKE ?)";
+    let backfill = query.backfill.clone().unwrap_or_default();
+    if !matches!(backfill.as_str(), "" | "yes" | "no") {
+        return Err(AppError::BadRequest(
+            "backfill 只能是 yes 或 no".to_string(),
+        ));
+    }
     let keyword = query
         .keyword
         .as_deref()
@@ -1598,6 +1612,9 @@ pub async fn report_detail(
     .bind(query.product_id)
     .bind(&from)
     .bind(&to)
+    .bind(&backfill)
+    .bind(&backfill)
+    .bind(&backfill)
     .bind(&keyword)
     .bind(&keyword)
     .bind(&keyword)
@@ -1614,6 +1631,9 @@ pub async fn report_detail(
     .bind(query.product_id)
     .bind(&from)
     .bind(&to)
+    .bind(&backfill)
+    .bind(&backfill)
+    .bind(&backfill)
     .bind(&keyword)
     .bind(&keyword)
     .bind(&keyword)

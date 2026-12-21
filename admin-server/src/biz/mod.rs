@@ -1,5 +1,6 @@
 //! 业务接口的公共类型与工具。
 
+pub mod alloc;
 pub mod catalog;
 pub mod finance;
 pub mod movement;

@@ -510,9 +510,11 @@ async fn stocktake_lock_blocks_movement() {
     assert_eq!(status, StatusCode::OK, "{finished}");
     assert_eq!(finished["status"], "finished");
     assert_eq!(finished["items"][0]["diffBoxes"], -1);
+    assert_eq!(finished["items"][0]["result"], "diff");
 
+    // PRD §4.7：盘点只落差异记录，不回写库存剩余量。
     let (_, stock) = ctx.get("/api/v1/stock").await;
-    assert_eq!(stock["items"][0]["remainingBoxes"], 9);
+    assert_eq!(stock["items"][0]["remainingBoxes"], 10);
 }
 
 #[tokio::test]
