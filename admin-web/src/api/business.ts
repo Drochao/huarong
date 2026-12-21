@@ -305,6 +305,8 @@ export interface Batch {
   remainingBoxes: number
   remainingCbm: number
   remainingWeightTon: number
+  /** 所属入库单；历史批次可能为空。 */
+  inboundId?: number | null
   status: string
   slotOver: number
   inboundAt: string
@@ -471,12 +473,22 @@ export interface Stocktake {
   stocktakeNo: string
   warehouseId: number
   warehouseName: string
+  /** locked 盘点中 / submitted 待审核 / approved 已通过 / rejected 已驳回 / void 已作废 */
   status: string
   note: string
   lockedAt: string
   finishedAt: string | null
+  submittedAt: string | null
+  reviewedAt: string | null
+  reviewedBy: string
+  reviewNote: string
   createdAt: string
   itemCount: number
+  countedCount: number
+  uncountedCount: number
+  /** 已盘明细的差异合计（实盘 - 账面）；列表直接展示差多少。 */
+  diffBoxes: number
+  diffCbm: number
 }
 
 export interface StocktakeItem {
@@ -485,25 +497,62 @@ export interface StocktakeItem {
   batchNo: string
   productName: string
   containerNo: string
+  slotId: number | null
+  slotCode: string
+  actualSlotId: number | null
+  actualSlotCode: string
+  result: string
+  note: string
   bookBoxes: number
   actualBoxes: number
   diffBoxes: number
   bookCbm: number
   actualCbm: number
   diffCbm: number
+  /** 1 = 已盘，0 = 未盘（审核时跳过） */
+  counted: number
+}
+
+export interface StockAdjustment {
+  id: number
+  stocktakeId: number
+  stocktakeNo: string
+  itemId: number
+  batchId: number
+  batchNo: string
+  slotId: number | null
+  slotCode: string
+  beforeBoxes: number
+  afterBoxes: number
+  beforeCbm: number
+  afterCbm: number
+  beforeWeightTon: number
+  afterWeightTon: number
+  reason: string
+  operator: string
+  createdAt: string
 }
 
 export interface StocktakeDetail extends Stocktake {
   items: StocktakeItem[]
+  adjustments: StockAdjustment[]
 }
 
 export interface StocktakeCount {
   batchId: number
   actualBoxes: number
   actualCbm?: number
+  actualSlotId?: number
+  result?: string
+  note?: string
 }
 
-export function listStocktakes(params: { page?: number; pageSize?: number; keyword?: string }): Promise<Page<Stocktake>> {
+export function listStocktakes(params: {
+  page?: number
+  pageSize?: number
+  keyword?: string
+  status?: string
+}): Promise<Page<Stocktake>> {
   return api<Page<Stocktake>>(`/api/v1/stocktakes${query({ ...params })}`)
 }
 
@@ -519,12 +568,129 @@ export function getStocktake(id: number): Promise<StocktakeDetail> {
   return api<StocktakeDetail>(`/api/v1/stocktakes/${id}`)
 }
 
-export function finishStocktake(id: number, items: StocktakeCount[]): Promise<StocktakeDetail> {
-  return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/finish`, 'POST', { items })
+/** 提交实盘：只落差异，进入待审核；未盘项需 confirmUncounted 显式确认。 */
+export function submitStocktake(
+  id: number,
+  items: StocktakeCount[],
+  confirmUncounted = false
+): Promise<StocktakeDetail> {
+  return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/submit`, 'POST', {
+    items,
+    confirmUncounted
+  })
+}
+
+/** 审核通过：按差异调整批次余量与库位占用，写调账流水。仅管理员。 */
+export function approveStocktake(id: number, note?: string): Promise<StocktakeDetail> {
+  return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/approve`, 'POST', { note })
+}
+
+/** 驳回：只改状态，不动库存。仅管理员。 */
+export function rejectStocktake(id: number, note: string): Promise<StocktakeDetail> {
+  return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/reject`, 'POST', { note })
 }
 
 export function voidStocktake(id: number): Promise<StocktakeDetail> {
   return send<StocktakeDetail>(`/api/v1/stocktakes/${id}/void`, 'POST', {})
+}
+
+// ---------- 入库单 ----------
+
+export interface InboundOrder {
+  id: number
+  inboundNo: string
+  customerId: number
+  customerName: string
+  warehouseId: number
+  warehouseCode: string
+  inboundAt: string
+  status: string
+  source: string
+  deviceCode: string
+  note: string
+  createdAt: string
+  updatedAt: string
+  batchCount: number
+  boxes: number
+  volumeCbm: number
+  feeCount: number
+  feeTotal: number
+  /** 引用本单批次但未挂到本单的入库杂费条数。 */
+  unlinkedFeeCount: number
+}
+
+export interface InboundOrderFee {
+  id: number
+  feeNo: string
+  category: string
+  item: string
+  amount: number
+  paid: number
+  paidAmount: number
+  feeDate: string
+  refNo: string
+  note: string
+  inboundId: number | null
+  createdAt: string
+}
+
+export interface InboundOrderDetail extends InboundOrder {
+  batches: Batch[]
+  fees: InboundOrderFee[]
+}
+
+export function listInboundOrders(params: {
+  page?: number
+  pageSize?: number
+  keyword?: string
+  customerId?: number
+  warehouseId?: number
+  status?: string
+}): Promise<Page<InboundOrder>> {
+  return api<Page<InboundOrder>>(`/api/v1/inbound-orders${query({ ...params })}`)
+}
+
+export function getInboundOrder(id: number): Promise<InboundOrderDetail> {
+  return api<InboundOrderDetail>(`/api/v1/inbound-orders/${id}`)
+}
+
+// ---------- 库位持有 ----------
+
+export interface SlotHolding {
+  slotId: number | null
+  slotCode: string
+  batchId: number
+  batchNo: string
+  customerId: number
+  customerName: string
+  productName: string
+  containerNo: string
+  markNo: string
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  inboundAt: string
+}
+
+export interface SlotHoldingTotals {
+  boxes: number
+  volumeCbm: number
+  weightTon: number
+  batches: number
+}
+
+export interface SlotHoldingResponse {
+  warehouseId: number | null
+  items: SlotHolding[]
+  totals: SlotHoldingTotals
+}
+
+export function listSlotHoldings(params: {
+  warehouseId?: number
+  slotId?: number
+  pending?: boolean
+}): Promise<SlotHoldingResponse> {
+  return api<SlotHoldingResponse>(`/api/v1/slots/holdings${query({ ...params })}`)
 }
 
 // ---------- 对账与杂费 ----------

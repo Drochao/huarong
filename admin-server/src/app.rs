@@ -94,11 +94,20 @@ pub fn router(state: AppState) -> Router {
             get(catalog::list_warehouse_slots).post(catalog::create_slot),
         )
         .route("/api/v1/slots", get(catalog::list_slots))
+        .route("/api/v1/slots/holdings", get(stock::list_slot_holdings))
         .route("/api/v1/slots/{id}", patch(catalog::update_slot))
         // 入库与出库
         .route(
             "/api/v1/inbound",
             get(movement::list_inbound).post(movement::create_inbound),
+        )
+        .route(
+            "/api/v1/inbound-orders",
+            get(movement::list_inbound_orders),
+        )
+        .route(
+            "/api/v1/inbound-orders/{id}",
+            get(movement::get_inbound_order),
         )
         .route(
             "/api/v1/outbound",
@@ -117,7 +126,18 @@ pub fn router(state: AppState) -> Router {
             get(stock::list_stocktakes).post(stock::create_stocktake),
         )
         .route("/api/v1/stocktakes/{id}", get(stock::get_stocktake))
-        .route("/api/v1/stocktakes/{id}/finish", post(stock::finish_stocktake))
+        .route(
+            "/api/v1/stocktakes/{id}/submit",
+            post(stock::submit_stocktake),
+        )
+        .route(
+            "/api/v1/stocktakes/{id}/approve",
+            post(stock::approve_stocktake),
+        )
+        .route(
+            "/api/v1/stocktakes/{id}/reject",
+            post(stock::reject_stocktake),
+        )
         .route("/api/v1/stocktakes/{id}/void", post(stock::void_stocktake))
         // 对账与杂费
         .route("/api/v1/recon/summary", get(finance::recon_summary))

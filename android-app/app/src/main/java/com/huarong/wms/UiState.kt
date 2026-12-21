@@ -10,6 +10,8 @@ import com.huarong.wms.data.Mark
 import com.huarong.wms.data.Outbound
 import com.huarong.wms.data.Product
 import com.huarong.wms.data.Slot
+import com.huarong.wms.data.SlotHolding
+import com.huarong.wms.data.SlotHoldingTotals
 import com.huarong.wms.data.StockResponse
 import com.huarong.wms.data.StockRow
 import com.huarong.wms.data.StocktakeDetail
@@ -43,11 +45,12 @@ data class SlotPlan(
     val over: Boolean get() = cbm > slot.freeCbm + 0.001 || weightTon > slot.freeWeightTon + 0.001
 }
 
-/** 盘点逐单录入的实盘数据。 */
+/** 盘点逐单录入的实盘数据；实盘数为空即未盘。 */
 data class StocktakeDraft(
     val actualBoxes: String = "",
     val actualCbm: String = "",
-    val result: String = "normal",
+    /** "" = 未选，normal = 正常，diff = 不符。 */
+    val result: String = "",
     val note: String = "",
     val actualSlotId: Long? = null
 )
@@ -72,6 +75,9 @@ data class UiState(
     val products: List<Product> = emptyList(),
     val rates: Map<Long, List<CustomerRate>> = emptyMap(),
     val slots: List<Slot> = emptyList(),
+    /** 按库位返回的当前持有（/slots/holdings）。 */
+    val slotHoldings: List<SlotHolding> = emptyList(),
+    val slotTotals: SlotHoldingTotals = SlotHoldingTotals(),
     val dashboard: DashboardSummary? = null,
 
     /* 通用加载 */
@@ -151,6 +157,8 @@ data class UiState(
     val stDrafts: Map<Long, StocktakeDraft> = emptyMap(),
     val stBusy: Boolean = false,
     val stResult: StocktakeDetail? = null,
+    /** 非空 = 存在未盘项，待现场确认后才允许提交。 */
+    val stUncounted: List<String> = emptyList(),
 
     val toast: String? = null
 )

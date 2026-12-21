@@ -270,6 +270,39 @@ data class Fee(
     val note: String = ""
 )
 
+/** 库位当前持有的一个批次（来自 /slots/holdings，已扣 confirmed 出库）。 */
+@Serializable
+data class SlotHolding(
+    val slotId: Long? = null,
+    val slotCode: String = "",
+    val batchId: Long = 0,
+    val batchNo: String = "",
+    val customerId: Long = 0,
+    val customerName: String = "",
+    val productName: String = "",
+    val containerNo: String = "",
+    val markNo: String = "",
+    val boxes: Long = 0,
+    val volumeCbm: Double = 0.0,
+    val weightTon: Double = 0.0,
+    val inboundAt: String = ""
+)
+
+@Serializable
+data class SlotHoldingTotals(
+    val boxes: Long = 0,
+    val volumeCbm: Double = 0.0,
+    val weightTon: Double = 0.0,
+    val batches: Long = 0
+)
+
+@Serializable
+data class SlotHoldingResponse(
+    val warehouseId: Long? = null,
+    val items: List<SlotHolding> = emptyList(),
+    val totals: SlotHoldingTotals = SlotHoldingTotals()
+)
+
 @Serializable
 data class StocktakeItem(
     val id: Long,
@@ -288,7 +321,9 @@ data class StocktakeItem(
     val diffBoxes: Long = 0,
     val bookCbm: Double = 0.0,
     val actualCbm: Double = 0.0,
-    val diffCbm: Double = 0.0
+    val diffCbm: Double = 0.0,
+    /** 1 = 已盘，0 = 未盘（审核时跳过）。 */
+    val counted: Long = 0
 )
 
 @Serializable
@@ -301,8 +336,14 @@ data class Stocktake(
     val note: String = "",
     val lockedAt: String = "",
     val finishedAt: String? = null,
+    val submittedAt: String? = null,
+    val reviewedAt: String? = null,
+    val reviewedBy: String = "",
+    val reviewNote: String = "",
     val createdAt: String = "",
-    val itemCount: Long = 0
+    val itemCount: Long = 0,
+    val countedCount: Long = 0,
+    val uncountedCount: Long = 0
 )
 
 @Serializable
@@ -315,8 +356,14 @@ data class StocktakeDetail(
     val note: String = "",
     val lockedAt: String = "",
     val finishedAt: String? = null,
+    val submittedAt: String? = null,
+    val reviewedAt: String? = null,
+    val reviewedBy: String = "",
+    val reviewNote: String = "",
     val createdAt: String = "",
     val itemCount: Long = 0,
+    val countedCount: Long = 0,
+    val uncountedCount: Long = 0,
     val items: List<StocktakeItem> = emptyList()
 )
 
@@ -406,7 +453,10 @@ data class StocktakeCountRequest(
 )
 
 @Serializable
-data class FinishStocktakeRequest(val items: List<StocktakeCountRequest>)
+data class SubmitStocktakeRequest(
+    val items: List<StocktakeCountRequest>,
+    val confirmUncounted: Boolean = false
+)
 
 @Serializable
 data class CreateFeeRequest(

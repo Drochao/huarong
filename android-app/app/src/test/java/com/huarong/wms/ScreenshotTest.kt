@@ -618,8 +618,9 @@ class ScreenshotTest {
         }
         show(vm)
         capture(name)
-        // 截图后立即提交，解锁仓库，避免影响其他用例。
+        // 截图后立即提交，解锁仓库，避免影响其他用例；未盘项需显式确认。
         vm.submitStocktake()
+        if (vm.ui.stUncounted.isNotEmpty()) vm.confirmStocktakeSubmit()
         await("盘点提交") { vm.ui.stResult != null || vm.ui.page == Page.ST_OK }
     }
 

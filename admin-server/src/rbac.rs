@@ -91,10 +91,13 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
             Requirement::Permission("slot:write")
         }
         ("GET", ["api", "v1", "slots"]) => Requirement::Permission("slot:view"),
+        ("GET", ["api", "v1", "slots", "holdings"]) => Requirement::Permission("slot:view"),
         ("PATCH", ["api", "v1", "slots", _]) => Requirement::Permission("slot:write"),
         // 出入库
         ("GET", ["api", "v1", "inbound"]) => Requirement::Permission("record:view"),
         ("POST", ["api", "v1", "inbound"]) => Requirement::Permission("movement:create"),
+        ("GET", ["api", "v1", "inbound-orders"]) => Requirement::Permission("record:view"),
+        ("GET", ["api", "v1", "inbound-orders", _]) => Requirement::Permission("record:view"),
         ("GET", ["api", "v1", "outbound"]) => Requirement::Permission("record:view"),
         ("POST", ["api", "v1", "outbound"]) => Requirement::Permission("movement:create"),
         ("POST", ["api", "v1", "outbound", _, "void"]) => {
@@ -112,13 +115,20 @@ pub fn required_permission(method: &Method, path: &str) -> Requirement {
         // 库存与盘点
         ("GET", ["api", "v1", "stock"]) => Requirement::Permission("stock:view"),
         ("GET", ["api", "v1", "stocktakes"]) => Requirement::Permission("stocktake:view"),
-        ("POST", ["api", "v1", "stocktakes"]) => Requirement::Permission("stocktake:view"),
+        ("POST", ["api", "v1", "stocktakes"]) => Requirement::Permission("stocktake:write"),
         ("GET", ["api", "v1", "stocktakes", _]) => Requirement::Permission("stocktake:view"),
-        ("POST", ["api", "v1", "stocktakes", _, "finish"]) => {
-            Requirement::Permission("stocktake:view")
+        // 提交盘点是现场动作，审核/驳回/作废只归管理员。
+        ("POST", ["api", "v1", "stocktakes", _, "submit"]) => {
+            Requirement::Permission("stocktake:write")
+        }
+        ("POST", ["api", "v1", "stocktakes", _, "approve"]) => {
+            Requirement::Permission("stocktake:review")
+        }
+        ("POST", ["api", "v1", "stocktakes", _, "reject"]) => {
+            Requirement::Permission("stocktake:review")
         }
         ("POST", ["api", "v1", "stocktakes", _, "void"]) => {
-            Requirement::Permission("stocktake:view")
+            Requirement::Permission("stocktake:review")
         }
         // 对账与杂费
         ("GET", ["api", "v1", "recon", "summary"]) => Requirement::Permission("recon:view"),
@@ -254,6 +264,26 @@ mod tests {
         assert_eq!(
             required_permission(&Method::GET, "/api/v1/reports/inventory"),
             Requirement::Permission("report:view")
+        );
+        assert_eq!(
+            required_permission(&Method::GET, "/api/v1/slots/holdings"),
+            Requirement::Permission("slot:view")
+        );
+        assert_eq!(
+            required_permission(&Method::GET, "/api/v1/inbound-orders/3"),
+            Requirement::Permission("record:view")
+        );
+        assert_eq!(
+            required_permission(&Method::POST, "/api/v1/stocktakes/5/submit"),
+            Requirement::Permission("stocktake:write")
+        );
+        assert_eq!(
+            required_permission(&Method::POST, "/api/v1/stocktakes/5/approve"),
+            Requirement::Permission("stocktake:review")
+        );
+        assert_eq!(
+            required_permission(&Method::POST, "/api/v1/stocktakes/5/reject"),
+            Requirement::Permission("stocktake:review")
         );
     }
 

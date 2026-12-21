@@ -62,6 +62,12 @@ const router = createRouter({
           meta: { permission: 'record:view', title: '出入库记录' }
         },
         {
+          path: 'inbound-orders',
+          name: 'inboundOrders',
+          component: () => import('../views/InboundOrdersView.vue'),
+          meta: { permission: 'record:view', title: '入库单' }
+        },
+        {
           path: 'stocktakes',
           name: 'stocktakes',
           component: () => import('../views/StocktakesView.vue'),

@@ -20,8 +20,11 @@ import com.huarong.wms.data.Outbound
 import com.huarong.wms.data.OutboundRequest
 import com.huarong.wms.data.SessionStore
 import com.huarong.wms.data.SlotAllocationRequest
+import com.huarong.wms.data.SlotHolding
+import com.huarong.wms.data.SlotHoldingTotals
 import com.huarong.wms.data.StockRow
 import com.huarong.wms.data.StocktakeCountRequest
+import com.huarong.wms.data.StocktakeItem
 import com.huarong.wms.data.UpdateBatchRequest
 import com.huarong.wms.data.UserView
 import kotlinx.coroutines.async
@@ -240,6 +243,8 @@ class WmsViewModel @JvmOverloads constructor(
             page = Page.HOME,
             warehouseId = warehouse.id,
             slots = emptyList(),
+            slotHoldings = emptyList(),
+            slotTotals = SlotHoldingTotals(),
             stock = null,
             stockKeyword = "",
             dashboard = null,
@@ -301,8 +306,12 @@ class WmsViewModel @JvmOverloads constructor(
             val warehouseId = ui.warehouseId ?: return@launch
             runCatching {
                 val slots = api.slots(warehouseId)
-                val stock = api.stock(warehouseId)
-                ui = ui.copy(slots = slots, stock = stock)
+                val holdings = api.slotHoldings(warehouseId)
+                ui = ui.copy(
+                    slots = slots,
+                    slotHoldings = holdings.items,
+                    slotTotals = holdings.totals
+                )
             }
         }
     }
@@ -939,13 +948,10 @@ class WmsViewModel @JvmOverloads constructor(
             ui = ui.copy(
                 stocktake = detail,
                 stBusy = false,
+                stUncounted = emptyList(),
+                // 实盘数默认为空 = 未盘；点「正常」才带入账面数。
                 stDrafts = detail.items.associate { item ->
-                    item.batchId to StocktakeDraft(
-                        actualBoxes = item.bookBoxes.toString(),
-                        actualCbm = Fmt.numPlain(item.bookCbm),
-                        result = "normal",
-                        actualSlotId = item.slotId
-                    )
+                    item.batchId to StocktakeDraft(actualSlotId = item.slotId)
                 },
                 page = Page.ST_ITEM
             )
@@ -961,13 +967,9 @@ class WmsViewModel @JvmOverloads constructor(
                 ui = ui.copy(
                     stocktake = detail,
                     stBusy = false,
+                    stUncounted = emptyList(),
                     stDrafts = detail.items.associate { item ->
-                        item.batchId to StocktakeDraft(
-                            actualBoxes = item.bookBoxes.toString(),
-                            actualCbm = Fmt.numPlain(item.bookCbm),
-                            result = "normal",
-                            actualSlotId = item.slotId
-                        )
+                        item.batchId to StocktakeDraft(actualSlotId = item.slotId)
                     },
                     page = Page.ST_ITEM
                 )
@@ -979,10 +981,20 @@ class WmsViewModel @JvmOverloads constructor(
         }
     }
 
+    /** 点「正常」直接带入账面箱数/体积，即视为已盘。 */
     fun setStResult(batchId: Long, result: String) {
+        val item = ui.stocktake?.items?.firstOrNull { it.batchId == batchId }
         val drafts = ui.stDrafts.toMutableMap()
         val draft = drafts[batchId] ?: StocktakeDraft()
-        drafts[batchId] = draft.copy(result = result)
+        drafts[batchId] = when {
+            result != "normal" -> draft.copy(result = result)
+            item != null -> draft.copy(
+                result = result,
+                actualBoxes = item.bookBoxes.toString(),
+                actualCbm = Fmt.numPlain(item.bookCbm)
+            )
+            else -> draft.copy(result = result)
+        }
         ui = ui.copy(stDrafts = drafts)
     }
 
@@ -1014,24 +1026,52 @@ class WmsViewModel @JvmOverloads constructor(
         ui = ui.copy(stDrafts = drafts)
     }
 
+    /** 提交实盘：只带已录入实盘数的行；有未盘项时先弹确认，不静默按账面通过。 */
     fun submitStocktake() {
         val detail = ui.stocktake ?: return
+        val counted = detail.items.filter { !(ui.stDrafts[it.batchId]?.actualBoxes ?: "").isBlank() }
+        val uncounted = detail.items.filterNot { item -> counted.any { it.batchId == item.batchId } }
+        if (counted.isEmpty()) {
+            toast("请至少录入一项实盘数，点「正常」可一键带入账面数")
+            return
+        }
+        if (uncounted.isNotEmpty()) {
+            ui = ui.copy(stUncounted = uncounted.map { it.batchNo })
+            return
+        }
+        sendStocktake(counted, false)
+    }
+
+    /** 现场已确认「未盘项按账面保留」，带 confirmUncounted 重新提交。 */
+    fun confirmStocktakeSubmit() {
+        val detail = ui.stocktake ?: return
+        val counted = detail.items.filter { !(ui.stDrafts[it.batchId]?.actualBoxes ?: "").isBlank() }
+        sendStocktake(counted, true)
+    }
+
+    fun dismissStocktakeConfirm() {
+        ui = ui.copy(stUncounted = emptyList())
+    }
+
+    private fun sendStocktake(items: List<StocktakeItem>, confirmUncounted: Boolean) {
+        val detail = ui.stocktake ?: return
+        val drafts = ui.stDrafts
         viewModelScope.launch {
-            ui = ui.copy(stBusy = true)
+            ui = ui.copy(stBusy = true, stUncounted = emptyList())
             try {
-                val items = detail.items.map { item ->
-                    val draft = ui.stDrafts[item.batchId] ?: StocktakeDraft()
+                val payload = items.map { item ->
+                    val draft = drafts[item.batchId] ?: StocktakeDraft()
                     StocktakeCountRequest(
                         batchId = item.batchId,
                         actualBoxes = draft.actualBoxes.toLongOrNull() ?: item.bookBoxes,
                         actualCbm = draft.actualCbm.toDoubleOrNull() ?: item.bookCbm,
                         actualSlotId = draft.actualSlotId,
-                        result = draft.result,
+                        result = draft.result.ifBlank { null },
                         note = draft.note.ifBlank { null }
                     )
                 }
-                val finished = api.finishStocktake(detail.id, items)
-                ui = ui.copy(stBusy = false, stResult = finished, page = Page.ST_OK)
+                val submitted = api.submitStocktake(detail.id, payload, confirmUncounted)
+                ui = ui.copy(stBusy = false, stResult = submitted, page = Page.ST_OK)
                 refreshDashboardQuietly()
             } catch (e: ApiException) {
                 ui = ui.copy(stBusy = false)
@@ -1182,15 +1222,12 @@ class WmsViewModel @JvmOverloads constructor(
     fun productOf(id: Long?) = ui.products.firstOrNull { it.id == id }
     fun rateOf(customerId: Long?) = Fmt.rateOf(ui.rates[customerId] ?: emptyList())
 
-    /** 库位卡片上展示的当前客户/唛头，由在库批次反推。 */
-    fun slotHolders(slotCode: String): String {
-        val rows = ui.stock?.items.orEmpty().filter {
-            it.slotCodes.split('+').contains(slotCode)
-        }
-        if (rows.isEmpty()) return ""
-        return rows.take(2).joinToString("、") { it.customerName } +
-            if (rows.size > 2) " 等 ${rows.size} 批" else ""
-    }
+    /** 库位当前持有，按库位分组；slotId 为空的是待定库存。 */
+    fun holdingsOf(slotId: Long): List<SlotHolding> =
+        ui.slotHoldings.filter { it.slotId == slotId }
+
+    val pendingHoldings: List<SlotHolding>
+        get() = ui.slotHoldings.filter { it.slotId == null }
 
     fun autoHomeAfterSuccess(page: Page) {
         viewModelScope.launch {
