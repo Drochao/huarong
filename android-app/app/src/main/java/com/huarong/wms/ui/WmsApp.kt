@@ -1,7 +1,6 @@
 package com.huarong.wms.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,20 +33,25 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.huarong.wms.Page
 import com.huarong.wms.WmsViewModel
 import com.huarong.wms.data.DateUtil
-import com.huarong.wms.data.Warehouse
+import com.huarong.wms.data.Fmt
 import kotlinx.coroutines.delay
 
 @Composable
 fun WmsApp(vm: WmsViewModel = viewModel()) {
     WmsTheme {
+        LaunchedEffect(Unit) { vm.bootstrap() }
         LaunchedEffect(vm.ui.toast) {
             if (vm.ui.toast != null) {
-                delay(1600)
+                delay(1800)
                 vm.clearToast()
             }
         }
+        if (vm.ui.page == Page.LOGIN) {
+            LoginScreen(vm)
+            return@WmsTheme
+        }
         BoxWithConstraints(Modifier.fillMaxSize().background(WmsColors.TopBg)) {
-            val factor = (maxWidth.value / 960f).coerceIn(0.85f, 1.6f)
+            val factor = (maxWidth.value / 960f).coerceIn(0.85f, 1.5f)
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density * factor, density.fontScale)
@@ -73,35 +78,48 @@ private fun TopBar(vm: WmsViewModel) {
             delay(1000)
         }
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .background(WmsColors.TopBg)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("华荣仓库 · 出入库", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk)
-        Spacer(Modifier.width(10.dp))
-        Text(clock, fontSize = 11.5.sp, color = WmsColors.TopDim)
-        Spacer(Modifier.weight(1f))
-        if (ui.page == Page.BIND) {
-            Text("未绑定设备", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.DangerOnDark)
-        } else {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp).background(WmsColors.TopBg)) {
+        val narrow = maxWidth < 700.dp
+        Row(
+            Modifier.fillMaxSize().padding(start = if (narrow) 12.dp else 18.dp, end = if (narrow) 10.dp else 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                Warehouse.whName(vm.data.device.wh),
-                fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
+                if (narrow) "华荣仓库" else "华荣仓库 · 出入库",
+                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
             )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "设备 " + vm.data.device.no,
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopMuted
+            if (!narrow) {
+                Spacer(Modifier.width(10.dp))
+                Text(clock, fontSize = 11.5.sp, color = WmsColors.TopDim)
+            }
+            if (narrow) {
+                // 竖屏：仓库码占剩余宽度并右对齐，退出按钮先量好，避免右侧被裁切。
+                Text(
+                    vm.currentWarehouse?.code ?: "—",
+                    fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk,
+                    textAlign = TextAlign.End, maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    Fmt.warehouseLabel(vm.currentWarehouse),
+                    fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = WmsColors.TopInk
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "${ui.user?.displayName ?: "-"} · 设备 ${ui.deviceCode}",
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WmsColors.TopMuted
+                )
+                Spacer(Modifier.width(14.dp))
+            }
+            GhostButton(
+                if (narrow) "退出" else "退出登录",
+                onClick = { vm.logout() },
+                hPadding = if (narrow) 9 else 12,
+                fontSize = if (narrow) 11 else 12
             )
         }
-        Spacer(Modifier.width(16.dp))
-        GhostButton("重置演示", onClick = { vm.resetDemo() })
-        Spacer(Modifier.width(8.dp))
-        GhostButton("解绑演示", onClick = { vm.simulateUnbound() })
     }
 }
 
@@ -123,27 +141,27 @@ private fun ToastOverlay(vm: WmsViewModel) {
 @Composable
 private fun ScreenRouter(vm: WmsViewModel) {
     when (vm.ui.page) {
-        Page.BIND -> BindScreen(vm)
+        Page.LOGIN -> LoginScreen(vm)
         Page.HOME -> HomeScreen(vm)
-        Page.SLOT_VIEW -> SlotViewScreen(vm)
-        Page.ST_START -> StocktakeStartScreen(vm)
-        Page.STOCKTAKE -> StocktakeScreen(vm)
-        Page.ST_TYPE -> StocktakeTypeScreen(vm)
-        Page.ST_QTY -> StocktakeQtyScreen(vm)
-        Page.ST_SLOT_PICK -> StocktakeSlotScreen(vm)
-        Page.ST_OK -> StocktakeOkScreen(vm)
-        Page.RECENT -> RecentScreen(vm)
-        Page.EDIT_IN -> EditInScreen(vm)
+        Page.BASIC -> BasicDataScreen(vm)
+        Page.SLOTS -> SlotListScreen(vm)
+        Page.STOCK -> StockScreen(vm)
         Page.IN_CUST -> InCustScreen(vm)
         Page.IN_ITEM -> InItemScreen(vm)
         Page.IN_CONFIRM -> InConfirmScreen(vm)
+        Page.IN_SLOT -> InSlotScreen(vm)
         Page.IN_OK -> InOkScreen(vm)
         Page.OUT_CUST -> OutCustScreen(vm)
         Page.OUT_LIST -> OutListScreen(vm)
         Page.OUT_CONFIRM -> OutConfirmScreen(vm)
         Page.OUT_OK -> OutOkScreen(vm)
-        Page.VOID_PWD -> VoidPwdScreen(vm)
+        Page.RECENT -> RecentScreen(vm)
+        Page.EDIT_IN -> EditInScreen(vm)
+        Page.VOID_PWD -> VoidPasswordScreen(vm)
         Page.VOID_LIST -> VoidListScreen(vm)
         Page.VOID_OK -> VoidOkScreen(vm)
+        Page.ST_START -> StocktakeStartScreen(vm)
+        Page.ST_ITEM -> StocktakeItemScreen(vm)
+        Page.ST_OK -> StocktakeOkScreen(vm)
     }
 }

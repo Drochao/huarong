@@ -110,6 +110,30 @@ async fn seed_customers(pool: &SqlitePool) -> anyhow::Result<Vec<SeedCustomer>> 
         .bind(&ts)
         .fetch_one(pool)
         .await?;
+        // 唛头档案：现场点选后入库自动带出短码/柜号/原文快照。
+        for (seq, (container, note)) in [
+            ("MSCU1234567", "常走 1 号柜"),
+            ("COSU7654321", "常走 2 号柜"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO biz_mark (customer_id, salesperson_id, short_code, mark_text, usage_note, \
+                 container_no, status, created_at, updated_at) \
+                 VALUES (?, NULL, ?, ?, ?, ?, 'active', ?, ?)",
+            )
+            .bind(id)
+            .bind(format!("{}-{:02}", code, seq + 1))
+            .bind(format!("{name} 唛头 {}", seq + 1))
+            .bind(note)
+            .bind(container)
+            .bind(&ts)
+            .bind(&ts)
+            .execute(pool)
+            .await?;
+        }
+
         result.push(SeedCustomer {
             id,
             rate_id,
@@ -266,6 +290,24 @@ async fn seed_batches(
         .bind(slot_id)
         .execute(pool)
         .await?;
+        // 演示数据同样是「单库位」分摊，保证多库位结构与老数据一致。
+        sqlx::query(
+            "INSERT INTO biz_batch_slot (batch_id, slot_id, boxes, volume_cbm, weight_ton, \
+             remaining_boxes, remaining_cbm, remaining_weight_ton, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(slot_id)
+        .bind(boxes)
+        .bind(cbm)
+        .bind(weight)
+        .bind(boxes)
+        .bind(cbm)
+        .bind(weight)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(pool)
+        .await?;
         batches.push((id, slot_id, *cbm, weight, *boxes, inbound_at));
     }
 
@@ -356,6 +398,20 @@ async fn seed_outbound(
         "UPDATE biz_batch SET remaining_boxes = remaining_boxes - ?, \
          remaining_cbm = ROUND(remaining_cbm - ?, 3), \
          remaining_weight_ton = ROUND(remaining_weight_ton - ?, 3), updated_at = ? WHERE id = ?",
+    )
+    .bind(boxes)
+    .bind(cbm)
+    .bind(weight_out)
+    .bind(&ts)
+    .bind(batch_id)
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        "UPDATE biz_batch_slot SET remaining_boxes = MAX(0, remaining_boxes - ?), \
+         remaining_cbm = MAX(0, ROUND(remaining_cbm - ?, 3)), \
+         remaining_weight_ton = MAX(0, ROUND(remaining_weight_ton - ?, 3)), updated_at = ? \
+         WHERE batch_id = ?",
     )
     .bind(boxes)
     .bind(cbm)

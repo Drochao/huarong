@@ -24,6 +24,10 @@ pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/api/v1/auth/me", get(auth::me))
         .route("/api/v1/auth/logout", post(auth::logout))
+        .route(
+            "/api/v1/auth/verify-password",
+            post(auth::verify_password_only),
+        )
         .route("/api/v1/users", get(users::list).post(users::create))
         .route("/api/v1/users/{id}", patch(users::update))
         .route("/api/v1/users/{id}/password", post(users::reset_password))
@@ -101,7 +105,10 @@ pub fn router(state: AppState) -> Router {
             get(movement::list_outbound).post(movement::create_outbound),
         )
         .route("/api/v1/outbound/{id}/void", post(movement::void_outbound))
-        .route("/api/v1/batches/{id}", patch(movement::update_batch))
+        .route(
+            "/api/v1/batches/{id}",
+            patch(movement::update_batch).delete(movement::delete_batch),
+        )
         .route("/api/v1/batches/{id}/void", post(movement::void_batch))
         // 库存与盘点
         .route("/api/v1/stock", get(stock::list_stock))

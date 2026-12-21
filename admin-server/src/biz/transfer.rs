@@ -7,6 +7,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use super::alloc::{self, Allocation};
 use super::{next_doc_no, now, optional_text, parse_date, today, Page};
 use crate::app::AppState;
 use crate::auth::AuthUser;
@@ -26,8 +27,11 @@ pub struct Transfer {
     pub source_batch_no: String,
     pub source_warehouse_id: i64,
     pub source_warehouse_code: String,
-    pub source_slot_id: i64,
+    /// 源主库位；为空表示源批次库位待定。
+    pub source_slot_id: Option<i64>,
     pub source_slot_code: String,
+    /// 源批次全部分摊库位（含待定）。
+    pub source_slot_codes: String,
     pub target_warehouse_id: i64,
     pub target_warehouse_code: String,
     pub target_slot_id: Option<i64>,
@@ -53,7 +57,10 @@ pub struct Transfer {
 
 const TRANSFER_SELECT: &str = "SELECT t.id, t.transfer_no, t.transfer_date, t.customer_id, \
      c.name AS customer_name, t.source_batch_id, t.source_batch_no, t.source_warehouse_id, \
-     sw.code AS source_warehouse_code, t.source_slot_id, ss.code AS source_slot_code, \
+     sw.code AS source_warehouse_code, t.source_slot_id, COALESCE(ss.code, '') AS source_slot_code, \
+     COALESCE((SELECT GROUP_CONCAT(COALESCE(bss.code, '待定'), '+') FROM biz_batch_slot bs \
+        LEFT JOIN biz_slot bss ON bss.id = bs.slot_id WHERE bs.batch_id = t.source_batch_id), \
+        COALESCE(ss.code, '')) AS source_slot_codes, \
      t.target_warehouse_id, tw.code AS target_warehouse_code, t.target_slot_id, \
      ts.code AS target_slot_code, t.target_batch_id, t.target_batch_no, t.container_no, \
      t.mark_no, t.boxes, t.volume_cbm, t.weight_ton, t.is_partial, t.status, t.slot_over, \
@@ -63,7 +70,7 @@ const TRANSFER_SELECT: &str = "SELECT t.id, t.transfer_no, t.transfer_date, t.cu
      JOIN biz_customer c ON c.id = t.customer_id \
      JOIN biz_warehouse sw ON sw.id = t.source_warehouse_id \
      JOIN biz_warehouse tw ON tw.id = t.target_warehouse_id \
-     JOIN biz_slot ss ON ss.id = t.source_slot_id \
+     LEFT JOIN biz_slot ss ON ss.id = t.source_slot_id \
      LEFT JOIN biz_slot ts ON ts.id = t.target_slot_id";
 
 #[derive(Debug, Deserialize)]
@@ -100,7 +107,7 @@ pub struct RevertTransferRequest {
 pub struct PartialTransferLink {
     pub transfer_id: i64,
     pub source_batch_id: i64,
-    pub target_slot_id: i64,
+    pub target_slot_id: Option<i64>,
 }
 
 pub async fn find_confirmed_partial_target(
@@ -118,7 +125,7 @@ pub async fn find_confirmed_partial_target(
     Ok(row.map(|(transfer_id, source_batch_id, target_slot_id)| PartialTransferLink {
         transfer_id,
         source_batch_id,
-        target_slot_id: target_slot_id.unwrap_or(0),
+        target_slot_id,
     }))
 }
 
@@ -129,7 +136,7 @@ struct SourceBatch {
     customer_id: i64,
     product_id: i64,
     warehouse_id: i64,
-    slot_id: i64,
+    slot_id: Option<i64>,
     container_no: String,
     mark_no: String,
     mark_id: Option<i64>,
@@ -337,28 +344,18 @@ pub async fn confirm_transfer(
 
     let ts = now();
     let mut tx = state.pool.begin().await?;
-    // 释放源库位占用。
-    sqlx::query(
-        "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
-         used_weight_ton = MAX(0, ROUND(used_weight_ton - ?, 3)) WHERE id = ?",
-    )
-    .bind(transfer.volume_cbm)
-    .bind(transfer.weight_ton)
-    .bind(source.slot_id)
-    .execute(&mut *tx)
-    .await?;
-    // 占目标库位；超限只标记不阻断。
-    sqlx::query(
-        "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
-         used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
-    )
-    .bind(transfer.volume_cbm)
-    .bind(transfer.weight_ton)
-    .bind(target_slot_id)
-    .execute(&mut *tx)
-    .await?;
-
     let (target_batch_id, target_batch_no) = if transfer.is_partial == 0 {
+        // 整批转仓：批次下全部剩余库存一起搬到目标库位，源库位占用整体释放。
+        alloc::lenient_release_all(&mut tx, source.id).await?;
+        sqlx::query(
+            "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+             used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+        )
+        .bind(source.remaining_cbm)
+        .bind(source.remaining_weight_ton)
+        .bind(target_slot_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "UPDATE biz_batch SET warehouse_id = ?, slot_id = ?, slot_over = ?, updated_at = ? \
              WHERE id = ?",
@@ -370,8 +367,37 @@ pub async fn confirm_transfer(
         .bind(source.id)
         .execute(&mut *tx)
         .await?;
+        alloc::replace_slots(
+            &mut tx,
+            source.id,
+            &[Allocation::single(
+                Some(target_slot_id),
+                source.remaining_boxes,
+                source.remaining_cbm,
+                source.remaining_weight_ton,
+            )],
+        )
+        .await?;
         (source.id, source.batch_no.clone())
     } else {
+        // 部分转仓：先按库位比例从源批次扣减，再新建转入批次。
+        alloc::deduct(
+            &mut tx,
+            source.id,
+            transfer.boxes,
+            transfer.volume_cbm,
+            transfer.weight_ton,
+        )
+        .await?;
+        sqlx::query(
+            "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+             used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+        )
+        .bind(transfer.volume_cbm)
+        .bind(transfer.weight_ton)
+        .bind(target_slot_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "UPDATE biz_batch SET remaining_boxes = remaining_boxes - ?, \
              remaining_cbm = ROUND(remaining_cbm - ?, 3), \
@@ -389,9 +415,10 @@ pub async fn confirm_transfer(
             "INSERT INTO biz_batch (batch_no, customer_id, product_id, warehouse_id, slot_id, \
              container_no, mark_no, mark_id, salesperson_id, rate_id, billing_unit, unit_price, \
              free_days, boxes, volume_cbm, weight_ton, remaining_boxes, remaining_cbm, \
-             remaining_weight_ton, status, slot_over, inbound_at, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?) \
-             RETURNING id",
+             remaining_weight_ton, status, slot_over, backfill, source, device_code, inbound_at, \
+             created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, 0, \
+             'transfer', '', ?, ?, ?) RETURNING id",
         )
         .bind(&new_batch_no)
         .bind(source.customer_id)
@@ -417,6 +444,17 @@ pub async fn confirm_transfer(
         .bind(&ts)
         .bind(&ts)
         .fetch_one(&mut *tx)
+        .await?;
+        alloc::replace_slots(
+            &mut tx,
+            new_id,
+            &[Allocation::single(
+                Some(target_slot_id),
+                transfer.boxes,
+                transfer.volume_cbm,
+                transfer.weight_ton,
+            )],
+        )
         .await?;
         (new_id, new_batch_no)
     };
@@ -509,24 +547,18 @@ pub async fn revert_transfer(
             .bind(source.id)
             .execute(&mut *tx)
             .await?;
-            sqlx::query(
-                "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
-                 used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+            alloc::add_back(
+                &mut tx,
+                source.id,
+                &[Allocation::single(
+                    transfer.source_slot_id,
+                    target.1,
+                    target.2,
+                    target.3,
+                )],
             )
-            .bind(target.2)
-            .bind(target.3)
-            .bind(source.slot_id)
-            .execute(&mut *tx)
             .await?;
-            sqlx::query(
-                "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
-                 used_weight_ton = MAX(0, ROUND(used_weight_ton - ?, 3)) WHERE id = ?",
-            )
-            .bind(target.2)
-            .bind(target.3)
-            .bind(target_slot_id)
-            .execute(&mut *tx)
-            .await?;
+            alloc::lenient_release_all(&mut tx, target_batch_id).await?;
             sqlx::query(
                 "UPDATE biz_batch SET status = 'void', remaining_boxes = 0, remaining_cbm = 0, \
                  remaining_weight_ton = 0, updated_at = ? WHERE id = ?",
@@ -545,41 +577,49 @@ pub async fn revert_transfer(
         .bind(source.id)
         .fetch_one(&mut *tx)
         .await?;
-        sqlx::query(
-            "UPDATE biz_slot SET used_cbm = MAX(0, ROUND(used_cbm - ?, 3)), \
-             used_weight_ton = MAX(0, ROUND(used_weight_ton - ?, 3)) WHERE id = ?",
+        // 整批撤销：目标库位占用整体释放，剩余库存回到源批原库位。
+        alloc::lenient_release_all(&mut tx, source.id).await?;
+        alloc::replace_slots(
+            &mut tx,
+            source.id,
+            &[Allocation::single(transfer.source_slot_id, rb, rc, rw)],
         )
-        .bind(rc)
-        .bind(rw)
-        .bind(target_slot_id)
-        .execute(&mut *tx)
         .await?;
-        let slot: (f64, f64, f64, f64) = sqlx::query_as(
-            "SELECT capacity_cbm, max_weight_ton, used_cbm, used_weight_ton \
-             FROM biz_slot WHERE id = ?",
-        )
-        .bind(transfer.source_slot_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        let slot_over = i64::from(
-            !domain::fits_capacity(slot.2, rc, slot.0)
-                || !domain::fits_weight(slot.3, rw, slot.1),
-        );
+        if let Some(slot_id) = transfer.source_slot_id {
+            sqlx::query(
+                "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
+                 used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
+            )
+            .bind(rc)
+            .bind(rw)
+            .bind(slot_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        // 超限标记在事务内查询，避免同一连接上再取连接造成等待。
+        let slot_over = match transfer.source_slot_id {
+            Some(slot_id) => {
+                let slot: Option<(f64, f64, f64, f64)> = sqlx::query_as(
+                    "SELECT capacity_cbm, max_weight_ton, used_cbm, used_weight_ton \
+                     FROM biz_slot WHERE id = ?",
+                )
+                .bind(slot_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+                match slot {
+                    Some((capacity, max_weight, used_cbm, used_weight)) => i64::from(
+                        !domain::fits_capacity(used_cbm, rc, capacity)
+                            || !domain::fits_weight(used_weight, rw, max_weight),
+                    ),
+                    None => 0,
+                }
+            }
+            None => 0,
+        };
         sqlx::query(
-            "UPDATE biz_slot SET used_cbm = ROUND(used_cbm + ?, 3), \
-             used_weight_ton = ROUND(used_weight_ton + ?, 3) WHERE id = ?",
-        )
-        .bind(rc)
-        .bind(rw)
-        .bind(transfer.source_slot_id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "UPDATE biz_batch SET warehouse_id = ?, slot_id = ?, slot_over = ?, updated_at = ? \
-             WHERE id = ?",
+            "UPDATE biz_batch SET warehouse_id = ?, slot_over = ?, updated_at = ? WHERE id = ?",
         )
         .bind(transfer.source_warehouse_id)
-        .bind(transfer.source_slot_id)
         .bind(slot_over)
         .bind(&ts)
         .bind(source.id)
@@ -736,8 +776,7 @@ async fn ensure_target_slot(
     Ok(())
 }
 
-async fn pick_target_slot(state: &AppState, warehouse_id: i64) -> Result<i64, AppError> {
-    let slot: Option<i64> = sqlx::query_scalar(
+async fn pick_target_slot(state: &AppState, warehouse_id: i64) -> Result<i64, AppError> {    let slot: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM biz_slot WHERE warehouse_id = ? AND status = 'active' \
          ORDER BY (capacity_cbm - used_cbm) DESC, id ASC LIMIT 1",
     )

@@ -1,0 +1,9 @@
+GET /api/v1/dashboard/summary -> HTTP 200
+GET /api/v1/customers?pageSize=100 -> HTTP 200
+GET /api/v1/products?pageSize=100 -> HTTP 200
+GET /api/v1/warehouses?pageSize=100 -> HTTP 200
+GET /api/v1/slots?warehouseId=1 -> HTTP 200
+GET /api/v1/stock?pageSize=100 -> HTTP 200
+GET /api/v1/inbound?pageSize=5 -> HTTP 200
+GET /api/v1/outbound?pageSize=5 -> HTTP 200
+GET /api/v1/auth/me -> HTTP 200
